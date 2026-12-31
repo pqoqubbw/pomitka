@@ -305,6 +305,27 @@ describe("contrast on background images", () => {
     }
   });
 
+  it("fails a price in a product grid whose cards share a span, not a cell (sneak.fi)", async () => {
+    const card = "grid-area: span 2; background: #fff";
+    const picture = `<img alt="" data-src="/photo.jpg" style="display: block; width: 100%">`;
+
+    document.body.innerHTML = `<style>main { display: grid; grid-template-columns: 200px 200px; font: 16px/24px Arial } p { margin: 0 }</style>
+      <main>
+        <div style="${card}"><p id="price" style="color: #f00">99 €</p></div>
+        <div style="${card}">${picture}<p id="other" style="color: #f00">89 €</p></div>
+      </main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    expect(
+      [...engine.issues.values()]
+        .map(({ el, tier }) => `${el.id}:${tier}`)
+        .toSorted()
+    ).toStrictEqual(["other:certain", "price:certain"]);
+  });
+
   it("settles once a slow image the check waits for has arrived", async () => {
     const key = `image-settle-${crypto.randomUUID()}`;
 

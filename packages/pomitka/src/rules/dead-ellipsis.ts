@@ -9,7 +9,12 @@ import {
   styleOf,
   textOf,
 } from "../core/dom";
-import { isTextNode, parentOf, stubbedAround } from "../core/el";
+import {
+  checkVisibilityOf,
+  isTextNode,
+  parentOf,
+  stubbedAround,
+} from "../core/el";
 import { LAYOUTS, OUT_OF_FLOW, SCROLLING } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
@@ -379,7 +384,7 @@ const deadOf = (el: Element, ctx: RuleContext): Dead | null => {
   if (
     text === null ||
     isUnexposed(el) ||
-    !el.checkVisibility(OPAQUE_OPTIONS) ||
+    !checkVisibilityOf(el, OPAQUE_OPTIONS) ||
     scrollsAround(el)
   ) {
     return null;

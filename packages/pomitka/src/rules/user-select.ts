@@ -1,6 +1,12 @@
 import { DOC } from "../core/doc";
 import { clippedAway, isUnexposed, styleOf } from "../core/dom";
-import { closestOf, flatParentOf, isTextNode, parentOf } from "../core/el";
+import {
+  checkVisibilityOf,
+  closestOf,
+  flatParentOf,
+  isTextNode,
+  parentOf,
+} from "../core/el";
 import { code, note } from "../core/sheet";
 import { truncate } from "../core/text";
 import type { CardCopy, Finding, Fix, Rule } from "../types";
@@ -113,7 +119,7 @@ const longText = (el: Element): string | null => {
       holder !== null &&
       closestOf(holder, INTERACTIVE) === null &&
       !isUnexposed(holder) &&
-      holder.checkVisibility({ checkVisibilityCSS: true }) &&
+      checkVisibilityOf(holder, { checkVisibilityCSS: true }) &&
       !skipped(holder, el)
     ) {
       return node.data.replace(SPACE, " ").trim();

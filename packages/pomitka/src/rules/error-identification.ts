@@ -3,11 +3,12 @@ import { DOC } from "../core/doc";
 import { describe, isUnexposed, STYLE_VISIBLE, textOf } from "../core/dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
+  domIdOf,
   matchesOf,
   nextSiblingOf,
   parentOf,
-  domIdOf,
 } from "../core/el";
 import { BORDER_SIDES } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -222,7 +223,7 @@ const became = (field: Element, before: Marks): boolean =>
   });
 
 const hasText = (el: Element): boolean => {
-  if (!el.isConnected || !el.checkVisibility(STYLE_VISIBLE)) {
+  if (!el.isConnected || !checkVisibilityOf(el, STYLE_VISIBLE)) {
     return false;
   }
 
@@ -365,7 +366,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     if (
       !field.isConnected ||
       (field === active && field !== action.focusBefore) ||
-      !field.checkVisibility(STYLE_VISIBLE) ||
+      !checkVisibilityOf(field, STYLE_VISIBLE) ||
       isUnexposed(field) ||
       attrOf(field, "aria-invalid")?.trim().toLowerCase() === "true" ||
       tried.invalid.some((event) => event.target === field) ||

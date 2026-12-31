@@ -29,6 +29,7 @@ import { DOC } from "./doc";
 import { clippedAway, probeControl, tagOf } from "./dom";
 import {
   attrOf,
+  checkVisibilityOf,
   flatParentOf,
   isPicture,
   isTextNode,
@@ -1092,13 +1093,13 @@ const dozes = (
     inside === null
       ? [...el.children, ...(el.shadowRoot?.children ?? [])]
       : [inside];
-  const kid = kids.find((at) => at.checkVisibility());
+  const kid = kids.find((at) => checkVisibilityOf(at));
 
   if (kid === undefined) {
     return null;
   }
 
-  const asleep = !kid.checkVisibility(RENDERED);
+  const asleep = !checkVisibilityOf(kid, RENDERED);
 
   seen.set(el, asleep);
 

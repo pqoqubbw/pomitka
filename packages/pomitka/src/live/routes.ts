@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { isAriaHidden, STYLE_VISIBLE } from "../core/dom";
-import { attrOf, closestOf } from "../core/el";
+import { attrOf, checkVisibilityOf, closestOf } from "../core/el";
 import type { Finding, LiveContext } from "../types";
 import { onAction } from "./action";
 import type { Action, ActionStart } from "./action";
@@ -86,7 +86,7 @@ const regionOf = (el: Element): string => {
 const usable = (el: Element): boolean =>
   closestOf(el, POPUP) === null &&
   !isAriaHidden(el) &&
-  el.checkVisibility(STYLE_VISIBLE);
+  checkVisibilityOf(el, STYLE_VISIBLE);
 
 const pageOf = (ctx: LiveContext): Page => {
   const links: Link[] = [];

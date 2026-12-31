@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
+import { checkVisibilityOf } from "../core/el";
 import { paintsBox } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
 import { leadingNumber } from "../core/number";
@@ -176,7 +177,7 @@ const contentsOf = (el: Element): Contents => {
 
       boxes.push(...within.boxes);
       inlines.push(...within.inlines);
-    } else if (child.checkVisibility(SEEN)) {
+    } else if (checkVisibilityOf(child, SEEN)) {
       boxes.push(child.getBoundingClientRect());
     }
   }

@@ -1127,6 +1127,23 @@ describe("targets", () => {
     }
   );
 
+  it("judges the shown swatches of a cut row inside a box turned in depth", async () => {
+    const chip =
+      "position: absolute; top: 0; width: 16px; height: 16px; border: 0; background: #ddd";
+
+    document.body.innerHTML = `
+      <div style="transform: rotateY(20deg)">
+        <section style="width: 100px; height: 40px; overflow: hidden; position: relative">
+          <button data-expect="target:certain" aria-label="Red" style="${chip}; left: 20px"></button><button data-expect="target:certain" aria-label="Blue" style="${chip}; left: 37px"></button><button aria-label="Green" style="${chip}; left: 130px"></button>
+        </section>
+      </div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("skips swatches in the overflow before a scroller's start, which no scroll reaches", async () => {
     document.body.innerHTML = `
       <section style="display: flex; width: 200px; margin: 8px 300px; overflow-x: auto; overflow-y: hidden">

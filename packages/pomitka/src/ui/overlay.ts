@@ -2,7 +2,13 @@ import { rgbaOf } from "../core/color";
 import { viewportFlow } from "../core/cover";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
-import { flatParentOf, parentOf, previousSiblingOf, upOf } from "../core/el";
+import {
+  checkVisibilityOf,
+  flatParentOf,
+  parentOf,
+  previousSiblingOf,
+  upOf,
+} from "../core/el";
 import { escapeOf, holds as holdsEscape } from "../core/holds";
 import { SCROLLING, CLIPS } from "../core/keywords";
 import { indexed, microtask } from "../core/native";
@@ -1383,11 +1389,11 @@ const hiddenOrSkipped = (el: Element): "hidden" | "skipped" | null => {
     return null;
   }
 
-  if (el.checkVisibility({ contentVisibilityAuto: true })) {
+  if (checkVisibilityOf(el, { contentVisibilityAuto: true })) {
     return null;
   }
 
-  return el.checkVisibility() ? "skipped" : "hidden";
+  return checkVisibilityOf(el) ? "skipped" : "hidden";
 };
 
 const boxOf = (el: Element): DOMRect | null =>

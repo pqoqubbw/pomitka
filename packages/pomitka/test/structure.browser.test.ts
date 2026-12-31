@@ -22,8 +22,9 @@ const FIXTURE = `
     <div><li data-expect="list:certain">in a div</li></div>
     <ul><li>fine</li></ul>
     <ol data-expect="list:review"><div>stray</div><li>fine</li></ol>
-    <ul data-expect="list:review"><div style="display:contents"><li data-expect="list:review">wrapped</li></div></ul>
+    <ul data-expect="list:review"><div style="display:contents"><li>wrapped</li></div></ul>
     <ul data-expect="list:review"><div style="display:contents">stray</div></ul>
+    <ul><div style="display:contents"><li data-expect="list:review"><i></i></li></div></ul>
     <ul data-expect="list:review"><x-row><li>one</li><li>two</li></x-row></ul>
     <ul><div><li></li><li></li></div></ul>
     <ul aria-owns="owned-li"><x-row><li data-expect="list:review">owner</li></x-row></ul>
@@ -185,6 +186,26 @@ describe("structure rules", () => {
 
     await vi.waitFor(() => {
       expect(listTiers()).toStrictEqual(["li:review"]);
+    });
+  });
+
+  it("asks about every item behind a wrapper once the list has no words left", async () => {
+    document.body.innerHTML =
+      '<ul><div style="display: contents"><li id="one">One</li><li id="two"><i></i></li></div></ul>';
+
+    engine = await audit("aa", [list]);
+
+    const asked = (): string[] =>
+      [...(engine?.issues.values() ?? [])]
+        .map((issue) => issue.el.id || issue.el.localName)
+        .toSorted();
+
+    expect(asked()).toStrictEqual(["ul"]);
+
+    document.querySelector("#one")?.replaceChildren();
+
+    await vi.waitFor(() => {
+      expect(asked()).toStrictEqual(["one", "two"]);
     });
   });
 

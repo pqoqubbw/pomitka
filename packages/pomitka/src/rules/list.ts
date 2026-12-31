@@ -1,6 +1,12 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isContents, isUnexposed, tagOf } from "../core/dom";
-import { attrOf, hasAttrOf, nextSiblingOf, upOf } from "../core/el";
+import {
+  attrOf,
+  checkVisibilityOf,
+  hasAttrOf,
+  nextSiblingOf,
+  upOf,
+} from "../core/el";
 import { PRESENTATIONAL, TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
@@ -45,7 +51,7 @@ const LIST_CHILDREN = new Set(["li", "script", "template"]);
 const LIST_ROLES = new Set(["list", "directory"]);
 
 const isRenderedChild = (el: Element): boolean =>
-  el.checkVisibility({ checkVisibilityCSS: true }) || isContents(el);
+  checkVisibilityOf(el, { checkVisibilityCSS: true }) || isContents(el);
 
 const isListLike = (el: Element): boolean =>
   LIST_PARENTS.has(el.localName) || LIST_ROLES.has(explicitRole(el) ?? "");
@@ -94,7 +100,7 @@ const holdsOnlyText = (el: Element): boolean =>
     (node) =>
       node.nodeType === Node.TEXT_NODE && WORDS.test(node.nodeValue ?? "")
   ) &&
-  el.checkVisibility({ checkVisibilityCSS: true });
+  checkVisibilityOf(el, { checkVisibilityCSS: true });
 
 const isBlank = (el: Element): boolean =>
   !tagOf(el).includes("-") &&
@@ -124,6 +130,9 @@ const listOver = (item: Element): Element | null => {
 
 const holdsItems = (el: Element): boolean =>
   [...el.querySelectorAll("li")].some((item) => listOver(item) === el);
+
+const contentsReason = (el: Element): string =>
+  holdsItems(el) ? CONTENTS_REASON : STRAY_CONTENTS_REASON;
 
 const isPassable = (el: Element): boolean =>
   (el.localName === "li" && !hasAttrOf(el, "role")) ||
@@ -193,7 +202,7 @@ const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
   if (isContents(stray)) {
     return {
       data,
-      reason: STRAY_CONTENTS_REASON,
+      reason: contentsReason(el),
       rule: RULE_ID,
       tier: "review",
     };
@@ -241,6 +250,18 @@ const reports = (list: Element, ctx: RuleContext): boolean => {
   known.set(list, verdict);
 
   return verdict;
+};
+
+const REPORTED = new WeakMap<Element, boolean>();
+
+const asksFor = (list: Element, ctx: RuleContext): boolean => {
+  const asks = CONTAINERS.has(list.localName) && reports(list, ctx);
+
+  if (asks !== (REPORTED.get(list) ?? asks)) {
+    ctx.recheck?.(list);
+  }
+
+  return asks;
 };
 
 const isSettledAbove = (
@@ -291,7 +312,7 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (isListLike(parent)) {
-    return throughContents
+    return throughContents && !asksFor(parent, ctx)
       ? {
           data: {
             kind: "item",
@@ -340,8 +361,6 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
     tier: "certain",
   };
 };
-
-const REPORTED = new WeakMap<Element, boolean>();
 
 const recheckItems = (
   list: Element,

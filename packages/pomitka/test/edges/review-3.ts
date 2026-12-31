@@ -259,6 +259,12 @@ const CLAMP =
 const FIXED =
   "width:120px;height:40px;overflow:hidden;font:14px/20px sans-serif";
 
+const excerpt = (id: string): string =>
+  `<div><p id="${id}" style="width:240px;height:40px;margin:0;overflow:hidden;font:14px/20px sans-serif">${LONG} ${LONG} ${LONG}</p></div>`;
+
+const storyTitle = (href: string): string =>
+  `<h2><a href="${href}">Port</a></h2>`;
+
 const CLIPPED_TEXT: readonly EdgeCase[] = [
   {
     expect: {
@@ -292,6 +298,20 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
       .join("")}`,
     name: "cut title under a link stretched over its card (agroinform.hu)",
     why: "a click on the text opens the item, but not when the link lets clicks through, ends above most of the text, lies under it or stays while the text scrolls",
+  },
+  {
+    expect: {
+      "#above": "review",
+      "#anchor": "review",
+      "#bare": "review",
+      "#home": "review",
+      "#mixed": "review",
+      "#shell": "review",
+      "#teaser": "none",
+    },
+    html: `<article><div>${storyTitle("/port")}<a href="/authors">Staff</a>${excerpt("teaser")}</div></article><article><div><h2>Port</h2><a href="/authors">Staff</a>${excerpt("bare")}</div></article><article><div>${storyTitle("/port")}<h3>Ferry</h3>${excerpt("mixed")}</div></article><article><div>${excerpt("above")}${storyTitle("/port")}</div></article><article><div>${storyTitle("#port")}${excerpt("anchor")}</div></article><article><div>${storyTitle("/")}${excerpt("home")}</div></article><main><header>${storyTitle("/about")}</header>${excerpt("shell")}</main>`,
+    name: "cut excerpt under a title that links to the whole story (newscenter.ro)",
+    why: "the linked page shows the text; a link to the same page or the home page, a title of another story and a title outside the main part do not",
   },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review", "#d": "review" },

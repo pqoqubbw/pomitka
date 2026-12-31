@@ -107,6 +107,9 @@ const verdicts = async (
   return verdictsOf(engine);
 };
 
+const arrowLink = (id: string, kind: string, ink: string): string =>
+  `<p class="paper"><a id="${id}" class="${kind}" style="color: ${ink}">New books</a></p>`;
+
 describe("contrast of text beside decoration that never reaches it", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -177,8 +180,8 @@ describe("contrast of text beside decoration that never reaches it", () => {
       edge: "review",
       faint: "certain",
       near: "pass",
-      on: PROVEN,
-      weak: FAILS,
+      on: "pass",
+      weak: "certain",
       wide: FAILS,
     });
   });
@@ -1778,6 +1781,40 @@ describe("contrast of text beside decoration that never reaches it", () => {
       close: FAILS,
       crossed: "review",
       dark: "pass",
+    });
+  });
+
+  it("seats an arrow drawn with borders beside a link when only its top margin is negative (kadokawa.co.jp)", async () => {
+    await expect(
+      verdicts(
+        `p { padding: 7px; margin: 0 }
+        a::after { content: ""; display: inline-block; position: relative; width: 0; height: 0; margin: -5px 0 0 9px; border: 5px solid transparent; border-left-color: #0095cb }
+        a.over::after { margin-left: -30px }
+        a.tall::after { border-width: 20px; margin-top: -30px }`,
+        `${arrowLink("dark", "", "#323276")}${arrowLink("faint", "", "#aaa")}${arrowLink("over", "over", "#323276")}${arrowLink("tall", "tall", "#323276")}`
+      )
+    ).resolves.toStrictEqual({
+      dark: PROVEN,
+      faint: FAILS,
+      over: "review",
+      tall: "review",
+    });
+  });
+
+  it("fails gray text just below the threshold in a section whose inner shadow stays away from it (cmoran.cl)", async () => {
+    await expect(
+      verdicts(
+        `section { padding: 40px; background: #fdfdfd; box-shadow: #fff 0 0 20px inset }
+        section.tight { padding: 0 }
+        p { margin: 0; color: #767676 }`,
+        `<section><p id="inside">Published last week</p></section>
+        <section class="tight"><p id="rim">Published last week</p></section>
+        <section style="height: 60px; overflow: auto"><p id="moves">Published last week</p><div style="height: 300px"></div></section>`
+      )
+    ).resolves.toStrictEqual({
+      inside: "certain",
+      moves: "review",
+      rim: "review",
     });
   });
 

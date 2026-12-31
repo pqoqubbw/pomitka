@@ -1,6 +1,8 @@
 import { DOC } from "./doc";
 import {
+  checkVisibilityOf,
   closestOf,
+  domIdOf,
   flatClosestOf,
   flatParentOf,
   hasAttrOf,
@@ -8,7 +10,6 @@ import {
   matchesOf,
   nodeAfter,
   parentOf,
-  domIdOf,
 } from "./el";
 import { truncate } from "./text";
 
@@ -87,7 +88,7 @@ const styleOf = (el: Element): CSSStyleDeclaration => {
 const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
 
 const isRendered = (el: Element): boolean => {
-  if (el.checkVisibility(VISIBILITY_OPTIONS)) {
+  if (checkVisibilityOf(el, VISIBILITY_OPTIONS)) {
     return true;
   }
 
@@ -115,7 +116,7 @@ const boxedBy = (el: Element): Element => {
 };
 
 const isInvisible = (el: Element): boolean =>
-  !el.checkVisibility(OPAQUE_OPTIONS);
+  !checkVisibilityOf(el, OPAQUE_OPTIONS);
 
 const liftedIn = (holder: Element, el: Element): boolean => {
   for (let at: Element | null = holder; at && at !== el; at = parentOf(at)) {
@@ -138,8 +139,8 @@ const hidesWords = (el: Element): boolean => {
     if (
       holder !== null &&
       NON_SPACE.test(node.textContent ?? "") &&
-      holder.checkVisibility() &&
-      !holder.checkVisibility(STYLE_VISIBLE) &&
+      checkVisibilityOf(holder) &&
+      !checkVisibilityOf(holder, STYLE_VISIBLE) &&
       !isAriaHidden(holder) &&
       !liftedIn(holder, el)
     ) {
@@ -158,7 +159,7 @@ const isInvisibleWith = (
     return isInvisible(el);
   }
 
-  if (!el.checkVisibility(VISIBILITY_OPTIONS)) {
+  if (!checkVisibilityOf(el, VISIBILITY_OPTIONS)) {
     return true;
   }
 

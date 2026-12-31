@@ -2268,6 +2268,24 @@ const DUP_ID: EdgeCase[] = [
     "rule defers"
   ),
   edge(
+    "suedkurier.de icons that share a title id and its words",
+    '<button><svg id="a" role="img" aria-labelledby="fav"><title id="fav">Favorite</title></svg></button><button><svg id="b" role="img" aria-labelledby="fav"><title id="fav">Favorite</title></svg></button>',
+    { "#a": "none", "#b": "none" },
+    "AccName 1.2 2B: either match gives the same name"
+  ),
+  edge(
+    "icons that share a title id with other words",
+    '<button><svg id="a" role="img" aria-labelledby="fav"><title id="fav">Favorite</title></svg></button><button><svg id="b" role="img" aria-labelledby="fav"><title id="fav">Share</title></svg></button>',
+    { "#a": "review", "#b": "review" },
+    "AccName 1.2 2B: the second icon takes the name of the first"
+  ),
+  edge(
+    "same words with a name of its own",
+    '<span id="t">Size</span><span id="t" aria-label="Color">Size</span><button id="a" aria-labelledby="t"></button>',
+    { "#a": "review" },
+    "AccName 1.2 2C: aria-label replaces the text"
+  ),
+  edge(
     "unique references",
     '<label id="a" for="x">Name</label><input id="x"><span id="t">A</span><button id="b" aria-labelledby="t"></button>',
     { "#a": "none", "#b": "none" },
@@ -2432,8 +2450,8 @@ const LIST: EdgeCase[] = [
   edge(
     "display contents wrapper",
     '<ul id="a"><div style="display:contents"><li id="b">x</li></div></ul>',
-    { "#a": "review", "#b": "review" },
-    "rule defers"
+    { "#a": "review", "#b": "none" },
+    "rule defers, and one question on the list covers its items"
   ),
   edge(
     "menu toolbar",

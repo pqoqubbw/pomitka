@@ -3,6 +3,7 @@ import { parseColor } from "./color";
 import { tagOf } from "./dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   firstChildOf,
   isTextNode,
@@ -224,7 +225,7 @@ const isBefore = (el: Element, other: Element): boolean =>
 const SEEN = { visibilityProperty: true } as const;
 
 const present = (el: Element, ctx: RuleContext): boolean =>
-  el.isConnected && ctx.audits?.(el) !== false && el.checkVisibility(SEEN);
+  el.isConnected && ctx.audits?.(el) !== false && checkVisibilityOf(el, SEEN);
 
 const firstOf = (asking: Set<Element>, ctx: RuleContext): Element | null => {
   let first: Element | null = null;

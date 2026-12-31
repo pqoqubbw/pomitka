@@ -2715,6 +2715,69 @@ const FACES: EdgeCase[] = [
     why: "the outline draws the shape, so the white fill alone proves nothing",
   },
   {
+    expect: {
+      "#bare": "review",
+      "#broken": "review",
+      "#clipped": "review",
+      "#edge": "review",
+      "#padded": "review",
+      "#pale": "review",
+      "#painted": "review",
+      "#sprite": "review",
+      "#t": "none",
+      "#thin": "review",
+    },
+    html: page(
+      [
+        ["t", "#161616", 'stroke-width="2"'],
+        ["pale", "#ccc", 'stroke-width="2"'],
+        ["thin", "#161616", 'stroke-width="0.8"'],
+        ["broken", "#161616", 'stroke-width="2" stroke-dasharray="2 6"'],
+        [
+          "bare",
+          "#161616",
+          'stroke-width="2"',
+          '<path d="M10 10h6" fill="none" stroke="#fff" stroke-width="2"/>',
+        ],
+      ]
+        .map(
+          ([id, ink, line, more = ""]) =>
+            `<button id="${id}" aria-label="Add to favorites" style="border:0;background:none;padding:16px"><svg viewBox="0 0 32 32" width="20" height="20" style="display:block"><path fill="#fff" stroke="${ink}" ${line} d="M16 28.76 4.23 17A7.61 7.61 0 0 1 9.6 4 7.52 7.52 0 0 1 15 6.23l1 1 1-1A7.61 7.61 0 0 1 27.77 17Z"/>${more}</svg></button>`
+        )
+        .join("") +
+        [
+          [
+            "edge",
+            '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="10" fill="#fff" stroke="#161616"/></svg>',
+          ],
+          [
+            "padded",
+            '<svg viewBox="0 0 20 20" width="20" height="20" style="padding:2px;box-sizing:content-box"><circle cx="10" cy="10" r="10" fill="#fff" stroke="#161616"/></svg>',
+          ],
+          [
+            "painted",
+            '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8" fill="#fff" stroke="#161616" stroke-width="1.2" paint-order="stroke"/></svg>',
+          ],
+          [
+            "clipped",
+            '<svg viewBox="0 0 20 20" width="20" height="20"><clipPath id="rim-cut"><circle cx="10" cy="10" r="6"/></clipPath><circle cx="10" cy="10" r="8" fill="#fff" stroke="#161616" stroke-width="2" clip-path="url(#rim-cut)"/></svg>',
+          ],
+          [
+            "sprite",
+            '<svg style="position:absolute" width="0" height="0"><symbol id="rim-dot" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#fff" stroke="#161616" stroke-width="1.5"/></symbol></svg><svg width="16" height="16"><use href="#rim-dot"/></svg>',
+          ],
+        ]
+          .map(
+            ([id, art]) =>
+              `<button id="${id}" aria-label="Open" style="border:0;background:none;padding:16px">${art}</button>`
+          )
+          .join(""),
+      "#f0f0f0"
+    ),
+    name: "xxl.no: a white heart inside a dark line",
+    why: "WCAG 1.4.11: a solid line of 1 px or more that stands out from the page draws the whole shape",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       '<button id="t" aria-label="Add to bookmarks" style="border:0;background:#fff;padding:12px"><i aria-hidden="true" style="font:14px flowbite;color:#fff;-webkit-text-stroke:0.3px color(srgb 1 1 1)">&#xe03f;</i></button>'

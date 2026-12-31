@@ -127,9 +127,40 @@ const rectilinear = (points: readonly Point[]): boolean => {
   );
 };
 
+const INSET = /^inset\((?<inner>(?:calc\([^()]*\)|[^()])*)\)$/u;
+
+const SIDES = /calc\([^()]*\)|\S+/gu;
+
+const insetRect = (value: string, box: DOMRect): DOMRect | null => {
+  const inner = INSET.exec(value.trim())?.groups?.inner?.split(" round ")[0];
+  const tokens = inner?.match(SIDES) ?? [];
+
+  if (tokens.length === 0 || tokens.length > 4) {
+    return null;
+  }
+
+  const [t = "", r = t, b = t, l = r] = tokens;
+  const top = lengthOf(t, box.height);
+  const right = lengthOf(r, box.width);
+  const bottom = lengthOf(b, box.height);
+  const left = lengthOf(l, box.width);
+
+  if (Number.isNaN(top + right + bottom + left)) {
+    return null;
+  }
+
+  return shrink(box, [top, right, bottom, left]);
+};
+
 const clipRects = (value: string, box: DOMRect): DOMRect[] | null => {
   if (value === "none") {
     return [box];
+  }
+
+  if (INSET.test(value)) {
+    const inset = value.includes("round") ? null : insetRect(value, box);
+
+    return inset === null ? null : [inset];
   }
 
   const inner = POLYGON.exec(value.trim())?.groups?.inner;
@@ -174,10 +205,6 @@ const clipRects = (value: string, box: DOMRect): DOMRect[] | null => {
   return rects;
 };
 
-const INSET = /^inset\((?<inner>(?:calc\([^()]*\)|[^()])*)\)$/u;
-
-const SIDES = /calc\([^()]*\)|\S+/gu;
-
 const SHUT = /^(?:circle\(0(?:px|%)?[\s)]|ellipse\((?:\S+\s)?0(?:px|%)?[\s)])/u;
 
 const SHARE = /^(?<amount>-?[\d.]+)%$|^0(?:px)?$/u;
@@ -201,27 +228,6 @@ const clipsAway = (value: string): boolean => {
   const [top = 0, right = top, bottom = top, left = right] = shares;
 
   return top + bottom >= 100 || left + right >= 100;
-};
-
-const insetRect = (value: string, box: DOMRect): DOMRect | null => {
-  const inner = INSET.exec(value.trim())?.groups?.inner?.split(" round ")[0];
-  const tokens = inner?.match(SIDES) ?? [];
-
-  if (tokens.length === 0 || tokens.length > 4) {
-    return null;
-  }
-
-  const [t = "", r = t, b = t, l = r] = tokens;
-  const top = lengthOf(t, box.height);
-  const right = lengthOf(r, box.width);
-  const bottom = lengthOf(b, box.height);
-  const left = lengthOf(l, box.width);
-
-  if (Number.isNaN(top + right + bottom + left)) {
-    return null;
-  }
-
-  return shrink(box, [top, right, bottom, left]);
 };
 
 const polygonRect = (value: string, box: DOMRect): DOMRect | null => {

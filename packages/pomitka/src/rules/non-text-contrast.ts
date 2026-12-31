@@ -30,6 +30,7 @@ import {
 } from "../core/dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   flatParentOf,
   hasAttrOf,
@@ -125,7 +126,7 @@ type Scene = {
   reasons: string[];
 };
 
-type Paint = { color: Rgba | null; reasons: string[] } | null;
+type Paint = { color: Rgba | null; reasons: string[]; rim?: Rgba } | null;
 
 type Look = {
   cues: Cue[];
@@ -2522,6 +2523,74 @@ const undrawn = (shape: Element): boolean => {
 const liveInk: Styler = (el, prop) =>
   prop === "stroke" && undrawn(el) ? "none" : live(el, prop);
 
+const RIM_WIDTH = 1;
+
+const RIM_SLACK = 0.1;
+
+const rimmed = (drawn: readonly Drawn[], svg: Element): boolean => {
+  const [only] = drawn;
+
+  if (drawn.length !== 1 || !only?.shape || !only.fill || !only.stroke) {
+    return false;
+  }
+
+  const { shape } = only;
+  const m = shape.getScreenCTM();
+  const { paintOrder, strokeDasharray, strokeWidth, vectorEffect } =
+    getComputedStyle(shape);
+
+  if (
+    m === null ||
+    strokeDasharray !== "none" ||
+    vectorEffect !== "none" ||
+    paintOrder !== "normal" ||
+    svg.querySelector("use") !== null
+  ) {
+    return false;
+  }
+
+  const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+  const half = leadingNumber(strokeWidth) / 2;
+  const { height, width, x, y } = shape.getBBox();
+  const port = svg.getBoundingClientRect();
+  const around = getComputedStyle(svg);
+  const spare =
+    RIM_SLACK -
+    Math.max(
+      ...["top", "right", "bottom", "left"].map(
+        (side) =>
+          leadingNumber(around.getPropertyValue(`padding-${side}`)) +
+          leadingNumber(around.getPropertyValue(`border-${side}-width`))
+      )
+    );
+  const corners = [
+    [x - half, y - half],
+    [x + width + half, y - half],
+    [x - half, y + height + half],
+    [x + width + half, y + height + half],
+  ] as const;
+
+  return (
+    half * 2 * scale >= RIM_WIDTH &&
+    corners.every(([across, down]) => {
+      const left = m.a * across + m.c * down + m.e;
+      const top = m.b * across + m.d * down + m.f;
+
+      return (
+        left >= port.left - spare &&
+        left <= port.right + spare &&
+        top >= port.top - spare &&
+        top <= port.bottom + spare
+      );
+    }) &&
+    [svg, ...ancestry(shape, svg)].every((node) => {
+      const { clipPath, maskImage } = getComputedStyle(node);
+
+      return clipPath === "none" && (maskImage || "none") === "none";
+    })
+  );
+};
+
 const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   const ink: Ink = { colors: [], drawn: [], reasons: [] };
   const { colors, reasons, drawn } = ink;
@@ -2596,13 +2665,15 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
     reasons.push(REASONS.colors);
   }
 
-  const [color] = colors;
+  const [color, rim] = colors;
 
   if (color === undefined) {
     return reasons.length > 0 ? { color: null, reasons } : null;
   }
 
-  return { color, reasons };
+  return rim !== undefined && reasons.length === 1 && rimmed(drawn, svg)
+    ? { color, reasons, rim }
+    : { color, reasons };
 };
 
 const sameColor = (a: Rgba, b: Rgba): boolean =>
@@ -3619,6 +3690,22 @@ const pictured = (
   ...(mayBeBrand(control, graphic.el) ? [REASONS.brand] : []),
 ];
 
+const rimClears = (
+  rim: Rgba | undefined,
+  {
+    canvases,
+    chain,
+    walked,
+  }: Omit<Stage, "canvas" | "floor"> & { walked: Walked },
+  ctx: RuleContext
+): boolean =>
+  rim !== undefined &&
+  canvases.every((each) => {
+    const { bg, fg } = compose(chain, rim, each, ctx, walked);
+
+    return clearRatio(contrastRatio(fg, bg), walked.maybe);
+  });
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -3695,7 +3782,8 @@ const iconFinding = (
 
   if (
     clearRatio(ratio, walked.maybe) ||
-    onEveryTone(canvases, { chain, color, walked }, ctx)
+    onEveryTone(canvases, { chain, color, walked }, ctx) ||
+    rimClears(paint.rim, { canvases, chain, walked }, ctx)
   ) {
     return null;
   }
@@ -4429,7 +4517,7 @@ const showsShapes = (mark: Element, ctx: RuleContext): boolean => {
 
   return [...mark.querySelectorAll("*")]
     .filter(
-      (part) => part.checkVisibility() && closestOf(part, UNPAINTED) === null
+      (part) => checkVisibilityOf(part) && closestOf(part, UNPAINTED) === null
     )
     .every(
       (part) =>

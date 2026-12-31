@@ -82,6 +82,7 @@ import {
 import { driverOf } from "../core/driven";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   flatParentOf,
   isPicture,
@@ -445,6 +446,7 @@ type Layers = {
 type Walked = Layers & {
   hidden: boolean;
   unfelt?: ReadonlySet<number>;
+  dry?: ReadonlySet<number>;
   maybe: readonly Maybe[];
   opaque: boolean;
   wide: boolean;
@@ -4378,7 +4380,7 @@ const finish = (
   front: string[] | null,
   back: readonly Back[],
   painted: Painted | null | undefined,
-  base: Pick<Walked, "bare" | "opaque" | "unfelt" | "wide"> & {
+  base: Pick<Walked, "bare" | "dry" | "opaque" | "unfelt" | "wide"> & {
     insets: readonly Maybe[];
   }
 ): Walked | null => {
@@ -4393,13 +4395,30 @@ const finish = (
       opaque: base.opaque || cut !== -1,
       reasons: [...listed(front), ...shown.map((item) => item.reason)],
       ...(base.unfelt && { unfelt: base.unfelt }),
+      ...(base.dry && { dry: base.dry }),
       wide: base.wide,
     },
     painted && { ...painted, maybe: [...painted.maybe, ...insets] }
   );
 };
 
-type Records = { back: Back[]; bare: Set<number>; insets: Maybe[] };
+type Records = {
+  back: Back[];
+  bare: Set<number>;
+  chain: readonly Element[];
+  ctx: RuleContext;
+  dry: Set<number>;
+  insets: Maybe[];
+};
+
+const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
+
+const movesInside = (chain: readonly Element[], ctx: RuleContext): boolean =>
+  chain.some((node) => {
+    const { scrolls, style } = readLayer(node, ctx);
+
+    return scrolls || PINNED.has(style.position);
+  });
 
 const record = (
   next: {
@@ -4411,7 +4430,7 @@ const record = (
   },
   { layer, node }: { layer: Layer; node: Element },
   at: number,
-  { back, bare, insets }: Records
+  { back, bare, chain, ctx, dry, insets }: Records
 ): void => {
   for (const reason of next.reasons) {
     back.push({ at, reason });
@@ -4440,6 +4459,14 @@ const record = (
       : insetRoom(node, layer.style, next.box, next.text);
 
   const near = layer.insets.filter(({ reach }) => reach > room);
+
+  if (near.length === 0) {
+    if (layer.insets.length > 0 && !movesInside(chain.slice(0, at + 1), ctx)) {
+      dry.add(at);
+    }
+
+    return;
+  }
 
   if (near.length > MAX_INSETS) {
     back.push({ at, reason: INSET_REASON });
@@ -5143,6 +5170,7 @@ const walkWith = (
   const back: Back[] = [];
   const bare = new Set<number>();
   const unfelt = new Set<number>();
+  const dry = new Set<number>();
   const insets: Maybe[] = [];
   const stops: Ridden[] = [];
   const scrollers: Scrollers = { x: null, y: null };
@@ -5230,7 +5258,14 @@ const walkWith = (
         return null;
       }
 
-      record(next, { layer, node }, at, { back, bare, insets });
+      record(next, { layer, node }, at, {
+        back,
+        bare,
+        chain,
+        ctx,
+        dry,
+        insets,
+      });
 
       const solid = solidOf(next, layer);
 
@@ -5262,6 +5297,7 @@ const walkWith = (
     painted,
     {
       bare,
+      dry,
       insets: [
         ...insets,
         ...allEchoes(chain, text, { bare, current, painted }, ctx),
@@ -8669,14 +8705,28 @@ const earlyOutcome = (
     : unknownReview(reason, need, sample);
 };
 
-const flatLayer = (layer: Layer, unfelt = false): boolean =>
+type Proven = { dry: boolean; unfelt: boolean };
+
+const NOT_PROVEN: Proven = { dry: false, unfelt: false };
+
+const provenAt = ({ dry, unfelt }: Walked, at: number): Proven => ({
+  dry: dry?.has(at) === true,
+  unfelt: unfelt?.has(at) === true,
+});
+
+const seeThrough = (
+  layer: Layer,
+  { dry, unfelt }: Proven = NOT_PROVEN
+): boolean =>
   layer.opacity === 1 &&
   (layer.group === null || unfelt) &&
   layer.image === null &&
   layer.blur === 0 &&
-  layer.insets.length === 0 &&
-  (layer.bg.a === 0 || layer.bg.a === 1) &&
+  (layer.insets.length === 0 || dry) &&
   !layer.wide;
+
+const flatLayer = (layer: Layer, proven?: Proven): boolean =>
+  seeThrough(layer, proven) && (layer.bg.a === 0 || layer.bg.a === 1);
 
 const plainLayer = (layer: Layer): boolean =>
   flatLayer(layer) &&
@@ -8699,7 +8749,7 @@ const abovePaint = (
 
     if (
       layer.bg.a === 1 &&
-      flatLayer(layer, walked.unfelt?.has(at)) &&
+      flatLayer(layer, provenAt(walked, at)) &&
       paintOf(layer, below) === "yes" &&
       !walked.bare.has(at)
     ) {
@@ -8738,18 +8788,10 @@ const isExact = (
   isByte(BACK_MIX) &&
   unlayered(drawn, walked) &&
   drawn.every((node, at) =>
-    flatLayer(readLayer(node, ctx), walked.unfelt?.has(at))
+    flatLayer(readLayer(node, ctx), provenAt(walked, at))
   );
 
 const BLEND_ERROR = 1.9;
-
-const seeThrough = (layer: Layer, unfelt = false): boolean =>
-  layer.opacity === 1 &&
-  (layer.group === null || unfelt) &&
-  layer.image === null &&
-  layer.blur === 0 &&
-  layer.insets.length === 0 &&
-  !layer.wide;
 
 const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
   const at = (channel: number): number =>
@@ -8779,7 +8821,7 @@ const banded = (
     slack === 0 ||
     !isByte(sample.fg.rgba) ||
     !unlayered(drawn, walked) ||
-    !layers.every((layer, at) => seeThrough(layer, walked.unfelt?.has(at)))
+    !layers.every((layer, at) => seeThrough(layer, provenAt(walked, at)))
   ) {
     return false;
   }
@@ -8807,7 +8849,7 @@ const addsUp = (
 ): boolean =>
   unlayered(drawn, walked) &&
   drawn.every((node, at) =>
-    seeThrough(readLayer(node, ctx), walked.unfelt?.has(at))
+    seeThrough(readLayer(node, ctx), provenAt(walked, at))
   ) &&
   contrastRatio(TEXT_MIX, BACK_MIX) >= need;
 
@@ -8844,8 +8886,6 @@ const leavesFill = (
 
   return fill !== rectOf(node, ctx) && !contains(fill, rectOf(from, ctx));
 };
-
-const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
 
 const crossesRim = (
   chain: readonly Element[],
@@ -14773,7 +14813,7 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
     box.right >= port.right - 1 &&
     box.height >= port.height - 1;
 
-  if (!open || !spans || port.height <= 0 || !layer.checkVisibility(SHOWN)) {
+  if (!open || !spans || port.height <= 0 || !checkVisibilityOf(layer, SHOWN)) {
     return null;
   }
 
@@ -14783,7 +14823,7 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
       ? [layer]
       : [...layer.querySelectorAll(PICTURES)].filter(
           (part) =>
-            part.checkVisibility(SHOWN) &&
+            checkVisibilityOf(part, SHOWN) &&
             spansPort(rectOf(part, ctx), port, least)
         );
 
@@ -18265,12 +18305,21 @@ const laterBox = (img: HTMLImageElement, ctx: RuleContext): DOMRect => {
   );
 };
 
+const LOOSE_LINE: Readonly<RegExp> = /^(?:auto$|span )/u;
+
+const namesLine = (...ends: readonly string[]): boolean =>
+  ends.some((end) => !LOOSE_LINE.test(end));
+
+const pinsCell = (style: CSSStyleDeclaration): boolean =>
+  namesLine(style.gridRowStart, style.gridRowEnd) &&
+  namesLine(style.gridColumnStart, style.gridColumnEnd);
+
 const sharesCell = (
   el: Element,
-  { gridArea }: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
   waiting: readonly Element[]
 ): Element | null =>
-  (gridArea.startsWith("auto") ? [] : waiting).find((node) => {
+  (pinsCell(style) ? waiting : []).find((node) => {
     const grid = flatParentOf(el);
     const cell =
       grid !== null && getComputedStyle(grid).display.endsWith("grid")
@@ -18280,7 +18329,7 @@ const sharesCell = (
     return (
       cell !== undefined &&
       cell !== el &&
-      getComputedStyle(cell).gridArea === gridArea
+      getComputedStyle(cell).gridArea === style.gridArea
     );
   }) ?? null;
 

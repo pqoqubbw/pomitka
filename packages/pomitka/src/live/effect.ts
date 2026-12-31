@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { styleOf, STYLE_VISIBLE } from "../core/dom";
-import { attrOf, closestOf, matchesOf } from "../core/el";
+import { attrOf, checkVisibilityOf, closestOf, matchesOf } from "../core/el";
 import type { Action } from "./action";
 
 const PROMPT_MS = 150;
@@ -147,7 +147,7 @@ const hasEffect = (action: Action, control: Element): boolean => {
 
 const popupOpen = (doc: Document, target: Element): boolean => {
   for (const el of DOC.querySelectorAll(doc, POPUPS)) {
-    if (!el.contains(target) && el.checkVisibility(STYLE_VISIBLE)) {
+    if (!el.contains(target) && checkVisibilityOf(el, STYLE_VISIBLE)) {
       return true;
     }
   }

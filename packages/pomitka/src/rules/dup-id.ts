@@ -52,13 +52,34 @@ const countOf = (scope: ParentNode, id: string): number => {
   );
 };
 
+const NAMED = "[aria-label], [aria-labelledby]";
+
+const sameWords = (scope: ParentNode, id: string): boolean => {
+  const read = (): boolean => {
+    const nodes = [...scope.querySelectorAll(`#${CSS.escape(id)}`)];
+    const words = nodes[0]?.textContent?.trim() ?? "";
+
+    return (
+      words !== "" &&
+      nodes.every(
+        (node) =>
+          node.childElementCount === 0 &&
+          !node.matches(NAMED) &&
+          node.textContent?.trim() === words
+      )
+    );
+  };
+
+  return inEpoch() ? indexIn(`dup-id:words:${id}`, scope, read) : read();
+};
+
 const check = (el: Element): Finding | null => {
   const scope = scopeOf(el);
 
   for (const [attr, id] of referencedIds(el)) {
     const count = countOf(scope, id);
 
-    if (count > 1) {
+    if (count > 1 && (attr === "for" || !sameWords(scope, id))) {
       return {
         data: { attr, count, id },
         reason: "the first match wins and may be the intended one",

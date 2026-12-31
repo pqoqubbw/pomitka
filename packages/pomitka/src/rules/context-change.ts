@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe, isUnexposed } from "../core/dom";
-import { attrOf, closestOf } from "../core/el";
+import { attrOf, checkVisibilityOf, closestOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
 import { code, note } from "../core/sheet";
@@ -73,7 +73,7 @@ const isGuard = (el: Element): boolean => {
   return (
     rect.width === 0 ||
     rect.height === 0 ||
-    !el.checkVisibility({
+    !checkVisibilityOf(el, {
       checkVisibilityCSS: true,
       opacityProperty: true,
     })

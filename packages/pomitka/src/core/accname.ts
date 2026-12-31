@@ -4,15 +4,16 @@ import { DOC } from "./doc";
 import { isRendered, tagOf, VISIBILITY_OPTIONS } from "./dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   closestUp,
+  domIdOf,
   flatClosestOf,
   hasAttrOf,
+  isDocumentNode,
   isElementNode,
   isTextNode,
   matchesOf,
-  isDocumentNode,
-  domIdOf,
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById, reflectedOf } from "./ids";
@@ -177,7 +178,7 @@ const asciiTrim = (text: string): string => text.replace(ASCII_EDGES, "");
 const hasText = (text: string): boolean => NON_SPACE_CHAR.test(text);
 
 const visibleIgnoringSkip = (el: Element): boolean =>
-  el.checkVisibility(VISIBILITY_OPTIONS);
+  checkVisibilityOf(el, VISIBILITY_OPTIONS);
 
 const hiddenForName = (el: Element, state?: NameState): boolean => {
   const hider = flatClosestOf(el, ARIA_HIDDEN);
@@ -208,7 +209,7 @@ const visibilityHidden = (el: Element, state: NameState): boolean => {
   return (
     (hider === null ||
       (state.relocated !== null && !state.relocated.contains(hider))) &&
-    el.checkVisibility(SHOWN_ONLY) &&
+    checkVisibilityOf(el, SHOWN_ONLY) &&
     getComputedStyle(el).visibility !== "visible"
   );
 };
@@ -259,7 +260,7 @@ const pseudoText = (
   if (
     (style.display === "none" || style.visibility !== "visible") &&
     getComputedStyle(el).visibility === "visible" &&
-    el.checkVisibility()
+    checkVisibilityOf(el)
   ) {
     if (resolved.unsure || HUMAN_TEXT.test(resolved.text)) {
       state.parked += ` ${resolved.text}${resolved.unsure ? UNREAD : ""}`;

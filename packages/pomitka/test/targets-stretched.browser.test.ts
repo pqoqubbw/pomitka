@@ -54,6 +54,26 @@ describe("target size of stretched links", () => {
       `<style>.grow { position: relative; display: block; width: 16px; height: 16px; margin: 0 0 4px 40px; border: 0; padding: 0 } .grow::after { content: ""; position: absolute; inset: -4px }</style>${["Bold", "Italic", "Strike"].map((label) => `<button class="grow" aria-label="${label}" ${AROUND}></button>`).join("")}`,
     ],
     [
+      "fails small dots whose stretched areas are still too low (pampili.com.br)",
+      `<style>.low { position: relative; width: 6px; height: 6px; margin: 0; border: 0; padding: 0 } .low::before { content: ""; position: absolute; inset: -5.5px }</style><div style="display: flex; gap: 5px; padding: 30px">${["1", "2", "3"].map((label) => `<button class="low" aria-label="Photo ${label}" data-expect="target:certain"></button>`).join("")}</div>`,
+    ],
+    [
+      "asks about an inline icon link whose picture sticks out of its box",
+      `<style>.icon { position: relative; font: 14px/20px Arial } .icon::after { content: ""; position: absolute; inset: -3px }</style><div style="padding: 40px; width: 100px"><a class="icon" href="/a" aria-label="Cart" ${AROUND}><svg width="30" height="20"></svg></a><button style="display: block; width: 100px; height: 40px">Buy</button></div>`,
+    ],
+    [
+      "asks about small buttons whose label has a pseudo-element of its own",
+      `<style>.own { position: relative; display: block; width: 12px; height: 12px; margin: 0 0 4px 40px; border: 0; padding: 0 } .own::before, .own span::after { content: ""; position: absolute; inset: -2px } .own span::after { inset: -7px }</style>${["Bold", "Italic"].map((label) => `<button class="own" aria-label="${label}" ${AROUND}><span></span></button>`).join("")}`,
+    ],
+    [
+      "fails small dots in a section above a sticky banner with a negative z-index (pampili.com.br)",
+      `<main style="position: relative; z-index: 1"><div style="position: sticky; top: 0; z-index: -1; height: 600px; background: #ccc">Sale</div><div style="position: relative; display: flex; gap: 5px; height: 1400px">${["1", "2", "3"].map((label) => `<button aria-label="Photo ${label}" data-expect="target:certain" style="width: 6px; height: 6px; border: 0; padding: 0"></button>`).join("")}</div></main>`,
+    ],
+    [
+      "asks about small dots whose stretched areas hang to one side",
+      `<style>.low { position: relative; width: 6px; height: 6px; margin: 0; border: 0; padding: 0 } .low::before { content: ""; position: absolute; inset: 0 -5px 0 0 }</style><div style="display: flex; gap: 5px; padding: 30px">${["1", "2", "3"].map((label) => `<button class="low" aria-label="Photo ${label}" ${AROUND}></button>`).join("")}</div>`,
+    ],
+    [
       "fails small swatches above the link stretched over their card (smaphocase.com)",
       card("z-index: 1", "z-index: 2", 'data-expect="target:certain"'),
     ],

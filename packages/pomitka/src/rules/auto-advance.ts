@@ -1,7 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
-import { closestOf, parentOf } from "../core/el";
+import { checkVisibilityOf, closestOf, parentOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
 import { code } from "../core/sheet";
 import type {
@@ -83,7 +83,7 @@ const showing = (root: Element): boolean[] => {
   const clip = clipOf(root);
 
   return [...root.children].slice(0, MAX_SLIDES).map((child) => {
-    if (!child.checkVisibility(SEEN)) {
+    if (!checkVisibilityOf(child, SEEN)) {
       return false;
     }
 

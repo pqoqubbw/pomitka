@@ -11,7 +11,7 @@ import {
 import type { CssEntry, CssIndex } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { describe, styleOf, OPAQUE_OPTIONS } from "../core/dom";
-import { attrOf, parentOf } from "../core/el";
+import { attrOf, checkVisibilityOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { lastViewportContent, propsOf } from "../core/viewport";
 import type {
@@ -229,7 +229,7 @@ const steps = function* steps(
       if (
         !seen.has(bar) &&
         root.contains(bar) &&
-        bar.checkVisibility(OPAQUE_OPTIONS) &&
+        checkVisibilityOf(bar, OPAQUE_OPTIONS) &&
         touches(bar, side, height) &&
         paints(bar) &&
         proven(bar, side, index)

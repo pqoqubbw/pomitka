@@ -2,7 +2,7 @@ import { parseColor } from "../core/color";
 import { pinnedRoots } from "../core/cover";
 import { DOC } from "../core/doc";
 import { styleOf, OPAQUE_OPTIONS } from "../core/dom";
-import { flatParentOf, stubbedAround } from "../core/el";
+import { checkVisibilityOf, flatParentOf, stubbedAround } from "../core/el";
 import { CLIPS } from "../core/keywords";
 import { matchesModal, openModals } from "../core/modal";
 import { code, note } from "../core/sheet";
@@ -98,7 +98,7 @@ const letsScroll = (modal: Element, ctx: RuleContext): boolean => {
       (el) =>
         styleOf(el).position === "fixed" &&
         !ctx.isOwn(el) &&
-        el.checkVisibility(OPAQUE_OPTIONS)
+        checkVisibilityOf(el, OPAQUE_OPTIONS)
     ),
   ].filter((el) => covers(el, ctx.doc));
 
