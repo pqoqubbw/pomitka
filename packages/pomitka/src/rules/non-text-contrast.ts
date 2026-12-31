@@ -126,7 +126,7 @@ type Scene = {
   reasons: string[];
 };
 
-type Paint = { color: Rgba | null; reasons: string[] } | null;
+type Paint = { color: Rgba | null; reasons: string[]; rim?: Rgba } | null;
 
 type Look = {
   cues: Cue[];
@@ -2523,6 +2523,29 @@ const undrawn = (shape: Element): boolean => {
 const liveInk: Styler = (el, prop) =>
   prop === "stroke" && undrawn(el) ? "none" : live(el, prop);
 
+const RIM_WIDTH = 1;
+
+const rimmed = (drawn: readonly Drawn[]): boolean => {
+  const [only] = drawn;
+
+  if (drawn.length !== 1 || !only?.shape || !only.fill || !only.stroke) {
+    return false;
+  }
+
+  const m = only.shape.getScreenCTM();
+  const { strokeDasharray, strokeWidth, vectorEffect } = getComputedStyle(
+    only.shape
+  );
+
+  return (
+    m !== null &&
+    strokeDasharray === "none" &&
+    vectorEffect === "none" &&
+    leadingNumber(strokeWidth) * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) >=
+      RIM_WIDTH
+  );
+};
+
 const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   const ink: Ink = { colors: [], drawn: [], reasons: [] };
   const { colors, reasons, drawn } = ink;
@@ -2597,13 +2620,15 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
     reasons.push(REASONS.colors);
   }
 
-  const [color] = colors;
+  const [color, rim] = colors;
 
   if (color === undefined) {
     return reasons.length > 0 ? { color: null, reasons } : null;
   }
 
-  return { color, reasons };
+  return rim !== undefined && reasons.length === 1 && rimmed(drawn)
+    ? { color, reasons, rim }
+    : { color, reasons };
 };
 
 const sameColor = (a: Rgba, b: Rgba): boolean =>
@@ -3620,6 +3645,22 @@ const pictured = (
   ...(mayBeBrand(control, graphic.el) ? [REASONS.brand] : []),
 ];
 
+const rimClears = (
+  rim: Rgba | undefined,
+  {
+    canvases,
+    chain,
+    walked,
+  }: Omit<Stage, "canvas" | "floor"> & { walked: Walked },
+  ctx: RuleContext
+): boolean =>
+  rim !== undefined &&
+  canvases.every((each) => {
+    const { bg, fg } = compose(chain, rim, each, ctx, walked);
+
+    return clearRatio(contrastRatio(fg, bg), walked.maybe);
+  });
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -3696,7 +3737,8 @@ const iconFinding = (
 
   if (
     clearRatio(ratio, walked.maybe) ||
-    onEveryTone(canvases, { chain, color, walked }, ctx)
+    onEveryTone(canvases, { chain, color, walked }, ctx) ||
+    rimClears(paint.rim, { canvases, chain, walked }, ctx)
   ) {
     return null;
   }

@@ -9,6 +9,7 @@ import {
   textOf,
 } from "../core/dom";
 import {
+  attrOf,
   closestOf,
   hasAttrOf,
   isDocumentNode,
@@ -634,6 +635,40 @@ const underLink = (el: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
+const HEADINGS = ':is(h1, h2, h3, h4, h5, h6, [role~="heading" i])';
+
+const TITLES = `${HEADINGS} ${LINKS}, ${LINKS} ${HEADINGS}`;
+
+const TEASER_DEPTH = 3;
+
+const isTeaser = (el: Element): boolean => {
+  let around = parentOf(el);
+
+  for (let depth = 0; around !== null && depth < TEASER_DEPTH; depth += 1) {
+    const titles = [...around.querySelectorAll(TITLES)];
+
+    if (titles.length > 0) {
+      const targets = new Set(
+        titles.map((title) => attrOf(closestOf(title, LINKS) ?? title, "href"))
+      );
+
+      return (
+        targets.size === 1 &&
+        titles.some(
+          (title) =>
+            isRendered(title) &&
+            title.compareDocumentPosition(el) ===
+              Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      );
+    }
+
+    around = parentOf(around);
+  }
+
+  return false;
+};
+
 const reachable = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -653,7 +688,8 @@ const reachable = (
 
   return (
     (around !== null && around.querySelector(TOGGLES) !== null) ||
-    underLink(el, ctx)
+    underLink(el, ctx) ||
+    isTeaser(el)
   );
 };
 

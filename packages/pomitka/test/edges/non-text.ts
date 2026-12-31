@@ -2715,6 +2715,37 @@ const FACES: EdgeCase[] = [
     why: "the outline draws the shape, so the white fill alone proves nothing",
   },
   {
+    expect: {
+      "#bare": "review",
+      "#broken": "review",
+      "#pale": "review",
+      "#t": "none",
+      "#thin": "review",
+    },
+    html: page(
+      [
+        ["t", "#161616", 'stroke-width="2"'],
+        ["pale", "#ccc", 'stroke-width="2"'],
+        ["thin", "#161616", 'stroke-width="0.8"'],
+        ["broken", "#161616", 'stroke-width="2" stroke-dasharray="2 6"'],
+        [
+          "bare",
+          "#161616",
+          'stroke-width="2"',
+          '<path d="M10 10h6" fill="none" stroke="#fff" stroke-width="2"/>',
+        ],
+      ]
+        .map(
+          ([id, ink, line, more = ""]) =>
+            `<button id="${id}" aria-label="Add to favorites" style="border:0;background:none;padding:16px"><svg viewBox="0 0 32 32" width="20" height="20" style="display:block"><path fill="#fff" stroke="${ink}" ${line} d="M16 28.76 4.23 17A7.61 7.61 0 0 1 9.6 4 7.52 7.52 0 0 1 15 6.23l1 1 1-1A7.61 7.61 0 0 1 27.77 17Z"/>${more}</svg></button>`
+        )
+        .join(""),
+      "#f0f0f0"
+    ),
+    name: "xxl.no: a white heart inside a dark line",
+    why: "WCAG 1.4.11: a solid line of 1 px or more that stands out from the page draws the whole shape",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       '<button id="t" aria-label="Add to bookmarks" style="border:0;background:#fff;padding:12px"><i aria-hidden="true" style="font:14px flowbite;color:#fff;-webkit-text-stroke:0.3px color(srgb 1 1 1)">&#xe03f;</i></button>'
