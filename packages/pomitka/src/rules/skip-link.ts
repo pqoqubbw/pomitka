@@ -350,7 +350,6 @@ const watch = (ctx: LiveContext): (() => void) => {
   ): void => {
     if (!link.isConnected || !isHashLink(link)) {
       links.delete(link);
-      handled.delete(link);
 
       return;
     }
@@ -449,6 +448,12 @@ const watch = (ctx: LiveContext): (() => void) => {
   const tick = async (): Promise<void> => {
     if (!run.collected) {
       await collectAll();
+    }
+
+    for (const link of handled) {
+      if (!link.isConnected) {
+        handled.delete(link);
+      }
     }
 
     const now = performance.now();
@@ -558,7 +563,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     ctx.win.setTimeout(
       ctx.guard(() => {
-        if (event.defaultPrevented) {
+        if (event.defaultPrevented && isHashLink(link)) {
           handled.add(link);
           request(0);
         }

@@ -1362,24 +1362,17 @@ const alwaysMeet = (pair: Pair): boolean =>
 const meetsNow = (pair: Pair): boolean =>
   boxesMeet(pair, STILL, STILL) || circlesMeet(pair, STILL, STILL);
 
-type Lane = { end: number; from: number; side: "x" | "y"; to: number };
+type Lane = { from: number; side: "x" | "y"; to: number };
+
+type Stretch = { across: number; from: number; to: number };
 
 const lanesOf = ({ ox, oy, x, y }: Clip): Lane[] => [
   ...(x === null
     ? []
-    : [
-        { end: innerWidth, from: x.lo + ox, side: "x", to: x.hi + ox } as const,
-      ]),
+    : [{ from: x.lo + ox, side: "x", to: x.hi + ox } as const]),
   ...(y === null
     ? []
-    : [
-        {
-          end: innerHeight,
-          from: y.lo + oy,
-          side: "y",
-          to: y.hi + oy,
-        } as const,
-      ]),
+    : [{ from: y.lo + oy, side: "y", to: y.hi + oy } as const]),
 ];
 
 const boxOn = (el: Element): Box => {
@@ -1388,94 +1381,119 @@ const boxOn = (el: Element): Box => {
   return { h: height, w: width, x: left + scrollX, y: top + scrollY };
 };
 
-const fillsLane = ({ h, w }: Box, { end, from, side, to }: Lane): boolean =>
-  (side === "x" ? w : h) >= Math.max(AA_SIZE * 2, Math.min(to - from, end) / 2);
-
-const leavesLane = (box: Box, { from, side, to }: Lane): boolean =>
+const stretchOf = ({ h, w, x, y }: Box, { side }: Lane): Stretch =>
   side === "x"
-    ? box.x < from - 1 || box.x + box.w > to + 1
-    : box.y < from - 1 || box.y + box.h > to + 1;
+    ? { across: y, from: x, to: x + w }
+    : { across: x, from: y, to: y + h };
+
+const fillsLane = (box: Box, lane: Lane): boolean => {
+  const { from, to } = stretchOf(box, lane);
+
+  return to - from >= Math.max(AA_SIZE * 2, lane.to - lane.from - AA_SIZE);
+};
 
 const alongLane = (box: Box, { from, side, to }: Lane): Box =>
   side === "x"
     ? { ...box, w: to - from, x: from }
     : { ...box, h: to - from, y: from };
 
-const slidesOn = (parent: Element, lane: Lane): Element[] | null => {
-  const slides = [...parent.children].filter((child) =>
-    fillsLane(boxOn(child), lane)
-  );
+const inOneRow = (boxes: readonly Box[], lane: Lane): boolean => {
+  const row = boxes
+    .map((box) => stretchOf(box, lane))
+    .toSorted((a, b) => a.from - b.from);
 
-  return slides.length > 1 &&
-    slides.some((slide) => leavesLane(boxOn(slide), lane))
-    ? slides
-    : null;
+  return row.every((next, at) => {
+    const last = row[at - 1];
+
+    return (
+      last === undefined ||
+      (Math.abs(next.across - last.across) <= 1 &&
+        Math.abs(next.from - last.to) < AA_SIZE)
+    );
+  });
 };
 
-const slidesAround = (
+const slideTargets = (
   t: Entry,
-  other: Entry
-): { lane: Lane; slides: Element[] } | null => {
-  const shared = new Set(clipsOf(t));
+  parent: Element,
+  lane: Lane
+): (Box | undefined)[] =>
+  [...parent.children]
+    .filter((child) => fillsLane(boxOn(child), lane))
+    .map((slide) =>
+      [slide, ...slide.querySelectorAll(TARGETS)]
+        .filter((el) => matchesOf(el, TARGETS))
+        .map(boxOn)
+        .find(
+          (box) =>
+            fillsLane(box, lane) &&
+            nearBox(centersOf(t), [alongLane(box, lane)])
+        )
+    );
 
-  for (const strip of clipsOf(other)) {
-    const clip = shared.has(strip) ? null : clipOf(strip, t.reading);
+const carouselAt = (
+  t: Entry,
+  other: Entry,
+  strip: Element,
+  lane: Lane
+): boolean => {
+  if (!fillsLane(boxOn(other.el), lane)) {
+    return false;
+  }
 
-    for (const lane of clip === null ? [] : lanesOf(clip)) {
-      for (
-        let node = flatParentOf(other.el);
-        node && strip.contains(node);
-        node = flatParentOf(node)
-      ) {
-        const slides = slidesOn(node, lane);
+  for (
+    let node = flatParentOf(other.el);
+    node && strip.contains(node);
+    node = flatParentOf(node)
+  ) {
+    const found = slideTargets(t, node, lane);
+    const boxes = found.filter((box) => box !== undefined);
 
-        if (slides !== null) {
-          return { lane, slides };
-        }
-      }
+    if (found.length > 1) {
+      return boxes.length === found.length && inOneRow(boxes, lane);
     }
   }
 
-  return null;
+  return false;
 };
 
-const everySlideMeets = (
-  t: Entry,
-  { lane, slides }: { lane: Lane; slides: readonly Element[] }
-): boolean =>
-  slides.every((slide) =>
-    [slide, ...slide.querySelectorAll(TARGETS)].some((el) => {
-      const box = boxOn(el);
+const underCarousel = (t: Entry, other: Entry): boolean => {
+  const shared = new Set(clipsOf(t));
 
-      return (
-        matchesOf(el, TARGETS) &&
-        fillsLane(box, lane) &&
-        nearBox(centersOf(t), [alongLane(box, lane)])
-      );
-    })
-  );
+  return clipsOf(other).some((strip) => {
+    const clip = shared.has(strip) ? null : clipOf(strip, t.reading);
+
+    return (
+      clip !== null &&
+      lanesOf(clip).some((lane) => carouselAt(t, other, strip, lane))
+    );
+  });
+};
 
 const togetherAt = (t: Entry, other: Entry): number => {
   const own = clipsBeside(t, other);
   const theirs = clipsBeside(other, t);
   const pair = { other, own, t, theirs };
-  const slides = theirs.length > 0 ? slidesAround(t, other) : null;
-  const scrolls = [...own, ...theirs].some(
-    ({ x, y }) => x?.moves === true || y?.moves === true
-  );
 
-  if (!scrolls && slides === null) {
-    return meetsNow(pair) ? SEEN_TOGETHER : NEVER_TOGETHER;
+  if (theirs.length > 0 && underCarousel(t, other)) {
+    return MAYBE_TOGETHER;
   }
 
-  if (scrolls && alwaysMeet(pair)) {
-    return SEEN_TOGETHER;
+  if (
+    [...own, ...theirs].some(
+      ({ x, y }) => x?.moves === true || y?.moves === true
+    )
+  ) {
+    if (alwaysMeet(pair)) {
+      return SEEN_TOGETHER;
+    }
+
+    return seenThrough([...own, ...theirs], hitOf(t, other))
+      ? MAYBE_TOGETHER
+      : NEVER_TOGETHER;
   }
 
-  return seenThrough([...own, ...theirs], hitOf(t, other)) ||
-    (slides !== null && everySlideMeets(t, slides))
-    ? MAYBE_TOGETHER
-    : NEVER_TOGETHER;
+  return meetsNow(pair) ? SEEN_TOGETHER : NEVER_TOGETHER;
 };
 
 const PRESSED = [

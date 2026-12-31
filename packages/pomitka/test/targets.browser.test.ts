@@ -224,17 +224,39 @@ describe("targets", () => {
     }
   });
 
-  it("stays silent about a small button under a marquee of narrower logos, wherever they are", async () => {
-    const logo = `<a href="/acme" style="flex: none; width: 60px; height: 40px; margin-right: 50px; background: #ddd">Acme</a>`;
-
-    for (const left of [0, -40, -80]) {
-      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${logo.repeat(8)}</div></div><button aria-label="Pause" style="display: block; width: 16px; height: 16px; border: 0; padding: 0; background: #000"></button></section>`;
-      engine?.stop();
+  it.each([
+    [
+      "a list pulled to the left",
+      `<ul style="margin: 0 0 0 -8px; padding: 0; list-style: none">${'<li><a href="/news" style="display: block; height: 30px">News</a></li>'.repeat(3)}</ul>`,
+    ],
+    [
+      "a card with a shape that sticks out",
+      '<div style="position: absolute; left: -20px; top: 0; width: 200px; height: 40px"></div><a href="/news" style="display: block; height: 90px">News</a>',
+    ],
+  ])(
+    "fails a small button under a clipping box that holds %s",
+    async (_, html) => {
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="position: relative; overflow: hidden">${html}</div><button data-expect="target:certain" aria-label="Pause" style="display: block; width: 16px; height: 16px; border: 0; padding: 0; background: #000"></button></section>`;
       engine = await audit("aa", [target]);
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
-  });
+  );
+
+  it.each([60, 200])(
+    "stays silent about a small button under a marquee of logos %i px wide, wherever they are",
+    async (width) => {
+      const logo = `<a href="/acme" style="flex: none; width: ${width}px; height: 40px; margin-right: 60px; background: #ddd">Acme</a>`;
+
+      for (const left of [0, -60, -120, -180]) {
+        document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${logo.repeat(8)}</div></div><button aria-label="Pause" style="display: block; width: 16px; height: 16px; border: 0; padding: 0; background: #000"></button></section>`;
+        engine?.stop();
+        engine = await audit("aa", [target]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      }
+    }
+  );
 
   it.each([
     ["shows less than half of", "180px", "0", 'data-expect="target:certain"'],

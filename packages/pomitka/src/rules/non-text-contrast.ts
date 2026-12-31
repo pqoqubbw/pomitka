@@ -3068,31 +3068,6 @@ const inLogoStrip = (control: Element): boolean => {
   return false;
 };
 
-const RIVALS = "a[href], button, input, select, textarea, [role]";
-
-const inLogoSlot = (control: Element): boolean => {
-  let at = flatParentOf(control);
-
-  for (let step = 0; at && step < STRIP_DEPTH; step += 1) {
-    if (
-      at === DOC.body(document) ||
-      [...at.querySelectorAll(RIVALS)].some(
-        (node) => !control.contains(node) && !node.contains(control)
-      )
-    ) {
-      return false;
-    }
-
-    if (namesLogo(at)) {
-      return true;
-    }
-
-    at = flatParentOf(at);
-  }
-
-  return false;
-};
-
 const logoLike = (control: Element, graphic: Element): boolean => {
   if (
     isHome(control) ||
@@ -3103,9 +3078,9 @@ const logoLike = (control: Element, graphic: Element): boolean => {
     return true;
   }
 
-  let at = graphic === control ? null : flatParentOf(graphic);
+  let at = flatParentOf(graphic);
 
-  while (at !== null && at !== control) {
+  while (at !== null && at !== control && at !== DOC.body(document)) {
     if (namesLogo(at) || namesBrand(at, BRAND_SLOT)) {
       return true;
     }
@@ -3114,9 +3089,7 @@ const logoLike = (control: Element, graphic: Element): boolean => {
   }
 
   return (
-    inLogoSlot(control) ||
-    (inLogoStrip(control) &&
-      graphic.getBoundingClientRect().width >= LOGO_WIDTH)
+    inLogoStrip(control) && graphic.getBoundingClientRect().width >= LOGO_WIDTH
   );
 };
 
@@ -3403,12 +3376,33 @@ const isWordmark = (control: Element, graphic: Element): boolean => {
   );
 };
 
+const SLOT_DEPTH = 3;
+
+const inLogoSlot = (control: Element): boolean => {
+  let at = control instanceof HTMLAnchorElement ? flatParentOf(control) : null;
+
+  for (
+    let step = 0;
+    at !== null && at !== DOC.body(document) && step < SLOT_DEPTH;
+    step += 1
+  ) {
+    if (namesLogo(at)) {
+      return true;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return false;
+};
+
 const mayBeBrand = (control: Element, graphic: Element): boolean =>
   isWordmark(control, graphic) ||
   BRANDS.test(accessibleName(control).name) ||
   isOtherSite(control) ||
   tintsBrand(control, graphic) ||
   inLogoStrip(control) ||
+  inLogoSlot(control) ||
   inSocialRow(control);
 
 const pseudoPlate = ({ el, pseudo }: Graphic): Rgba | "unknown" | null => {

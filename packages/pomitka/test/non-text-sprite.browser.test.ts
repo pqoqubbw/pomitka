@@ -95,4 +95,25 @@ describe("an icon on its own plate over a photo", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it("checks icons drawn in ::before when only the body is named after a logo (apecollector.io)", async () => {
+    const icon =
+      "width: 40px; height: 40px; border: 0; padding: 0; background: #fff; color: #999";
+
+    document.body.className = "wp-custom-logo";
+
+    document.body.innerHTML = `
+      <style>.glyph::before { content: "\\e801"; font: 20px/20px "ftwp-icon" }</style>
+      <section>
+        <button data-expect="non-text-contrast:certain" class="glyph" aria-label="Expand" style="${icon}"></button>
+        <button class="glyph site-logo" aria-label="Acme" style="${icon}"></button>
+        <div class="site-logo"><a href="/en/" class="glyph" aria-label="Acme" style="${icon}"></a><button aria-label="Menu"></button></div>
+        <div class="site-logo"><a href="/en/" data-expect="non-text-contrast:review" aria-label="Acme" style="${icon}"><i class="glyph"></i></a><button data-expect="non-text-contrast:certain" aria-label="Menu" style="${icon}"><i class="glyph"></i></button></div>
+      </section>`;
+
+    engine = await audit("aa", [nonTextContrast]);
+    document.body.removeAttribute("class");
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });
