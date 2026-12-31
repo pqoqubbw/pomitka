@@ -16,9 +16,11 @@ import {
   parentOf,
   domIdOf,
 } from "../core/el";
+import { reachOfPseudo } from "../core/fills";
 import { CLIPS, SCROLLING } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
+import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
 import { listOf, transitionsOf } from "../core/transitions";
 import type {
@@ -502,6 +504,57 @@ const grows = (el: Element, ctx: RuleContext): boolean =>
     ({ ms, property }) => ms > 0 && GROWS.has(property)
   );
 
+const LINKS = "a[href]";
+
+const CARD_DEPTH = 6;
+
+const PSEUDOS = ["::before", "::after"] as const;
+
+const spansBox = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left + SLACK &&
+  outer.top <= inner.top + SLACK &&
+  outer.right >= inner.right - SLACK &&
+  outer.bottom >= inner.bottom - SLACK;
+
+const takesClicks = (style: CSSStyleDeclaration): boolean =>
+  style.position === "absolute" &&
+  style.display !== "none" &&
+  style.visibility === "visible" &&
+  style.pointerEvents !== "none" &&
+  !style.zIndex.startsWith("-");
+
+const spreadsOver = (link: Element, box: DOMRect, ctx: RuleContext): boolean =>
+  isRendered(link) &&
+  ((takesClicks(styleOf(link)) &&
+    spansBox(link.getBoundingClientRect(), box)) ||
+    (mayHavePseudos(link, ctx) &&
+      PSEUDOS.some((pseudo) => {
+        const style = getComputedStyle(link, pseudo);
+
+        return (
+          style.content !== "none" &&
+          takesClicks(style) &&
+          spansBox(reachOfPseudo(link, "absolute", style), box)
+        );
+      })));
+
+const underLink = (el: Element, ctx: RuleContext): boolean => {
+  const box = el.getBoundingClientRect();
+  let around = parentOf(el);
+
+  for (let depth = 0; around !== null && depth < CARD_DEPTH; depth += 1) {
+    const links = around.querySelectorAll(LINKS);
+
+    if (links.length > 0 && styleOf(around).position !== "static") {
+      return [...links].some((link) => spreadsOver(link, box, ctx));
+    }
+
+    around = parentOf(around);
+  }
+
+  return false;
+};
+
 const reachable = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -519,7 +572,10 @@ const reachable = (
 
   const around = parentOf(el);
 
-  return around !== null && around.querySelector(TOGGLES) !== null;
+  return (
+    (around !== null && around.querySelector(TOGGLES) !== null) ||
+    underLink(el, ctx)
+  );
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {

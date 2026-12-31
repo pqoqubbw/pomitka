@@ -2838,6 +2838,28 @@ const marksDisabled = (node: Element, toggles: boolean): boolean =>
         DISABLED_CLASS.test(token) && !(toggles && INACTIVE_CLASS.test(token))
     );
 
+const OFF_WIDGET = ".disabled, .is-disabled, .ui-state-disabled";
+
+const WIDGET_DEPTH = 3;
+
+const inOffWidget = (el: Element): boolean => {
+  let node = parentOf(el);
+
+  for (let depth = 0; node !== null && depth < WIDGET_DEPTH; depth += 1) {
+    if (PAGE_TAGS.has(node.localName)) {
+      return false;
+    }
+
+    if (matchesOf(node, OFF_WIDGET)) {
+      return true;
+    }
+
+    node = parentOf(node);
+  }
+
+  return false;
+};
+
 const looksDisabled = (el: Element, toggles: boolean): boolean => {
   let node: Element | null = el;
 
@@ -2878,6 +2900,7 @@ const decide = (
   if (
     looksDisabled(owner, toggles) ||
     looksDisabled(visual, toggles) ||
+    inOffWidget(owner) ||
     looksOff(target.el)
   ) {
     return review(REASONS.disabled, data);

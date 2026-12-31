@@ -261,6 +261,29 @@ const FIXED =
 
 const CLIPPED_TEXT: readonly EdgeCase[] = [
   {
+    expect: {
+      "#beside": "review",
+      "#layer": "none",
+      "#off": "review",
+      "#over": "none",
+      "#small": "review",
+    },
+    html: `<style>.card { position: relative; width: 200px; height: 120px } .card div { padding-top: 60px } .card p { display: -webkit-box; margin: 0; overflow: hidden; font: 16px/20px sans-serif; -webkit-line-clamp: 1; -webkit-box-orient: vertical } .whole::after, .off::after, .small::after { content: ""; position: absolute; inset: 0 } .off::after { pointer-events: none } .small::after { bottom: auto; height: 50px } .layer { position: absolute; inset: 0 }</style>${[
+      ["over", "whole"],
+      ["layer", "layer"],
+      ["off", "off"],
+      ["small", "small"],
+      ["beside", ""],
+    ]
+      .map(
+        ([id, kind]) =>
+          `<div class="card"><a href="/item" class="${kind}" aria-label="Item"></a><div><p id="${id}" class="title">Free delivery on every order over fifty euros now</p></div></div>`
+      )
+      .join("")}`,
+    name: "cut title under a link stretched over its card (agroinform.hu)",
+    why: "a click on the text opens the item, but not when the link lets clicks through or ends above the text",
+  },
+  {
     expect: { "#a": "none", "#b": "none", "#c": "review", "#d": "review" },
     html: [
       ["a", "0px, -20px", 20],

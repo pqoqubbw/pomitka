@@ -1033,6 +1033,14 @@ const ICONS: readonly EdgeCase[] = [
     why: "it looks inactive at the first slide; an arrow that is only faded or only ignores the pointer does not",
   },
   {
+    expect: { "#t": "review" },
+    html: page(
+      `<div class="spinner disabled"><input aria-label="Quantity" value="1"><span><button type="button" id="t" aria-label="More" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</button><button type="button" aria-label="Less">-</button></span></div>`
+    ),
+    name: "plus button of a number field with a disabled class (tereva.fr)",
+    why: "the whole field is off until the shop has loaded, and the class is the only sign",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       `<form class="autocomplete-disabled"><p>Search the shop</p><button type="button" id="t" aria-label="Search" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</button></form>`
