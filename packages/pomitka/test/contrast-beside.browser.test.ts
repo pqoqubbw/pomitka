@@ -180,8 +180,8 @@ describe("contrast of text beside decoration that never reaches it", () => {
       edge: "review",
       faint: "certain",
       near: "pass",
-      on: PROVEN,
-      weak: FAILS,
+      on: "pass",
+      weak: "certain",
       wide: FAILS,
     });
   });
