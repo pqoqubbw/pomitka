@@ -18266,12 +18266,19 @@ const laterBox = (img: HTMLImageElement, ctx: RuleContext): DOMRect => {
   );
 };
 
+const namesLine = (...ends: readonly string[]): boolean =>
+  ends.some((end) => end !== "auto" && !end.startsWith("span"));
+
+const pinsCell = (style: CSSStyleDeclaration): boolean =>
+  namesLine(style.gridRowStart, style.gridRowEnd) &&
+  namesLine(style.gridColumnStart, style.gridColumnEnd);
+
 const sharesCell = (
   el: Element,
-  { gridArea }: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
   waiting: readonly Element[]
 ): Element | null =>
-  (gridArea.startsWith("auto") ? [] : waiting).find((node) => {
+  (pinsCell(style) ? waiting : []).find((node) => {
     const grid = flatParentOf(el);
     const cell =
       grid !== null && getComputedStyle(grid).display.endsWith("grid")
@@ -18281,7 +18288,7 @@ const sharesCell = (
     return (
       cell !== undefined &&
       cell !== el &&
-      getComputedStyle(cell).gridArea === gridArea
+      getComputedStyle(cell).gridArea === style.gridArea
     );
   }) ?? null;
 
