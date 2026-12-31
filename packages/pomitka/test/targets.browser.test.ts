@@ -243,6 +243,18 @@ describe("targets", () => {
     }
   );
 
+  it("answers the same under every slide of a centered carousel that a transform moves", async () => {
+    const slide = `<a href="/summer" style="flex: none; width: 240px; height: 120px; margin-right: 10px; background: #ddd">Summer</a>`;
+
+    for (const left of [30, -220, -470, -720]) {
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${slide.repeat(4)}</div></div><button aria-label="Previous" style="display: block; width: 16px; height: 16px; border: 0; padding: 0; background: #000"></button></section>`;
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
   it.each([60, 200])(
     "stays silent about a small button under a marquee of logos %i px wide, wherever they are",
     async (width) => {

@@ -1290,6 +1290,24 @@ const hitOf = (t: Entry, other: Entry): Spot => {
 
 const STILL: Spot = { x: 0, y: 0 };
 
+const carried = (el: Element, clippers: readonly Element[]): boolean => {
+  const last = clippers.at(-1) ?? el;
+
+  for (
+    let node: Element | null = el;
+    node && node !== last;
+    node = flatParentOf(node)
+  ) {
+    const { transform, translate } = getComputedStyle(node);
+
+    if (transform !== "none" || translate !== "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const peeksOut = (t: Entry): boolean => {
   if (t.peeks === undefined) {
     const clips = clipsOf(t).flatMap((node) => clipOf(node, t.reading) ?? []);
@@ -1303,7 +1321,8 @@ const peeksOut = (t: Entry): boolean => {
       shown.length > 0 &&
       clips.every(({ x, y }) => x?.scrolls !== true && y?.scrolls !== true) &&
       !outside(t.el, rectOf(t), frameIn(t), t.reading) &&
-      !cutAway(t.el);
+      !cutAway(t.el) &&
+      !carried(t.el, clipsOf(t));
   }
 
   return t.peeks;
