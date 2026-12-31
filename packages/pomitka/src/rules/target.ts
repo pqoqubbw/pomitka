@@ -35,6 +35,7 @@ import {
   parentOf,
 } from "../core/el";
 import { reachOfPseudo } from "../core/fills";
+import { glidesFor } from "../core/glide";
 import { escapeOf, holds } from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
@@ -3787,6 +3788,79 @@ const askersHold = (
   return true;
 };
 
+type Told = {
+  finding: Finding | null;
+  other: WeakRef<Element> | null;
+  size: number | undefined;
+  target: RuleContext["target"];
+  turned: number | null;
+};
+
+const TOLD = new WeakMap<RuleContext, WeakMap<Element, Told>>();
+
+const GLIDE_MS = 3000;
+
+const GLIDE_SLACK_MS = 50;
+
+const sameAnswer = (a: Finding | null, b: Finding | null): boolean =>
+  a?.tier === b?.tier && a?.reason === b?.reason && a?.wcag === b?.wcag;
+
+const keptSteady = (
+  t: Entry,
+  finding: Finding | null,
+  reading: Reading,
+  ctx: RuleContext
+): Finding | null => {
+  const seen = TOLD.get(ctx) ?? new WeakMap<Element, Told>();
+  const known = seen.get(t.el);
+  const other = reading.pairs.get(t.el)?.[1].el ?? null;
+
+  TOLD.set(ctx, seen);
+
+  if (known?.target === ctx.target && known.size === ctx.targetSize) {
+    const same = sameAnswer(known.finding, finding);
+
+    if (same && finding?.tier !== "certain") {
+      known.turned = null;
+      known.other = other && new WeakRef(other);
+
+      return finding;
+    }
+
+    const left = Math.max(
+      0,
+      ...[t.el, other, known.other?.deref()].map((el) =>
+        el?.isConnected === true ? glidesFor(el) : 0
+      )
+    );
+    const now = performance.now();
+    const spare = GLIDE_MS - (now - (known.turned ?? now));
+
+    if (left > 0 && spare > 0) {
+      reading.pairs.delete(t.el);
+
+      if (same) {
+        return finding;
+      }
+
+      known.turned ??= now;
+      recheckLater(ctx, Math.min(left, spare) + GLIDE_SLACK_MS, t.el);
+
+      return known.finding;
+    }
+  }
+
+  seen.set(t.el, {
+    finding,
+    other: other && new WeakRef(other),
+    size: ctx.targetSize,
+    target: ctx.target,
+    turned: null,
+  });
+
+  return finding;
+};
+
 const measure = function* measure(
   root: Element,
   ctx: RuleContext
@@ -3808,7 +3882,12 @@ const measure = function* measure(
   for (const t of entries) {
     yield;
 
-    const finding = yield* judge(t, grid, indexFor, ctx, reading);
+    const finding = keptSteady(
+      t,
+      yield* judge(t, grid, indexFor, ctx, reading),
+      reading,
+      ctx
+    );
 
     if (finding && asksFirst(t, finding, asked, ctx)) {
       out.push({ ...finding, node: t.el });
@@ -4163,7 +4242,12 @@ const region = function* region(
   for (const t of judged) {
     owners.add(t.el);
 
-    const finding = yield* judge(t, state.grid, indexFor, ctx, reading);
+    const finding = keptSteady(
+      t,
+      yield* judge(t, state.grid, indexFor, ctx, reading),
+      reading,
+      ctx
+    );
     const block = finding && flowBlock(t, finding, ctx);
     const asker = finding && block ? askerOf(t, finding, block, state) : t.el;
 
