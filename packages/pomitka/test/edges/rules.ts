@@ -1693,6 +1693,12 @@ const ROLE_ALLOWED: readonly EdgeCase[] = [
     why: "ARIA in HTML 4: row, columnheader, gridcell allowed in a grid table",
   },
   {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<table role="presentation"><tr id="b" role="group"><td id="a" role="button" tabindex="0">c</td></tr></table>',
+    name: "cell and row roles in a layout table",
+    why: "ARIA in HTML 4: td and tr allow any role when the table is not exposed as a table or grid",
+  },
+  {
     expect: { "#a": "review" },
     html: '<table role="table" aria-label="t"><tr><td id="a" role="button">c</td></tr></table>',
     name: "cell with another role in a role table",
