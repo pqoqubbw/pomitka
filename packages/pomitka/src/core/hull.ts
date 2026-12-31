@@ -1039,11 +1039,18 @@ const tileOf = (
 
 const STARTS = /^(?:0%|-?[\d.]+px)$/u;
 
+const OWN_SIZE = /^(?:auto|[\d.]+px)$/u;
+
 const staysFirst = (
+  sizes: readonly string[],
   start: string,
   repeat: string | undefined,
   room: number
-): boolean => STARTS.test(start) && repeat === "no-repeat" && room >= 0;
+): boolean =>
+  sizes.every((size) => OWN_SIZE.test(size)) &&
+  STARTS.test(start) &&
+  repeat === "no-repeat" &&
+  room >= 0;
 
 const imageWindow = (
   grid: Grid,
@@ -1061,11 +1068,10 @@ const imageWindow = (
     style,
     cycled(argsOfList(style.backgroundOrigin), index, "padding-box")
   );
-  const tile = tileOf(
-    wordsOf(cycled(argsOfList(style.backgroundSize), index, "auto")),
-    grid,
-    origin
+  const sizes = wordsOf(
+    cycled(argsOfList(style.backgroundSize), index, "auto")
   );
+  const tile = tileOf(sizes, grid, origin);
   const [px = "0%", py = "0%"] = wordsOf(
     cycled(argsOfList(style.backgroundPosition), index, "0% 0%")
   );
@@ -1086,7 +1092,7 @@ const imageWindow = (
     x === null ||
     y === null ||
     Number.isNaN(x + y) ||
-    (line === "first" && !staysFirst(px, rx, origin.width - x - tile[0]))
+    (line === "first" && !staysFirst(sizes, px, rx, origin.width - x - tile[0]))
   ) {
     return null;
   }

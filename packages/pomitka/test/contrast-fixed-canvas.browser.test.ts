@@ -215,6 +215,11 @@ describe("text over a page background fixed to the viewport", () => {
         `${link("Harbor", review)}<br>${link("Town hall", review)}`,
         "background-position: 100% 0"
       ),
+      label(
+        icon,
+        `${link("Harbor", review)}<br>${link("Town hall", review)}`,
+        "background-size: 50% 100%"
+      ),
       `<div style="transform: scale(0.8)">${label(icon, link("Harbor", review))}</div>`,
     ].join("");
 

@@ -30,8 +30,13 @@ const storedLevel = (): Target | null => {
   return value === "aa" || value === "aaa" ? value : null;
 };
 
-const domIntact = ({ documentElement: root }: Document): boolean =>
-  root instanceof Element && root.contains(root);
+const domIntact = ({ documentElement: root }: Document): boolean => {
+  try {
+    return root instanceof Element && root.contains(root);
+  } catch {
+    return false;
+  }
+};
 
 const start = (given: StartOptions = {}): Instance => {
   const options = ownOf(given);

@@ -255,6 +255,17 @@ const withinCorners = (
   });
 };
 
+const pastCorner = (
+  rect: DOMRect,
+  corner: Corner,
+  index: number,
+  spot: DOMRect
+): boolean => {
+  const [x, y] = gapsTo(rect, spot)[index] ?? SHARP;
+
+  return clearOfCorner(corner, x, y);
+};
+
 const outsideCorners = (
   rect: DOMRect,
   corners: readonly Corner[],
@@ -7677,6 +7688,8 @@ export type {
   View,
 };
 export {
+  cornersOf,
+  pastCorner,
   topRims,
   TABLES,
   filledBox,
