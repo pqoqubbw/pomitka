@@ -406,6 +406,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` checks the space around a small link against a neighbor that `overflow: hidden` cuts to less than half, such as a long name on one line. It used to skip that neighbor.
 - `target` fails a small button whose drawn part is a pseudo-element with a negative `z-index` inside its box. It used to ask whether that pseudo-element makes the button larger. bonprix.sk went from 187 questions to 187 failures.
 - `skip-link-target` asks once about links that share one missing target, such as the `#add_favorite` link on every product (kontri.pl, 45 questions to 1). A click that a script handles on any of them answers for all.
+- `viewport-font` asks once about all elements that one `font-size` declaration sets, and says how many more there are. It used to ask about each of them, 50 times on bestwaywholesale.co.uk.
+- `contrast` knows how high a fade at the end of a "show more" box can reach when its `::after` is pulled up with a negative margin. Text above that line gets a verdict. On a grancursosonline.com.br page 7 questions about the fade are left of 57.
 
 ## 0.0.4 (2026-12-26)
 

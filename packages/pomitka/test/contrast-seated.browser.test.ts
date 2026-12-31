@@ -51,6 +51,12 @@ const verdicts = async (
   );
 };
 
+const trailingFade = (name: string, more: string): string =>
+  `.${name} { position: relative; width: 300px; } .${name}::after { content: ""; position: relative; float: left; width: 100%; height: 60px; margin-top: -60px; background: linear-gradient(rgba(255, 255, 255, 0), #fff); z-index: 1; ${more} }`;
+
+const courses = (name: string, kids = ""): string =>
+  `<div class="${name}"><div style="padding-bottom: 20px"><p id="${name}-top" style="margin: 0 0 80px">Course one</p><p id="${name}-low" style="margin: 0">Course nine</p></div>${kids}</div>`;
+
 describe("contrast near a pseudo-element placed in the flow of its host", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -244,6 +250,23 @@ describe("contrast near a pseudo-element placed in the flow of its host", () => 
       spaced: "review",
       wrapped: "review",
       zoomed: "review",
+    });
+  });
+
+  it("judges the text a trailing fade cannot reach, and asks about the text under it (grancursosonline.com.br)", async () => {
+    const more = '<div style="position: relative; top: -10px">More</div>';
+
+    await expect(
+      verdicts(
+        `${trailingFade("moved", "")} ${trailingFade("pulled", "")} ${trailingFade("lifted", "top: -100px")} ${trailingFade("nested", "")}`,
+        `${courses("moved", more)}${courses("pulled", `<div style="margin-bottom: -100px">${more}</div>`)}${courses("lifted", more)}${courses("nested", `<div>${more}<div style="margin-bottom: -100px">Less</div></div>`)}`
+      )
+    ).resolves.toMatchObject({
+      "lifted-top": "review",
+      "moved-low": "review",
+      "moved-top": "pass",
+      "nested-top": "review",
+      "pulled-top": "review",
     });
   });
 
