@@ -3068,6 +3068,31 @@ const inLogoStrip = (control: Element): boolean => {
   return false;
 };
 
+const RIVALS = "a[href], button, input, select, textarea, [role]";
+
+const inLogoSlot = (control: Element): boolean => {
+  let at = flatParentOf(control);
+
+  for (let step = 0; at && step < STRIP_DEPTH; step += 1) {
+    if (
+      at === DOC.body(document) ||
+      [...at.querySelectorAll(RIVALS)].some(
+        (node) => !control.contains(node) && !node.contains(control)
+      )
+    ) {
+      return false;
+    }
+
+    if (namesLogo(at)) {
+      return true;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return false;
+};
+
 const logoLike = (control: Element, graphic: Element): boolean => {
   if (
     isHome(control) ||
@@ -3089,7 +3114,9 @@ const logoLike = (control: Element, graphic: Element): boolean => {
   }
 
   return (
-    inLogoStrip(control) && graphic.getBoundingClientRect().width >= LOGO_WIDTH
+    inLogoSlot(control) ||
+    (inLogoStrip(control) &&
+      graphic.getBoundingClientRect().width >= LOGO_WIDTH)
   );
 };
 

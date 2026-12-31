@@ -1359,41 +1359,123 @@ const alwaysMeet = (pair: Pair): boolean =>
     )
   );
 
-const spans = (axis: Axis | null, size: number, view: number): boolean =>
-  axis === null ||
-  !axis.scrolls ||
-  !axis.moves ||
-  size >= Math.max(AA_SIZE * 2, Math.min(axis.hi - axis.lo, view) / 2);
-
-const fillsScroller = ({ h, w }: Entry, clips: readonly Clip[]): boolean =>
-  clips.every(
-    ({ x, y }) => spans(x, w, innerWidth) && spans(y, h, innerHeight)
-  );
-
 const meetsNow = (pair: Pair): boolean =>
   boxesMeet(pair, STILL, STILL) || circlesMeet(pair, STILL, STILL);
+
+type Lane = { end: number; from: number; side: "x" | "y"; to: number };
+
+const lanesOf = ({ ox, oy, x, y }: Clip): Lane[] => [
+  ...(x === null
+    ? []
+    : [
+        { end: innerWidth, from: x.lo + ox, side: "x", to: x.hi + ox } as const,
+      ]),
+  ...(y === null
+    ? []
+    : [
+        {
+          end: innerHeight,
+          from: y.lo + oy,
+          side: "y",
+          to: y.hi + oy,
+        } as const,
+      ]),
+];
+
+const boxOn = (el: Element): Box => {
+  const { height, left, top, width } = el.getBoundingClientRect();
+
+  return { h: height, w: width, x: left + scrollX, y: top + scrollY };
+};
+
+const fillsLane = ({ h, w }: Box, { end, from, side, to }: Lane): boolean =>
+  (side === "x" ? w : h) >= Math.max(AA_SIZE * 2, Math.min(to - from, end) / 2);
+
+const leavesLane = (box: Box, { from, side, to }: Lane): boolean =>
+  side === "x"
+    ? box.x < from - 1 || box.x + box.w > to + 1
+    : box.y < from - 1 || box.y + box.h > to + 1;
+
+const alongLane = (box: Box, { from, side, to }: Lane): Box =>
+  side === "x"
+    ? { ...box, w: to - from, x: from }
+    : { ...box, h: to - from, y: from };
+
+const slidesOn = (parent: Element, lane: Lane): Element[] | null => {
+  const slides = [...parent.children].filter((child) =>
+    fillsLane(boxOn(child), lane)
+  );
+
+  return slides.length > 1 &&
+    slides.some((slide) => leavesLane(boxOn(slide), lane))
+    ? slides
+    : null;
+};
+
+const slidesAround = (
+  t: Entry,
+  other: Entry
+): { lane: Lane; slides: Element[] } | null => {
+  const shared = new Set(clipsOf(t));
+
+  for (const strip of clipsOf(other)) {
+    const clip = shared.has(strip) ? null : clipOf(strip, t.reading);
+
+    for (const lane of clip === null ? [] : lanesOf(clip)) {
+      for (
+        let node = flatParentOf(other.el);
+        node && strip.contains(node);
+        node = flatParentOf(node)
+      ) {
+        const slides = slidesOn(node, lane);
+
+        if (slides !== null) {
+          return { lane, slides };
+        }
+      }
+    }
+  }
+
+  return null;
+};
+
+const everySlideMeets = (
+  t: Entry,
+  { lane, slides }: { lane: Lane; slides: readonly Element[] }
+): boolean =>
+  slides.every((slide) =>
+    [slide, ...slide.querySelectorAll(TARGETS)].some((el) => {
+      const box = boxOn(el);
+
+      return (
+        matchesOf(el, TARGETS) &&
+        fillsLane(box, lane) &&
+        nearBox(centersOf(t), [alongLane(box, lane)])
+      );
+    })
+  );
 
 const togetherAt = (t: Entry, other: Entry): number => {
   const own = clipsBeside(t, other);
   const theirs = clipsBeside(other, t);
   const pair = { other, own, t, theirs };
+  const slides = theirs.length > 0 ? slidesAround(t, other) : null;
+  const scrolls = [...own, ...theirs].some(
+    ({ x, y }) => x?.moves === true || y?.moves === true
+  );
 
-  if (
-    [...own, ...theirs].some(
-      ({ x, y }) => x?.moves === true || y?.moves === true
-    )
-  ) {
-    if (alwaysMeet(pair)) {
-      return SEEN_TOGETHER;
-    }
-
-    return seenThrough([...own, ...theirs], hitOf(t, other)) ||
-      (fillsScroller(t, own) && fillsScroller(other, theirs) && meetsNow(pair))
-      ? MAYBE_TOGETHER
-      : NEVER_TOGETHER;
+  if (!scrolls && slides === null) {
+    return meetsNow(pair) ? SEEN_TOGETHER : NEVER_TOGETHER;
   }
 
-  return meetsNow(pair) ? SEEN_TOGETHER : NEVER_TOGETHER;
+  if (scrolls && alwaysMeet(pair)) {
+    return SEEN_TOGETHER;
+  }
+
+  return seenThrough([...own, ...theirs], hitOf(t, other)) ||
+    (slides !== null && everySlideMeets(t, slides))
+    ? MAYBE_TOGETHER
+    : NEVER_TOGETHER;
 };
 
 const PRESSED = [

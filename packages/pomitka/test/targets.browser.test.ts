@@ -192,6 +192,50 @@ describe("targets", () => {
     }
   );
 
+  it.each(["auto", "hidden"])(
+    "answers the same for every slide when one of them is no link and the strip has overflow %s",
+    async (overflow) => {
+      const slide = `flex: none; width: 300px; height: 120px; background: #ddd`;
+
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div class="strip" style="display: flex; overflow: ${overflow}; scrollbar-width: none"><a href="/summer" style="${slide}">Summer</a><div style="${slide}">Winter</div></div><div style="display: flex"><button aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button></div></section>`;
+
+      for (const left of [0, 150, 300]) {
+        document
+          .querySelector(".strip")
+          ?.scrollTo({ behavior: "instant", left });
+
+        engine?.stop();
+        engine = await audit("aa", [target]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      }
+    }
+  );
+
+  it("asks under every slide of a carousel that a transform moves", async () => {
+    const slide = `<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>`;
+
+    for (const left of [0, -130, -300, -600]) {
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${slide.repeat(3)}</div></div><div style="display: flex"><button data-expect="target:review" aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button></div></section>`;
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
+  it("stays silent about a small button under a marquee of narrower logos, wherever they are", async () => {
+    const logo = `<a href="/acme" style="flex: none; width: 60px; height: 40px; margin-right: 50px; background: #ddd">Acme</a>`;
+
+    for (const left of [0, -40, -80]) {
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${logo.repeat(8)}</div></div><button aria-label="Pause" style="display: block; width: 16px; height: 16px; border: 0; padding: 0; background: #000"></button></section>`;
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
   it.each([
     ["shows less than half of", "180px", "0", 'data-expect="target:certain"'],
     ["hides", "180px", "140px", ""],

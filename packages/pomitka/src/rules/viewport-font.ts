@@ -432,6 +432,14 @@ const fix = (): Fix => ({
   text: "mix in a rem part, like calc(1rem + 2vw) or clamp(1rem, 4vw, 3rem), so browser zoom still enlarges the text",
 });
 
+const othersOf = (issue: Issue): [string, string][] => {
+  const others = Number(issue.data?.others ?? 0);
+
+  return others > 0
+    ? [["same rule", `${others} more ${others === 1 ? "element" : "elements"}`]]
+    : [];
+};
+
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
@@ -439,7 +447,7 @@ const evidence = (issue: Issue): Evidence => ({
     ["from", String(issue.data?.selector)],
     ["now", `${String(issue.data?.size)}px`],
     ["where", describe(issue.el)],
-    ["same rule", `${issue.data?.others} more elements`],
+    ...othersOf(issue),
   ],
 });
 

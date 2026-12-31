@@ -402,7 +402,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a picture that `transform` or `scale` makes larger or smaller, such as a background image with `scale(1.1)`. It used to ask about the text over it (rnz.co.nz). A picture that is also cropped, masked, rounded or framed can still get a question. In Firefox this also covers blurred pictures.
 - `target` keeps its answer while the target beside it slides in a carousel or a closing menu, and checks again when it stops. Before, a "To fix" turned into a question on every slide.
 - `target` keeps asking about a small link or button when a pinned header hides the larger one with the same name on scroll.
-- `target` sees a slide link when it judges the small buttons right under the carousel. They used to pass, such as the 5 px high bars on vans.com.br. When the carousel has more slides, it asks, because the slides move.
+- `target` sees a slide link when it judges the small buttons right under the carousel. They used to pass, such as the 5 px high bars on vans.com.br. When the carousel has more slides and each of them is a link, it asks, because the slides move.
 - `target` checks the space around a small link against a neighbor that `overflow: hidden` cuts to less than half, such as a long name on one line. It used to skip that neighbor.
 - `target` fails a small button whose drawn part is a pseudo-element with a negative `z-index` inside its box. It used to ask whether that pseudo-element makes the button larger. bonprix.sk went from 187 questions to 187 failures.
 - `skip-link-target` asks once about links that share one missing target, such as the `#add_favorite` link on every product (kontri.pl, 45 questions to 1). A click that a script handles on any of them answers for all.
@@ -411,7 +411,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` keeps its verdict for a marquee item that is half out of its strip while a sticky header sits below the strip. On sbcollection.co.in the items changed between a failure and a question as they moved.
 - `non-text-contrast` checks an icon that a control draws in its own `::before` on pages whose `<body>` has a class such as `wp-custom-logo`. WordPress adds that class to every site with a logo, and the rule took all such icons for logos and stayed silent (apecollector.io).
 - `target` no longer counts a neighbor with `pointer-events: none`, such as the column titles in the footer of retext.ai, which fold a list only on phones. The links below them failed.
-- `target` asks about a low link inside a taller element with a role such as `menuitem` only when that element can take a click or focus. It asked 27 times about the footer of endava.com, where each link sits in an `<li role="menuitem">` that does nothing.
+- `target` asks about a low link inside a taller element with a role such as `menuitem` only when that element looks like it takes clicks or focus, by a `tabindex`, an `onclick` or a pointer cursor. It asked 27 times about the footer of endava.com, where each link sits in an `<li role="menuitem">` that does nothing.
 - Contrast asks about text over a tile whose photo waits in a `data-lazy-style` attribute until the photo loads, instead of reporting the empty tile as a failure.
 
 ## 0.0.4 (2026-12-26)

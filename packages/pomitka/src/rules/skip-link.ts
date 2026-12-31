@@ -71,6 +71,7 @@ const WATCHED_ATTRS = [
   "style",
   "hidden",
   "open",
+  "data-pomitka-ignore",
   ...SCRIPTED_ATTRS,
 ];
 
@@ -156,7 +157,7 @@ const routesIn = (
 
 const watch = (ctx: LiveContext): (() => void) => {
   const states = new Map<Element, State>();
-  const handled = new Set<string>();
+  const handled = new Set<Element>();
   const links = new Set<Element>();
   const slicer = createSlicer();
   const run = {
@@ -240,6 +241,14 @@ const watch = (ctx: LiveContext): (() => void) => {
     proven: MAPPING_HOSTS.has(ctx.win.location.hostname),
   };
 
+  const answered = (link: Element): boolean =>
+    [...handled].some(
+      (known) =>
+        known.isConnected &&
+        attrOf(known, "href") === attrOf(link, "href") &&
+        known.getRootNode() === link.getRootNode()
+    );
+
   const awaits = (link: Element, names: Map<Node, Set<string>>): boolean => {
     const fragment = fragmentOf(link);
 
@@ -248,7 +257,8 @@ const watch = (ctx: LiveContext): (() => void) => {
       !exists(link, fragment, names) &&
       !(mapping.proven && prefixedOf(link, fragment) !== null) &&
       !ctx.isOwn(link) &&
-      !handled.has(attrOf(link, "href") ?? "") &&
+      ctx.audits?.(link) !== false &&
+      !answered(link) &&
       !scripted(link)
     );
   };
@@ -340,6 +350,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   ): void => {
     if (!link.isConnected || !isHashLink(link)) {
       links.delete(link);
+      handled.delete(link);
 
       return;
     }
@@ -354,7 +365,8 @@ const watch = (ctx: LiveContext): (() => void) => {
       exists(link, fragment, names) ||
       (prefixed !== null && mapping.proven) ||
       ctx.isOwn(link) ||
-      handled.has(attrOf(link, "href") ?? "") ||
+      ctx.audits?.(link) === false ||
+      answered(link) ||
       scripted(link) ||
       !isRendered(link)
     ) {
@@ -547,7 +559,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.win.setTimeout(
       ctx.guard(() => {
         if (event.defaultPrevented) {
-          handled.add(attrOf(link, "href") ?? "");
+          handled.add(link);
           request(0);
         }
       }),
