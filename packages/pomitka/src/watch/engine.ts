@@ -1030,6 +1030,10 @@ const createEngine = (options: EngineOptions): Engine => {
       world.shift();
       markDirty(el);
     },
+    remeasure: (el) => {
+      world.bump();
+      addDamage(el);
+    },
     rescan: (picture) => {
       if (picture === undefined) {
         rescanFor("image read", false);

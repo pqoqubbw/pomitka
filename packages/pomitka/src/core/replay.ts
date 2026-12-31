@@ -6624,8 +6624,11 @@ const sweepShot = async (
   const { body, pictures } = plate;
   const rows =
     Math.floor(
-      MAX_ATLAS /
-        (2 * Math.max(view.width, STRIP * (PROBES.length + CHECKS.length)))
+      Math.min(
+        MAX_TALL,
+        MAX_ATLAS /
+          Math.max(view.width, STRIP * (PROBES.length + CHECKS.length))
+      ) / 2
     ) - STRIP;
 
   if (rows < 1) {

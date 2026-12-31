@@ -13,8 +13,32 @@ const NEAR = [
   { transform: "translateX(-100px)" },
 ];
 
+const SLIDES = 10;
+
+const SLIDE_MS = 450;
+
 const carousel = (gap: number): void => {
   document.body.innerHTML = `<div style="display: flex; width: 340px; margin: 40px"><button aria-label="Previous" style="width: 14px; height: 30px; border: 0; padding: 0"></button><div style="overflow: hidden; width: 300px; height: 60px"><a href="#deal" style="display: block; margin-left: ${gap}px; width: 120px; height: 30px">Cups</a></div></div>`;
+};
+
+const wrapperOf = (): Element => {
+  const [wrapper] = document.body.children;
+
+  if (wrapper === undefined) {
+    throw new Error("the carousel is missing");
+  }
+
+  return wrapper;
+};
+
+const buttonOf = (): HTMLElement => {
+  const button = document.querySelector("button");
+
+  if (button === null) {
+    throw new Error("the button is missing");
+  }
+
+  return button;
 };
 
 const slideOf = (): HTMLElement => {
@@ -81,6 +105,87 @@ describe("target size beside a moving neighbor", () => {
     moving.finish();
 
     await expect.poll(() => tiersOf(live), POLL).toStrictEqual(["certain"]);
+  });
+
+  it.each([
+    [
+      "the button grew",
+      0,
+      ["certain"],
+      () => {
+        buttonOf().style.width = "44px";
+      },
+      [],
+    ],
+    [
+      "the slide went away",
+      0,
+      ["certain"],
+      () => {
+        slideOf().remove();
+      },
+      [],
+    ],
+    [
+      "the slide moved next to the button",
+      100,
+      [],
+      () => {
+        slideOf().style.marginLeft = "0";
+      },
+      ["certain"],
+    ],
+  ])(
+    "gives the new answer once a fade ends when %s during it",
+    async (_what, gap, before, change, after) => {
+      carousel(gap);
+      engine = await audit("aa", [target]);
+
+      const live = engine;
+
+      expect(tiersOf(live)).toStrictEqual(before);
+
+      const fade = wrapperOf().animate([{ opacity: 0.4 }, { opacity: 1 }], 600);
+
+      change();
+      await live.flushNow();
+
+      expect(tiersOf(live)).toStrictEqual(before);
+
+      await fade.finished;
+
+      await expect.poll(() => tiersOf(live), POLL).toStrictEqual(after);
+    }
+  );
+
+  it("keeps a failure over many slides in a page that never rests", async () => {
+    carousel(0);
+    engine = await audit("aa", [target]);
+
+    const live = engine;
+    const slide = slideOf();
+
+    wrapperOf().animate([{ opacity: 0.9 }, { opacity: 1 }], 60_000);
+
+    const answers: string[][] = [];
+
+    for (let turn = 0; turn < SLIDES; turn += 1) {
+      const moving = slide.animate(AWAY, SLIDE_MS);
+
+      slide.append(document.createElement("b"));
+      // eslint-disable-next-line no-await-in-loop
+      await live.flushNow();
+      answers.push(tiersOf(live));
+      // eslint-disable-next-line no-await-in-loop
+      await moving.finished;
+      slide.append(document.createElement("b"));
+      // eslint-disable-next-line no-await-in-loop
+      await live.flushNow();
+      answers.push(tiersOf(live));
+    }
+
+    expect(new Set(answers.flat())).toStrictEqual(new Set(["certain"]));
+    expect(answers.every(({ length }) => length === 1)).toBe(true);
   });
 
   it("does not wait for a slide that never stops", async () => {

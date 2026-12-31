@@ -39,7 +39,7 @@ import { glidesFor } from "../core/glide";
 import { escapeOf, holds } from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
-import { recheckLater } from "../core/later";
+import { recheckLater, remeasureLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
@@ -320,6 +320,7 @@ type Clip = { x: Axis | null; y: Axis | null; ox: number; oy: number };
 type Edges = { left: number; top: number; right: number; bottom: number };
 
 type Reading = {
+  held: boolean;
   hits: number;
   blocks: Map<Element, Prose>;
   frames: Map<Element, Element | null>;
@@ -3488,6 +3489,7 @@ const newReading = (): Reading => {
       : null,
     frames: new Map(),
     height: page.scrollHeight,
+    held: false,
     hits: 0,
     pairs: new Map(),
     sx: scrollX,
@@ -3671,7 +3673,11 @@ const doubted = (finding: Finding, parted: ReadonlySet<Element>): Finding =>
     ? { ...finding, reason: CHANGED_REASON, tier: "review" }
     : finding;
 
-type Measured = { found: Finding[]; parted: ReadonlySet<Element> };
+type Measured = {
+  answers: Answers;
+  found: Finding[];
+  parted: ReadonlySet<Element>;
+};
 
 const partedIn = (
   out: readonly Finding[],
@@ -3796,7 +3802,12 @@ type Told = {
   turned: number | null;
 };
 
-const TOLD = new WeakMap<RuleContext, WeakMap<Element, Told>>();
+type Answers = WeakMap<Element, Told>;
+
+const ANSWERS = new WeakMap<RuleContext, Answers>();
+
+const answersIn = (ctx: RuleContext): Answers =>
+  ANSWERS.get(ctx) ?? new WeakMap();
 
 const GLIDE_MS = 3000;
 
@@ -3805,60 +3816,70 @@ const GLIDE_SLACK_MS = 50;
 const sameAnswer = (a: Finding | null, b: Finding | null): boolean =>
   a?.tier === b?.tier && a?.reason === b?.reason && a?.wcag === b?.wcag;
 
+const glideOf = (els: readonly (Element | null | undefined)[]): number =>
+  Math.max(...els.map((el) => (el?.isConnected === true ? glidesFor(el) : 0)));
+
 const keptSteady = (
   t: Entry,
   finding: Finding | null,
   reading: Reading,
-  ctx: RuleContext
+  ctx: RuleContext,
+  answers: Answers
 ): Finding | null => {
-  const seen = TOLD.get(ctx) ?? new WeakMap<Element, Told>();
-  const known = seen.get(t.el);
+  const told = ANSWERS.get(ctx)?.get(t.el);
+  const known =
+    told?.target === ctx.target && told.size === ctx.targetSize ? told : null;
   const other = reading.pairs.get(t.el)?.[1].el ?? null;
-
-  TOLD.set(ctx, seen);
-
-  if (known?.target === ctx.target && known.size === ctx.targetSize) {
-    const same = sameAnswer(known.finding, finding);
-
-    if (same && finding?.tier !== "certain") {
-      known.turned = null;
-      known.other = other && new WeakRef(other);
-
-      return finding;
-    }
-
-    const left = Math.max(
-      0,
-      ...[t.el, other, known.other?.deref()].map((el) =>
-        el?.isConnected === true ? glidesFor(el) : 0
-      )
-    );
-    const now = performance.now();
-    const spare = GLIDE_MS - (now - (known.turned ?? now));
-
-    if (left > 0 && spare > 0) {
-      reading.pairs.delete(t.el);
-
-      if (same) {
-        return finding;
-      }
-
-      known.turned ??= now;
-      recheckLater(ctx, Math.min(left, spare) + GLIDE_SLACK_MS, t.el);
-
-      return known.finding;
-    }
-  }
-
-  seen.set(t.el, {
+  const same = known !== null && sameAnswer(known.finding, finding);
+  const fresh: Told = {
     finding,
     other: other && new WeakRef(other),
     size: ctx.targetSize,
     target: ctx.target,
     turned: null,
-  });
+  };
 
-  return finding;
+  if ((same || known === null) && finding === null) {
+    answers.set(t.el, fresh);
+
+    return finding;
+  }
+
+  const left = glideOf([t.el, other, known?.other?.deref()]);
+
+  if (left === 0) {
+    answers.set(t.el, fresh);
+
+    return finding;
+  }
+
+  if (known === null) {
+    return finding;
+  }
+
+  if (same) {
+    reading.pairs.delete(t.el);
+    answers.set(t.el, { ...fresh, other: fresh.other ?? known.other });
+
+    return finding;
+  }
+
+  const now = performance.now();
+  const turned = known.turned ?? now;
+  const spare = GLIDE_MS - (now - turned);
+
+  if (spare <= 0) {
+    answers.set(t.el, fresh);
+
+    return finding;
+  }
+
+  reading.pairs.delete(t.el);
+  reading.held = true;
+  answers.set(t.el, { ...known, turned });
+  remeasureLater(ctx, Math.min(left, spare) + GLIDE_SLACK_MS, t.el);
+
+  return known.finding;
 };
 
 const measure = function* measure(
@@ -3878,6 +3899,7 @@ const measure = function* measure(
   const asked: Asked = new Map();
   const indexes = new Map<number, Equivalents>();
   const indexFor = indexer(indexes, () => entries);
+  const answers: Answers = new WeakMap();
 
   for (const t of entries) {
     yield;
@@ -3886,7 +3908,8 @@ const measure = function* measure(
       t,
       yield* judge(t, grid, indexFor, ctx, reading),
       reading,
-      ctx
+      ctx,
+      answers
     );
 
     if (finding && asksFirst(t, finding, asked, ctx)) {
@@ -3897,7 +3920,7 @@ const measure = function* measure(
   const cover = coverNow(ctx);
   const still =
     mark !== null && cover !== null && sx === scrollX && sy === scrollY;
-  const frames = still ? yield* framesOf(entries) : null;
+  const frames = still && !reading.held ? yield* framesOf(entries) : null;
 
   STATES.set(ctx, {
     asked,
@@ -3921,7 +3944,7 @@ const measure = function* measure(
     vw: innerWidth,
   });
 
-  return { found: out, parted: partedIn(out, reading) };
+  return { answers, found: out, parted: partedIn(out, reading) };
 };
 
 const steps = function* steps(
@@ -3935,14 +3958,22 @@ const steps = function* steps(
   }
 
   for (let left = RETRIES; ; left -= 1) {
-    const { found, parted } = yield* measure(root, ctx);
+    const { answers, found, parted } = yield* measure(root, ctx);
 
     if (parted.size === 0) {
+      ANSWERS.set(ctx, answers);
+
       return found;
     }
 
     if (left === 0) {
       STATES.delete(ctx);
+
+      for (const el of parted) {
+        answers.delete(el);
+      }
+
+      ANSWERS.set(ctx, answers);
 
       return found.map((finding) => doubted(finding, parted));
     }
@@ -4235,6 +4266,7 @@ const region = function* region(
   yield* refresh(state, damage, judged, reading, ctx);
 
   const indexFor = indexer(state.indexes, () => state.byEl.values());
+  const answers = answersIn(ctx);
   const findings: Finding[] = [];
   const owners = new Set(damage.reread);
   const kept = new Map<Element, Element>();
@@ -4246,7 +4278,8 @@ const region = function* region(
       t,
       yield* judge(t, state.grid, indexFor, ctx, reading),
       reading,
-      ctx
+      ctx,
+      answers
     );
     const block = finding && flowBlock(t, finding, ctx);
     const asker = finding && block ? askerOf(t, finding, block, state) : t.el;

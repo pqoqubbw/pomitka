@@ -98,6 +98,7 @@ type RuleContext = {
   slice: <T>(key: string, create: () => T) => T;
   rescan?: (picture?: string) => void;
   recheck?: (el: Element) => void;
+  remeasure?: (el: Element) => void;
   led?: (els: Iterable<Element>, since: number) => boolean | null;
   swept?: (els: Iterable<Element>, since: number) => boolean | null;
   parked?: (el: Element, since: number) => boolean;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "vitest/browser";
 
 import { contrast } from "../src/rules/contrast";
@@ -18,6 +18,8 @@ const GLOW = drawn(
 
 const DRAWS_TURNED = server.browser === "chromium";
 
+const TALLEST = 16_384;
+
 const ROWS = 24;
 
 const COLUMN = `<div style="position:relative;width:120px;height:4000px"><img alt="" src="${PLATE}" style="position:absolute;inset:0;width:100%;height:100%"><p style="position:absolute;left:10px;top:0;margin:0;font:16px/25px monospace;color:#fff">${Array.from({ length: 160 }, () => "Go").join("<br>")}</p></div>`;
@@ -31,12 +33,26 @@ describe("text over a turned drawing with a filter", () => {
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
+    vi.unstubAllGlobals();
   });
 
   it.runIf(DRAWS_TURNED)(
     "gets the same answer below many tall texts",
     async () => {
       document.body.innerHTML = `${COLUMN}${SCENE}`.repeat(ROWS);
+      const heights: number[] = [];
+
+      vi.stubGlobal(
+        "OffscreenCanvas",
+        new Proxy(OffscreenCanvas, {
+          construct: (made, [width, height]: [number, number]) => {
+            heights.push(height);
+
+            return new made(width, height);
+          },
+        })
+      );
+
       engine = await audit("aa", [contrast]);
 
       expect(
@@ -44,6 +60,8 @@ describe("text over a turned drawing with a filter", () => {
           ({ el, tier }) => `${el.className}:${tier}`
         )
       ).toStrictEqual(Array.from({ length: ROWS }, () => "pale:certain"));
+
+      expect(heights.filter((height) => height > TALLEST)).toStrictEqual([]);
     }
   );
 });
