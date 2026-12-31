@@ -269,10 +269,11 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
       "#off": "review",
       "#over": "none",
       "#raised": "none",
+      "#pulsing": "review",
       "#scrolled": "review",
       "#small": "review",
     },
-    html: `<style>.card { position: relative; width: 200px; height: 120px } .card div { padding-top: 60px } .card p { display: -webkit-box; margin: 0; overflow: hidden; font: 16px/20px sans-serif; -webkit-line-clamp: 1; -webkit-box-orient: vertical } .whole::after, .top::after, .off::after, .small::after, .edge::after { content: ""; position: absolute; inset: 0 } .off::after { pointer-events: none } .small::after, .edge::after { bottom: auto; height: 50px } .edge::after { height: 72px } .layer { position: absolute; inset: 0 } .top::after { z-index: 2 } .card .lift { position: relative; z-index: 1 } .card .scroll { height: 60px; overflow: auto }</style>${[
+    html: `<style>.card { position: relative; width: 200px; height: 120px } .card div { padding-top: 60px } .card p { display: -webkit-box; margin: 0; overflow: hidden; font: 16px/20px sans-serif; -webkit-line-clamp: 1; -webkit-box-orient: vertical } .whole::after, .top::after, .off::after, .small::after, .edge::after { content: ""; position: absolute; inset: 0 } .off::after { pointer-events: none } .small::after, .edge::after { bottom: auto; height: 50px } .edge::after { height: 72px } .layer { position: absolute; inset: 0 } .top::after { z-index: 2 } .card .lift { position: relative; z-index: 1 } @keyframes dim { to { opacity: 0.5 } } .card .pulse { animation: dim 60s steps(2, jump-none) infinite } .card .scroll { height: 60px; overflow: auto }</style>${[
       ["over", "whole"],
       ["layer", "layer"],
       ["off", "off"],
@@ -281,6 +282,7 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
       ["beside", ""],
       ["lifted", "whole", "lift"],
       ["raised", "top", "lift"],
+      ["pulsing", "whole", "pulse"],
       ["scrolled", "whole", "scroll"],
     ]
       .map(

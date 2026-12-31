@@ -20,7 +20,7 @@ import { reachOfPseudo } from "../core/fills";
 import { CLIPS, SCROLLING } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
-import { stacks } from "../core/order";
+import { isolates } from "../core/order";
 import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
 import { listOf, transitionsOf } from "../core/transitions";
@@ -38,7 +38,7 @@ type Kind = "ellipsis" | "clamp" | "cut";
 
 type Extent = { bottom: number; right: number };
 
-type Cover = { box: () => DOMRect; level: number; node: Element | null };
+type Cover = { box: () => DOMRect; level: number };
 
 type Covers = WeakMap<Element, readonly Cover[]>;
 
@@ -530,57 +530,13 @@ const takesClicks = (style: CSSStyleDeclaration): boolean =>
   style.pointerEvents !== "none" &&
   !style.zIndex.startsWith("-");
 
-const isRaised = (style: CSSStyleDeclaration): boolean =>
-  style.position !== "static" || stacks(style, true);
+const isRaised = (node: Element): boolean =>
+  styleOf(node).position !== "static" || isolates(node);
 
 const levelIn = (style: CSSStyleDeclaration): number =>
   Math.max(0, leadingNumber(style.zIndex) || 0);
 
 const newCovers = (): Covers => new WeakMap();
-
-const coversOf = (link: Element, ctx: RuleContext): Cover[] => {
-  if (!isRendered(link)) {
-    return [];
-  }
-
-  const own = styleOf(link);
-
-  return [
-    ...(takesClicks(own)
-      ? [
-          {
-            box: () => link.getBoundingClientRect(),
-            level: levelIn(own),
-            node: parentOf(link),
-          },
-        ]
-      : []),
-    ...(mayHavePseudos(link, ctx) ? PSEUDOS : []).flatMap((pseudo) => {
-      const style = getComputedStyle(link, pseudo);
-
-      return style.content !== "none" && takesClicks(style)
-        ? [
-            {
-              box: () => reachOfPseudo(link, "absolute", style),
-              level: levelIn(style),
-              node: link,
-            },
-          ]
-        : [];
-    }),
-  ];
-};
-
-const coversIn = (around: Element, ctx: RuleContext): readonly Cover[] => {
-  const known = ctx.pass(`${RULE_ID}:covers`, newCovers);
-  const covers =
-    known.get(around) ??
-    [...around.querySelectorAll(LINKS)].flatMap((link) => coversOf(link, ctx));
-
-  known.set(around, covers);
-
-  return covers;
-};
 
 const liesFlat = (from: Element | null, around: Element): boolean => {
   for (
@@ -588,7 +544,7 @@ const liesFlat = (from: Element | null, around: Element): boolean => {
     node !== null && node !== around;
     node = parentOf(node)
   ) {
-    if (isRaised(styleOf(node))) {
+    if (isRaised(node)) {
       return false;
     }
   }
@@ -596,18 +552,56 @@ const liesFlat = (from: Element | null, around: Element): boolean => {
   return true;
 };
 
-const covered = (
-  box: DOMRect,
-  holder: Element,
-  lift: number,
+const coversOf = (
+  link: Element,
+  around: Element,
   ctx: RuleContext
+): Cover[] => {
+  if (!isRendered(link) || !liesFlat(parentOf(link), around)) {
+    return [];
+  }
+
+  const own = styleOf(link);
+
+  if (takesClicks(own)) {
+    return [{ box: () => link.getBoundingClientRect(), level: levelIn(own) }];
+  }
+
+  return mayHavePseudos(link, ctx) && !isRaised(link)
+    ? PSEUDOS.flatMap((pseudo) => {
+        const style = getComputedStyle(link, pseudo);
+
+        return style.content !== "none" && takesClicks(style)
+          ? [
+              {
+                box: () => reachOfPseudo(link, "absolute", style),
+                level: levelIn(style),
+              },
+            ]
+          : [];
+      })
+    : [];
+};
+
+const coversIn = (around: Element, ctx: RuleContext): readonly Cover[] => {
+  const known = ctx.pass(`${RULE_ID}:covers`, newCovers);
+  const covers =
+    known.get(around) ??
+    [...around.querySelectorAll(LINKS)].flatMap((link) =>
+      coversOf(link, around, ctx)
+    );
+
+  known.set(around, covers);
+
+  return covers;
+};
+
+const coveredAbove = (
+  lift: number,
+  box: DOMRect,
+  covers: readonly Cover[]
 ): boolean =>
-  coversIn(holder, ctx).some(
-    (cover) =>
-      (lift === GROUND ||
-        (cover.level > lift && liesFlat(cover.node, holder))) &&
-      spansMost(cover.box(), box)
-  );
+  covers.some((cover) => cover.level > lift && spansMost(cover.box(), box));
 
 const underLink = (el: Element, ctx: RuleContext): boolean => {
   const box = el.getBoundingClientRect();
@@ -623,14 +617,14 @@ const underLink = (el: Element, ctx: RuleContext): boolean => {
       style.position !== "static" &&
       holder.querySelector(LINKS) !== null
     ) {
-      return covered(box, holder, lift, ctx);
+      return coveredAbove(lift, box, coversIn(holder, ctx));
     }
 
     if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
       return false;
     }
 
-    if (isRaised(style)) {
+    if (isRaised(holder)) {
       lift = Math.max(lift, levelIn(style));
     }
 
