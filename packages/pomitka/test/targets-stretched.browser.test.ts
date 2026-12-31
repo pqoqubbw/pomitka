@@ -20,9 +20,9 @@ const AROUND = 'data-expect="target:review"';
 
 const dots = (
   expected: string,
-  { banner = "", dot = "", bar = "" } = {}
+  { banner = "", bar = "", dot = "", note = "", wrap = false } = {}
 ): string =>
-  `<style>.grown { position: relative; width: 15px; height: 15px; border: 0; padding: 0; ${dot} } .grown::before { content: ""; position: absolute; inset: -6px }</style><div style="position: relative; width: 300px; height: 120px"><a href="/sale" aria-label="Sale" style="position: absolute; inset: 0; ${banner}"></a><div style="position: absolute; left: 100px; top: 60px; display: flex; gap: 12px; ${bar}">${["1", "2", "3"].map((label) => `<button class="grown" aria-label="Slide ${label}" ${expected}></button>`).join("")}</div></div>`;
+  `<style>.grown { position: relative; width: 15px; height: 15px; border: 0; padding: 0; ${dot} } .grown::before { content: ""; position: absolute; inset: -6px }</style><div style="position: relative; width: 300px; height: 120px"><a href="/sale" aria-label="Sale" style="position: absolute; inset: 0; ${banner}"></a><div style="position: absolute; left: 100px; top: 60px; display: flex; gap: 12px; ${bar}">${wrap ? '<a href="/new" aria-label="New" style="display: flex; gap: 12px; padding: 20px">' : ""}${["1", "2", "3"].map((label) => `<button class="grown" aria-label="Slide ${label}" ${expected}></button>`).join("")}${wrap ? "</a>" : ""}</div>${note && `<p style="position: absolute; z-index: 1; left: 90px; top: 70px; margin: 0; width: 120px; height: 11px; background: #fff; font: 10px/11px sans-serif">${note}</p>`}</div>`;
 
 describe("target size of stretched links", () => {
   let engine: Engine | null = null;
@@ -50,6 +50,14 @@ describe("target size of stretched links", () => {
     [
       "asks when enlarged dots over a banner share their areas",
       dots(AROUND, { bar: "gap: 2px" }),
+    ],
+    [
+      "passes slide dots a pseudo-element enlarges inside a link",
+      dots("", { wrap: true }),
+    ],
+    [
+      "asks when a label lies over a part of the enlarged dots",
+      dots(AROUND, { note: "Winter sale" }),
     ],
     [
       "fails dots over a banner that cut their own enlarged area",
@@ -82,6 +90,10 @@ describe("target size of stretched links", () => {
     [
       "asks about a turned arrow the small button does not hold",
       '<style>.dot::after { content: ""; position: absolute; inset: 0; transform: rotate(-135deg) }</style><div style="position: relative; width: 60px; height: 40px"><button class="dot" data-expect="target:review" aria-label="Mute" style="overflow: hidden; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button></div>',
+    ],
+    [
+      "asks about an inline link whose overflow cannot cut its turned arrow",
+      '<style>.cut { position: relative; overflow: hidden; font: 10px/12px sans-serif } .cut::after { content: ""; position: absolute; inset: -8px; transform: rotate(10deg) }</style><div><a class="cut" href="/1" aria-label="Page 1" data-expect="target:review"><svg width="12" height="10"></svg></a></div><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
     ],
     [
       "asks about an inline link whose overflow cannot cut the enlarged area",

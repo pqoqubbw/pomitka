@@ -2273,10 +2273,7 @@ const cutsOwnPseudos = (el: Element): boolean => {
   const style = getComputedStyle(el);
 
   return (
-    style.overflowX === "hidden" &&
-    style.overflowY === "hidden" &&
-    canClip(el, style) &&
-    holdsAbsolute(style)
+    style.overflowY === "hidden" && canClip(el, style) && holdsAbsolute(style)
   );
 };
 
@@ -2370,7 +2367,6 @@ const spreadsOver = (el: Element, limit: number): boolean =>
 const spreadsAbove = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
   if (
     !mayHavePseudos(t.el, ctx) ||
-    other.el.contains(t.el) ||
     pseudoAreas(other.el).length > 0 ||
     !paintsBefore(other.el, t.el)
   ) {
