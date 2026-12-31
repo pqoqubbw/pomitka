@@ -59,15 +59,18 @@ describe("text under a blur", () => {
   });
 
   it("asks about text beside a blurred icon only once the icon has something to blur (autodielygafa.sk)", async () => {
-    document.body.innerHTML = `<style>img { filter: blur(8px); } .framed { border: 1px solid #000; }</style>${rowOf("Bare", 'alt=""')}${rowOf("Named", 'alt="Oil"')}${rowOf("Filled", 'alt="" style="background: #000"')}${rowOf("Framed", 'alt="" class="framed"')}${rowOf("Shaded", 'alt="" style="box-shadow: 0 0 0 1px #000"')}`;
+    document.body.innerHTML = `<style>img { filter: blur(8px); } .framed { border: 1px solid #000; }</style>${rowOf("Bare", 'alt=""')}${rowOf("Named", 'alt="Oil"')}${rowOf("Filled", 'alt="" style="background: #000"')}${rowOf("Framed", 'alt="" class="framed"')}${rowOf("Shaded", 'alt="" style="box-shadow: 0 0 0 1px #000"')}${rowOf("Drawn", `alt="" style='content: url("${PLATE}")'`)}${rowOf("Edged", 'alt="" style="border: 0 solid; border-image: linear-gradient(#000, #000) 1 / 30px"')}${rowOf("Dropped", 'alt="" style="filter: drop-shadow(20px 0 0 #000)"')}`;
     engine = await audit("aa", [contrast]);
 
     const live = engine;
 
-    expect(shown(live)).toStrictEqual([
-      "Named:review",
+    expect(shown(live).toSorted()).toStrictEqual([
+      "Drawn:review",
+      "Dropped:review",
+      "Edged:review",
       "Filled:review",
       "Framed:review",
+      "Named:review",
       "Shaded:review",
     ]);
 

@@ -396,10 +396,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Pages with large pictures written into the CSS as `data:` URLs check faster. On aiub.edu, with 37 pictures of over 500 KB, one check of the page takes 0.7 seconds instead of 5.
 - `contrast` takes back a failure within a second when a moving background stops in a state that reads well. It used to keep the answer of the states before for up to 5 seconds.
 - `contrast` ignores a blurred icon that has nothing to show yet. A shop page of autodielygafa.sk blurs its lazy icons until they load and got 236 questions about the text beside them.
-- `dup-id` stays quiet when every element with the same id holds the same markup, such as a date that a page writes once for wide and once for narrow screens (rnz.co.nz, 61 questions).
-- `list` asks once per list about wrapped items also when the list repeats its role, as in `<ul role="list">` (timberland.co.za).
+- `dup-id` stays quiet when every element with the same id holds the same words and markup, such as a date that a page writes once for wide and once for narrow screens (rnz.co.nz, 61 questions).
+- `list` asks once about a list whose items sit in a plain wrapper, also when the list repeats its role, as in `<ul role="list">` (timberland.co.za), or the wrapper has `role="none"`. The question goes away once the items do.
 - `role-allowed` leaves an image whose role hides its alt text to `alt-text`. Both used to ask about it.
-- `contrast` reads a picture that `transform` or `scale` makes larger or smaller, such as a background image with `scale(1.1)`. It used to ask about the text over it (rnz.co.nz). In Firefox this also covers blurred pictures.
+- `contrast` reads a picture that `transform` or `scale` makes larger or smaller, such as a background image with `scale(1.1)`. It used to ask about the text over it (rnz.co.nz). A picture that is also cropped, masked, rounded or framed can still get a question. In Firefox this also covers blurred pictures.
 
 ## 0.0.4 (2026-12-26)
 

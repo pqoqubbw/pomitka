@@ -166,7 +166,10 @@ const isStray = (child: Element): boolean =>
 const wrapsItems = (child: Element, list: Element): boolean =>
   [...child.querySelectorAll("li")].some(
     (item) =>
-      listOver(item) === list && !hasAttrOf(item, "role") && !isUnexposed(item)
+      listAbove(item)?.list === list &&
+      !hasAttrOf(item, "role") &&
+      !isUnexposed(item) &&
+      isRenderedChild(item)
   );
 
 const strayIn = (el: Element, wrapping: boolean): Element | null => {
@@ -290,10 +293,16 @@ const isSettledAbove = (
   CONTAINERS.has(above.list.localName) &&
   above.through.localName !== "li" &&
   ((isBlank(above.through) && !holdsHost(above.through)) ||
-    reports(above.list, ctx));
+    asksFor(above.list, ctx));
 
 const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
+  const above = listAbove(el);
+
   if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
+    if (above !== null) {
+      asksFor(above.list, ctx);
+    }
+
     return null;
   }
 
@@ -308,8 +317,6 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
     role: wrapper ? (attrOf(wrapper, "role") ?? "") : "",
     tag: wrapper?.localName ?? parent.localName,
   };
-
-  const above = listAbove(el);
 
   if (tagOf(parent).includes("-")) {
     if (isSettledAbove(above, ctx)) {
@@ -345,6 +352,10 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (listBehindWrappers(parent)) {
+    if (isSettledAbove(above, ctx)) {
+      return null;
+    }
+
     return {
       data: { kind: "item", problem: "li wrapped inside the list", ...around },
       reason: WRAPPER_REASON,

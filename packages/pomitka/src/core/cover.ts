@@ -1906,11 +1906,16 @@ const laidOut = (
 
 const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal", '""']);
 
+const BLURS_ONLY = /^(?:blur\([^()]*\)\s*)+$/u;
+
 const drawsNoPicture = (el: Element, s: CSSStyleDeclaration): boolean =>
   isPicture(el) &&
   el.complete &&
   el.currentSrc === "" &&
   attrOf(el, "alt") === "" &&
+  BLURS_ONLY.test(s.filter) &&
+  s.content === "normal" &&
+  s.borderImageSource === "none" &&
   CLEAR.has(s.backgroundColor) &&
   s.backgroundImage === "none" &&
   !bordered(s) &&

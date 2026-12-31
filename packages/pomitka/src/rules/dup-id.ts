@@ -52,7 +52,10 @@ const countOf = (scope: ParentNode, id: string): number => {
   );
 };
 
-const NAMED = "[aria-label], [aria-labelledby]";
+const NAMED =
+  "[aria-label], [aria-labelledby], [aria-valuetext], [aria-valuenow]";
+
+const TYPED = "input, select, textarea, [contenteditable]";
 
 const readsAlike = (first: Element, copy: Element): boolean =>
   first.childElementCount === 0 && copy.childElementCount === 0
@@ -67,6 +70,8 @@ const sameWords = (scope: ParentNode, id: string): boolean => {
       first !== undefined &&
       first.textContent?.trim() !== "" &&
       !first.matches(NAMED) &&
+      !first.matches(TYPED) &&
+      first.querySelector(TYPED) === null &&
       copies.every((copy) => !copy.matches(NAMED) && readsAlike(first, copy))
     );
   };

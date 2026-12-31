@@ -1534,6 +1534,12 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const markListAround = (removed: Element, from: Element): void => {
+    if (removed.localName === "li" || removed.querySelector("li") !== null) {
+      markShallow(closestOf(from, "ul, ol, menu"));
+    }
+  };
+
   const markNameOwners = (node: Node | null): void => {
     const el = isElementNode(node) ? node : (node?.parentElement ?? null);
 
@@ -4696,6 +4702,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
         if (!moves.has(removed)) {
           markPainter(removed, el);
+          markListAround(removed, el);
         }
       }
     }

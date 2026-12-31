@@ -6020,7 +6020,10 @@ const growsFlat = ({ el, fore, style }: Node): boolean =>
   fore === null &&
   tagOf(el) === "img" &&
   tilted(style) &&
-  !blurred(style) &&
+  filtersOf(style.filter).every((name) => TONAL.has(name)) &&
+  style.clipPath === "none" &&
+  !masked(style) &&
+  style.backgroundImage === "none" &&
   poseOf(style)?.turn === 0 &&
   SCALED_FITS.has(style.objectFit) &&
   BY_SHARE.test(style.objectPosition) &&

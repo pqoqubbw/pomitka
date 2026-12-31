@@ -574,6 +574,11 @@ const SEE_GLOW = drawn(200, 200, (pen) => {
   pen.fillRect(0, 0, 200, 200);
 });
 
+const CREAM = drawn(240, 80, (pen) => {
+  pen.fillStyle = "#f2d492";
+  pen.fillRect(0, 0, 240, 80);
+});
+
 const HALVES = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80" preserveAspectRatio="none"><rect width="120" height="80" fill="#16324f"/><rect x="120" width="120" height="80" fill="#f2d492"/></svg>'
 )}`;
@@ -1101,6 +1106,13 @@ const BUILT: readonly {
     ),
     name: "rnz.co.nz white lines over a drawing that is centered and made larger",
   },
+  ...[
+    "clip-path:inset(0 100px 0 0)",
+    "mask-image:linear-gradient(90deg,#000 260px,transparent 260px)",
+  ].map((cut) => ({
+    html: `<div style="position:relative;height:100%;overflow:hidden;background:#08090a"><img alt="" src="${CREAM}" style="position:absolute;left:0;top:0;width:360px;height:100%;${cut};transform:scale(1.5)"><p data-want="pass" style="${TEXT}position:absolute;left:304px;top:24px;color:#fff">Go on</p><p data-want="certain" style="${TEXT}position:absolute;left:304px;top:64px;color:#111">Go on</p></div>`,
+    name: `words beside a photo that is made larger and cut by ${cut.slice(0, 9)}`,
+  })),
   {
     html: grownPhoto(SPLIT, "transform:rotate(4deg) scale(1.3)", [
       "review",

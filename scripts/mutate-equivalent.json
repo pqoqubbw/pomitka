@@ -109,6 +109,12 @@
   },
   {
     "file": "list",
+    "kind": "exclusion",
+    "source": "LIST_CHILDREN = new Set([ drop \"template\"",
+    "reason": "A template is display: none, so the check for rendered children already leaves it out."
+  },
+  {
+    "file": "list",
     "kind": "guard",
     "source": "if (parent === null) { return null; }",
     "reason": "An li the engine reaches always has a parent element or a shadow host, and display: contents on the root computes to block, so the climb never runs out of parents."

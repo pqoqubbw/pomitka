@@ -2325,6 +2325,18 @@ const DUP_ID: EdgeCase[] = [
 
 const DUP_EXTRA: EdgeCase[] = [
   edge(
+    "copies of a select",
+    '<a id="a" href="/x" aria-describedby="d">Buy</a><select id="d"><option>One</option><option>Two</option></select><select id="d"><option>One</option><option>Two</option></select>',
+    { "#a": "review" },
+    "a field is read by its value, and the markup of two copies does not show which option is picked"
+  ),
+  edge(
+    "copies of words around an input",
+    '<a id="a" href="/x" aria-describedby="d">Buy</a><span id="d">Qty <input value="1"></span><span id="d">Qty <input value="1"></span>',
+    { "#a": "review" },
+    "the typed value is part of the description and is not in the markup"
+  ),
+  edge(
     "rnz.co.nz one story laid out twice",
     '<a id="a" href="/x" aria-describedby="d">Story</a><span id="d" class="wide"><time>31m ago</time></span><a id="b" href="/x" aria-describedby="d">Story</a><span id="d" hidden><time>31m ago</time></span>',
     { "#a": "none", "#b": "none" },
@@ -2398,6 +2410,30 @@ const LIST: EdgeCase[] = [
     '<ul id="a" role="list"><h3>News</h3><li id="b">x</li><div><li id="c" role="listitem">y</li></div></ul>',
     { "#a": "none", "#b": "none", "#c": "none" },
     "aria-children judges the children of an explicit list, and an item with its own role is exposed"
+  ),
+  edge(
+    "role=list ul with items behind a role=none wrapper",
+    '<ul id="a" role="list"><div role="none"><li id="b">x</li><li id="c">y</li></div></ul>',
+    { "#a": "review", "#b": "none", "#c": "none" },
+    "one question about the wrapper covers every item behind it"
+  ),
+  edge(
+    "role=list ul with items inside links",
+    '<ul id="a" role="list"><a href="/x"><li id="b">x</li></a><a href="/y"><li id="c">y</li></a></ul>',
+    { "#a": "none", "#b": "certain", "#c": "certain" },
+    "each item already fails on its own, because a link cuts it off from the list"
+  ),
+  edge(
+    "role=list ul whose wrapped item is hidden",
+    '<ul id="a" role="list"><div>Empty<li hidden>x</li></div></ul>',
+    { "#a": "none" },
+    "a hidden item is not announced, so nothing is wrapped"
+  ),
+  edge(
+    "role=list ul that holds only words",
+    '<ul id="a" role="list">Nothing here yet</ul>',
+    { "#a": "none" },
+    "aria-children judges the children of an explicit list"
   ),
   edge(
     "role=none ul with wrapped items",
