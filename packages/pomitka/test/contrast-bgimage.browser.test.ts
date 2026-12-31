@@ -80,6 +80,8 @@ const arrowOf = (wide: number): string =>
 
 const ROWS = painted(200, 90, (_, y) => (y < 30 || y >= 60 ? 0 : 285 - y));
 
+const BAND = painted(200, 60, (_, y) => (y >= 20 && y < 37 ? 255 : 0));
+
 const rowed = (top: number, verdict: string): string =>
   `<p style="margin:0 0 8px;width:200px;height:30px;font:10px/13px sans-serif;color:#555;background:url(${ROWS}) 0 ${top}px no-repeat" ${verdict}>16:00, HOME</p>`;
 
@@ -705,6 +707,25 @@ describe("contrast over a background image the page may read", () => {
       ${rowed(-30, expected(""))}
       ${rowed(-16, expected("contrast:certain"))}
       ${rowed(-26, expected("contrast:review"))}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads the row next to its own when centering puts a sprite between two pixels", async () => {
+    document.body.innerHTML = `<section>
+      ${[
+        "top:50%;transform:translateY(-50%)",
+        "top:50%;translate:0 -50%",
+        "top:18px",
+      ]
+        .map(
+          (place, at) =>
+            `<div style="position:relative;height:57px"><p style="position:absolute;margin:0;width:200px;height:21px;font:13px/21px Arial;color:#555;background:url(${BAND}) 0 -19px no-repeat;${place}" ${expected(at === 2 ? "" : "contrast:review")}>Happy gypsy jugs</p></div>`
+        )
+        .join("")}
     </section>`;
 
     engine = await audit("aa", [contrast]);

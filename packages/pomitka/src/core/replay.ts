@@ -51,7 +51,9 @@ import {
   blockOf,
   holds,
   inertFilter,
+  haloBounds,
   outOfFlow,
+  pseudoHalos,
   pseudoBox,
   blinks,
   pulsesIn,
@@ -4298,12 +4300,19 @@ const pastText = (
   !scene.chain
     .slice(scene.chain.indexOf(el) + 1)
     .some((below) => drifts(below, getComputedStyle(below))) &&
-  (staysAside(el, host, style, name)
-    ? besideRects(el, name, style)
-    : seatRects(el, name, style)
-  )?.every((rect) =>
-    linesOf(scene.el).every((line) => !meets(grown(rect, REACH), line))
-  ) === true;
+  !outlines(style) &&
+  [
+    ...((staysAside(el, host, style, name)
+      ? besideRects(el, name, style)
+      : seatRects(el, name, style)) ?? [null]),
+    ...(visibleShadow(style.boxShadow)
+      ? pseudoHalos(el).flatMap(haloBounds)
+      : []),
+  ].every(
+    (rect) =>
+      rect !== null &&
+      linesOf(scene.el).every((line) => !meets(grown(rect, REACH), line))
+  );
 
 const LINE_BOXES: ReadonlySet<string> = new Set([
   "block",
@@ -8521,6 +8530,7 @@ const stripAt = (
   const rect = el.getBoundingClientRect();
 
   return stripIn(
+    el,
     layer,
     {
       rect,

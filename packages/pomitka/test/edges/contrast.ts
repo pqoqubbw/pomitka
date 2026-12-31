@@ -774,6 +774,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "#94a3b8 on #f1f5f9 is about 2.3:1",
   },
   {
+    expect: { "#t": "none" },
+    html: `<style>body{margin:0;position:relative;background:#fff}</style><div style="position:relative;height:60px;background:#292929"><h2 id="t" style="position:absolute;z-index:-1;left:0;top:0;margin:0;color:#333;font:36px/40px Arial">Site name</h2></div>`,
+    name: "rendeljkinait.hu title sunk under the header, with a line shorter than its font box",
+    why: "the letters stay inside the opaque header",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>body{margin:0;position:relative;background:#fff}</style><div style="position:relative;height:60px;background:#292929"><h2 id="t" style="position:absolute;z-index:-1;left:0;top:-12px;margin:0;color:#333;font:36px/40px Arial">Site name</h2></div>`,
+    name: "title sunk under the header with letters above its edge",
+    why: "the top of the letters shows above the header",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<input id="t" value="typed value" style="color:#bbb;background:#fff;border:1px solid #000;font:16px sans-serif">`,
     name: "faint input value",

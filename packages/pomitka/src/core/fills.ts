@@ -77,6 +77,7 @@ import {
   turnOf as turnLinear,
 } from "./tilt";
 import type { Linear, Point } from "./tilt";
+import { unposed } from "./unposed";
 import { zoomOf } from "./zoom";
 
 type Mode =
@@ -2070,11 +2071,21 @@ const nudge = (start: string, end: string): number | null => {
   return value.endsWith("px") ? leadingNumber(value) * sign : null;
 };
 
+const nudgeDown = ({
+  bottom,
+  top,
+  writingMode,
+}: CSSStyleDeclaration): number | null =>
+  nudge(
+    top,
+    top !== "auto" && writingMode === "horizontal-tb" ? "auto" : bottom
+  );
+
 const risesAway = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
 ): boolean => {
-  const y = nudge(style.top, style.bottom);
+  const y = nudgeDown(style);
 
   return y !== null && (pseudo === "::after" ? y >= 0 : y <= 0);
 };
@@ -2143,7 +2154,7 @@ const trailsLine = (
   const shift = ownShift(style);
   const moving = style.position === "relative";
   const x = moving ? nudge(style.left, style.right) : 0;
-  const y = moving ? nudge(style.top, style.bottom) : 0;
+  const y = moving ? nudgeDown(style) : 0;
 
   if (
     lift === null ||
@@ -2303,7 +2314,7 @@ const staysPut = (
       (offset) => offset === "auto" || leadingNumber(offset) === 0
     ) &&
       (gap !== null ||
-        nudge(style.top, style.bottom) === 0 ||
+        nudgeDown(style) === 0 ||
         (STACKS_LINES.test(getComputedStyle(host).display) &&
           risesAway(style, pseudo)))));
 
@@ -2703,7 +2714,7 @@ const offAnchor = (style: CSSStyleDeclaration): Offset | null => {
   }
 
   const x = nudge(style.left, style.right);
-  const y = nudge(style.top, style.bottom);
+  const y = nudgeDown(style);
 
   return x === null || y === null ? null : { x, y };
 };
@@ -3272,13 +3283,66 @@ const seatRects = (
     : (seats?.map((seat) => movedBy(seat, by)) ?? null);
 };
 
+const slideOf = (style: CSSStyleDeclaration): Offset | null => {
+  const [across = "0px", down = "0px", deep = "0px"] =
+    style.translate === "none" ? [] : wordsOf(style.translate);
+  const [width, height] = sizeOfPseudo(style);
+  const nudged = style.position === "relative";
+  const x = nudged ? nudge(style.left, style.right) : 0;
+  const y = nudged ? nudgeDown(style) : 0;
+
+  return x === null || y === null || px(deep) !== 0
+    ? null
+    : { x: x + offsetIn(across, width), y: y + offsetIn(down, height) };
+};
+
+const armOf = (style: CSSStyleDeclaration, [a, b, c, d]: Shift): number => {
+  if (a === 1 && b === 0 && c === 0 && d === 1) {
+    return 0;
+  }
+
+  const [x = 0, y = 0] = style.transformOrigin.split(" ").map(px);
+
+  return (
+    2 *
+    (Math.hypot(...sizeOfPseudo(style)) + Math.hypot(x, y)) *
+    Math.max(1, Math.hypot(a, b), Math.hypot(c, d))
+  );
+};
+
+const strayRects = (style: CSSStyleDeclaration, box: DOMRect): DOMRect[] => {
+  if (unposed(style) && style.position !== "relative") {
+    return [box];
+  }
+
+  const pose = ownShift(style);
+  const slide = slideOf(style);
+
+  if (pose === null || slide === null) {
+    return [box, widened(box, FAR)];
+  }
+
+  const x = slide.x + pose[4];
+  const y = slide.y + pose[5];
+  const arm = armOf(style, pose);
+
+  if (x === 0 && y === 0 && arm === 0) {
+    return [box];
+  }
+
+  return Number.isFinite(x + y + arm)
+    ? [box, widened(movedBy(box, { x, y }), arm)]
+    : [box, widened(box, FAR)];
+};
+
 const besideRects = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
   style: CSSStyleDeclaration,
   casts = false
 ): DOMRect[] =>
-  seatRects(host, pseudo, style, casts) ?? [host.getBoundingClientRect()];
+  seatRects(host, pseudo, style, casts) ??
+  strayRects(style, host.getBoundingClientRect());
 
 const seatClears = (
   host: Element,
@@ -4500,7 +4564,7 @@ const placeOf = (
 
   if (style.position === "relative") {
     const x = nudge(style.left, style.right);
-    const y = nudge(style.top, style.bottom);
+    const y = nudgeDown(style);
     const area =
       x === null || y === null ? null : flowRect(host, style, shift, pseudo);
 
@@ -5713,7 +5777,13 @@ const haloOf = (
 
   const by = growthOf(host) * pose;
   const trim =
-    motions.length === 0 && by === 1 && (exact || !style.clipPath.includes("%"))
+    motions.length === 0 &&
+    by === 1 &&
+    unposed(style) &&
+    (exact ||
+      (style.display === "block" &&
+        !style.clipPath.includes("%") &&
+        seatRects(host, pseudo, style, true) !== null))
       ? cutHalo(style.clipPath, places)
       : null;
 
@@ -6255,7 +6325,7 @@ const strayOf = (
   pseudo: Pseudo
 ): Leeway | null => {
   const x = nudge(style.left, style.right);
-  const y = nudge(style.top, style.bottom);
+  const y = nudgeDown(style);
   const room = shiftRoom(host, style, pseudo);
 
   if (x === null || y === null || room === null) {

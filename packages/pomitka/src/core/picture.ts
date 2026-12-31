@@ -70,6 +70,7 @@ type Source = {
   turned?: boolean;
   smooth?: boolean;
   upright?: boolean;
+  whole?: boolean;
 };
 
 const MAX_SCRATCH = 1_048_576;
@@ -330,16 +331,12 @@ const kernelOf = (
     : { reach: cubicOf(most), ringing: CUBIC };
 };
 
-const ownReach = ({ left, top }: Box): number => {
-  const ratio = globalThis.devicePixelRatio;
-
-  if (!Number.isInteger(ratio)) {
-    return 1;
+const ownReach = (source: Source): number => {
+  if (source.whole === true) {
+    return -1;
   }
 
-  return ratio === 1 && Number.isInteger(left) && Number.isInteger(top)
-    ? -1
-    : 0;
+  return Number.isInteger(globalThis.devicePixelRatio) ? 0 : 1;
 };
 
 const opened = (cut: Cut | undefined, xs: boolean[], ys: boolean[]): boolean =>
@@ -750,7 +747,7 @@ const sampled = (
   const sy = source.tall / object.height;
   const own = source.upright === true && ownSize(sx, sy);
   const { reach, ringing } = own
-    ? { reach: ownReach(object), ringing: NONE }
+    ? { reach: ownReach(source), ringing: NONE }
     : kernelOf(source, sx, sy);
   const xs = spansOf(region.width, region.left, object.left, sx, {
     reach,

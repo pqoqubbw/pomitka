@@ -183,6 +183,65 @@ describe("contrast of text beside decoration that never reaches it", () => {
     });
   });
 
+  it("a band cut by its own clip-path still counts where a flip or a shift moves the cut", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 0; color: #333; }
+        .page { position: relative; width: 200px; height: 40px; margin: 60px auto; }
+        .page p { position: absolute; left: 0; }
+        .flip::before { content: ""; position: absolute; z-index: -1; inset: 0; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 0 -100vmax); transform: scaleY(-1); }
+        .turn::before { content: ""; position: absolute; z-index: -1; inset: 0; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 0 -100vmax); rotate: 180deg; }
+        .lift::before { content: ""; display: block; height: 30px; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); transform: translateY(-40px); }`,
+        `<div style="height: 160px; overflow: hidden"><div class="page flip"><p id="flip" style="top: -30px">Winter sale</p></div></div>
+        <div style="height: 160px; overflow: hidden"><div class="page turn"><p id="turn" style="top: -30px">Winter sale</p></div></div>
+        <div style="height: 160px; overflow: hidden"><div class="page lift"><p id="lift" style="left: -90px; top: -32px">Winter sale</p></div></div>`
+      )
+    ).resolves.toStrictEqual({ flip: FAILS, lift: "review", turn: FAILS });
+  });
+
+  it("top wins over bottom when a relative arrow after the text sets both, as on orico.co.jp", async () => {
+    await expect(
+      verdicts(
+        `p { display: block; width: max-content; margin: 20px 0; color: #333; font: 16px/27px Arial; }
+        p::after { content: ""; display: inline-block; position: relative; width: 6px; height: 5px; margin-left: 5px; background: #000; }
+        #near::after { inset: -2px 0 0; }
+        #over::after { width: 90px; height: 20px; margin-left: -80px; inset: -2px 0 0; }`,
+        `<p id="near">Credit cards</p><p id="over">Credit cards</p>`
+      )
+    ).resolves.toStrictEqual({ near: "pass", over: "review" });
+  });
+
+  it("a pseudo-element moved out of its host by a transform, an offset or a shadow counts for a label placed under it", async () => {
+    const moved: readonly [string, string][] = [
+      ["fill", "background: #000; transform: translateY(-40px)"],
+      ["slide", "background: #000; translate: 0 -40px"],
+      ["offset", "background: #000; position: relative; top: -40px"],
+      ["cast", "box-shadow: 0 -40px #000"],
+      ["still", "background: #000"],
+    ];
+
+    await expect(
+      verdicts(
+        `p { margin: 0; color: #333; }
+        .page { position: relative; width: 200px; height: 40px; padding-top: 1px; margin-top: 60px; }
+        .page p { position: absolute; left: 10px; top: -32px; }
+        ${moved.map(([id, css]) => `.${id}::before { content: ""; display: block; height: 30px; ${css}; }`).join(" ")}`,
+        moved
+          .map(
+            ([id]) =>
+              `<div class="page ${id}"><p id="${id}">Winter sale</p></div>`
+          )
+          .join("")
+      )
+    ).resolves.toStrictEqual({
+      cast: "review",
+      fill: "review",
+      offset: "review",
+      slide: "review",
+      still: "pass",
+    });
+  });
+
   it("a legend dash raised above its line leaves the label alone, one pushed down or sideways may not", async () => {
     await expect(
       verdicts(

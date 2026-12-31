@@ -2734,6 +2734,33 @@ const insideBorders = (
   );
 };
 
+const borderless = (style: CSSStyleDeclaration): boolean =>
+  SIDES.every(
+    (side) =>
+      leadingNumber(style.getPropertyValue(`border-${side}-width`)) === 0
+  );
+
+const paintsAlike = (
+  {
+    el,
+    node,
+    rect,
+    style,
+  }: { el: Element; node: Element; rect: DOMRect; style: CSSStyleDeclaration },
+  bg: { outOfGamut: boolean; rgba: Rgba },
+  back: Rgba,
+  away: boolean
+): boolean => {
+  const clear = bg.rgba.a === 0 && !away;
+
+  return (
+    (clear && borderless(style)) ||
+    (insideBorders(node, style, rect) &&
+      (clear ||
+        (!bg.outOfGamut && sameColor(bg.rgba, back) && !paintsAbove(node, el))))
+  );
+};
+
 const sameBackUnder =
   (
     el: Element,
@@ -2767,16 +2794,12 @@ const sameBackUnder =
       spill !== undefined ||
       bg === null ||
       MEDIA.has(tagOf(node)) ||
-      !flatBox(node, style) ||
-      !insideBorders(node, style, rect)
+      !flatBox(node, style)
     ) {
       return false;
     }
 
-    return (
-      (bg.rgba.a === 0 && !away) ||
-      (!bg.outOfGamut && sameColor(bg.rgba, back) && !paintsAbove(node, el))
-    );
+    return paintsAlike({ el, node, rect, style }, bg, back, away);
   };
 
 const SPACES = /\s+/u;
