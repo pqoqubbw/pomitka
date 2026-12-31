@@ -2207,33 +2207,6 @@ const boxStyleOf = (
 
 const TURNED_BACK = /^(?:row|column)-reverse$/u;
 
-const clearsText = (
-  host: Element,
-  style: CSSStyleDeclaration,
-  pseudo: (typeof PSEUDOS)[number]
-): boolean => {
-  const box = boxStyleOf(host, getComputedStyle(host));
-
-  if (!FLEX.test(box.display) || !TURNED_BACK.test(box.flexDirection)) {
-    return TOWARD_TEXT[pseudo][box.direction === "rtl" ? "rtl" : "ltr"].every(
-      (margin) => leadingNumber(style[margin]) >= 0
-    );
-  }
-
-  const first = pseudo === "::before";
-  const [margin, gap] =
-    box.flexDirection === "column-reverse"
-      ? [first ? style.marginTop : style.marginBottom, box.rowGap]
-      : [
-          first === (box.direction !== "rtl")
-            ? style.marginLeft
-            : style.marginRight,
-          box.columnGap,
-        ];
-
-  return leadingNumber(margin) + gapOf(gap) >= 0;
-};
-
 const fillsFlexLine = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -2272,6 +2245,53 @@ const fillsFlexLine = (
   );
 };
 
+const topsLines = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean =>
+  pseudo === "::before" &&
+  FLEX.test(hostStyle.display) &&
+  hostStyle.flexDirection === "row" &&
+  hostStyle.flexWrap === "wrap" &&
+  !mixedRow(host, style) &&
+  fillsFlexLine(host, hostStyle, style);
+
+const clearsText = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const box = boxStyleOf(host, getComputedStyle(host));
+
+  if (!FLEX.test(box.display) || !TURNED_BACK.test(box.flexDirection)) {
+    const margins =
+      TOWARD_TEXT[pseudo][box.direction === "rtl" ? "rtl" : "ltr"];
+    const pulled = margins.filter((margin) => leadingNumber(style[margin]) < 0);
+
+    return (
+      pulled.length === 0 ||
+      (pulled.every((margin) => margin === "marginBottom") &&
+        leadingNumber(style.marginBottom) + gapOf(box.rowGap) >= 0 &&
+        topsLines(host, box, style, pseudo))
+    );
+  }
+
+  const first = pseudo === "::before";
+  const [margin, gap] =
+    box.flexDirection === "column-reverse"
+      ? [first ? style.marginTop : style.marginBottom, box.rowGap]
+      : [
+          first === (box.direction !== "rtl")
+            ? style.marginLeft
+            : style.marginRight,
+          box.columnGap,
+        ];
+
+  return leadingNumber(margin) + gapOf(gap) >= 0;
+};
+
 const ownsLine = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -2279,15 +2299,7 @@ const ownsLine = (
 ): boolean => {
   const hostStyle = getComputedStyle(host);
 
-  return (
-    pseudo === "::before" &&
-    risesAway(style, pseudo) &&
-    FLEX.test(hostStyle.display) &&
-    hostStyle.flexDirection === "row" &&
-    hostStyle.flexWrap === "wrap" &&
-    !mixedRow(host, style) &&
-    fillsFlexLine(host, hostStyle, style)
-  );
+  return risesAway(style, pseudo) && topsLines(host, hostStyle, style, pseudo);
 };
 
 const staysPut = (

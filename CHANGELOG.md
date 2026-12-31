@@ -365,6 +365,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A title fully hidden under an opaque header with `z-index: -1` is no longer reported when its line is shorter than the font's own box.
 - Text in a rotated or scaled element with a sprite in its background is no longer a false `contrast` failure. The checker cannot place the picture there, so it asks. The same goes for a picture spread with `background-repeat: space`.
 - A link to `#none` or to an Elementor popup action is a placeholder for a script, so it is no longer reported as a link without a target.
+- A line drawn by `::before` above a wrapping flex row no longer makes the row a question when the row gap is larger than its negative margin (gjensidige.no).
 
 ## 0.0.4 (2026-12-26)
 

@@ -221,6 +221,19 @@ describe("contrast of text beside decoration that never reaches it", () => {
     ).resolves.toStrictEqual({ half: "review" });
   });
 
+  it("a line above a wrapping footer row may use the row gap for its negative margin (gjensidige.no)", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 0; color: #333; }
+        footer { display: flex; flex-wrap: wrap; padding-top: 20px; }
+        footer::before { content: ""; flex: 0 1 100%; height: 16px; margin: -8px 0; background: #000; }`,
+        `<footer style="row-gap: 40px"><p id="clear">Contact</p></footer>
+        <footer style="row-gap: 2px"><p id="met">Contact</p></footer>
+        <footer style="flex-wrap: nowrap; row-gap: 40px"><p id="row">Contact</p></footer>`
+      )
+    ).resolves.toStrictEqual({ clear: "pass", met: "review", row: "pass" });
+  });
+
   it("a turned arrow beside a menu link leaves the submenu below it alone", async () => {
     await expect(
       verdicts(
