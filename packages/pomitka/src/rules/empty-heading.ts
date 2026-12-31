@@ -10,8 +10,11 @@ import {
   GLYPHS,
   HIDDEN_WORDS_LINE,
   HIDDEN_WORDS_REASON,
+  UNLOADED_LINE,
+  UNLOADED_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
+import { unloadedIn } from "../core/unloaded";
 import type {
   CardCopy,
   Evidence,
@@ -113,6 +116,14 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       : null;
   }
 
+  const unloaded = unloadedIn(el);
+
+  if (unloaded !== null) {
+    return unloaded === "loading"
+      ? null
+      : { reason: UNLOADED_REASON, rule: RULE_ID, tier: "review" };
+  }
+
   if (hidesWords(el)) {
     return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
   }
@@ -145,6 +156,13 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: HIDDEN_WORDS_LINE,
       sheet: [note("check that the text shows up")],
+    };
+  }
+
+  if (issue.reason === UNLOADED_REASON) {
+    return {
+      line: UNLOADED_LINE,
+      sheet: [note("check that the image loads")],
     };
   }
 

@@ -376,6 +376,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - An icon drawn as the background of an inline label no longer turns the label's words into a contrast question when the icon stays clear of them, also when the label wraps (argolikeseidhseis.gr).
 - `target` reports a small button on a photo link as a failure when only a badge or an arrow elsewhere on the photo made the check unsure (zenzeroshop.it).
 - `target` no longer counts a neighbor as too close when a wrapper around the small button takes the clicks between the two.
+- `empty-heading` asks instead of failing when a heading holds only a lazy image that stays hidden until a script loads it, as on brocabrac.fr. The image has an `alt`, and it names the heading once it loads.
 
 ## 0.0.4 (2026-12-26)
 

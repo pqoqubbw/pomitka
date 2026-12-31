@@ -33,6 +33,11 @@ const HIDDEN_WORDS_REASON =
 const PARKED_REASON =
   "its only text is a css tooltip that stays hidden until hover or focus";
 
+const UNLOADED_REASON =
+  "its name is the alt of a hidden image that has not loaded yet";
+
+const UNLOADED_LINE = "Named by an image that hasn't loaded";
+
 const HIDDEN_WORDS_LINE = "Its text is hidden for now";
 
 const GLYPH_REASON = "its name is only a character of an icon font, not a word";
@@ -60,6 +65,8 @@ export {
   ROUNDING_REASON,
   SPOT_REASON,
   SCHEME_REASON,
+  UNLOADED_LINE,
+  UNLOADED_REASON,
   UNSURE_REASON,
   VEIL_REASON,
   WIDE_REASON,
