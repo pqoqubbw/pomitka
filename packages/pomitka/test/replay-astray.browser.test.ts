@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
-import { replayIdle, RESTLESS_MS } from "../src/core/replay";
+import { replayIdle, RESTLESS_MS, RESTLESS_TRIES } from "../src/core/replay";
 import { undoable } from "../src/core/undo";
 import { contrast } from "../src/rules/contrast";
 import type { RuleContext, RuleResult } from "../src/types";
@@ -67,6 +67,23 @@ const setup = () => {
 
 const tierOf = (result: RuleResult | undefined): string | null =>
   [result ?? []].flat()[0]?.tier ?? null;
+
+const checkerOf = (): ((alpha: number) => string | null) => {
+  const { ctx, pass, slice } = setup();
+
+  return (alpha) => {
+    document
+      .querySelector("i")
+      ?.style.setProperty("background", `rgb(0 0 0 / ${alpha}%)`);
+
+    pass.clear();
+    slice.clear();
+
+    const text = document.querySelector("p");
+
+    return text && tierOf(contrast.check?.(text, ctx));
+  };
+};
 
 describe.skipIf(!REPLAYS)(
   "a text that moved away from where the layer index has it",
@@ -213,21 +230,7 @@ describe.skipIf(!REPLAYS)(
 
       await document.querySelector("img")?.decode();
 
-      const { ctx, pass, slice } = setup();
-
-      const check = (alpha: number): string | null => {
-        document
-          .querySelector("i")
-          ?.style.setProperty("background", `rgb(0 0 0 / ${alpha}%)`);
-
-        pass.clear();
-        slice.clear();
-
-        const text = document.querySelector("p");
-
-        return text && tierOf(contrast.check?.(text, ctx));
-      };
-
+      const check = checkerOf();
       const shown: (string | null)[] = [];
 
       for (const alpha of FAINT_SCRIMS) {
@@ -252,6 +255,29 @@ describe.skipIf(!REPLAYS)(
       shown.push(check(DARK_SCRIM));
 
       expect(shown).toStrictEqual([null, null, null]);
+    });
+
+    it("drops the failure of a moving scene soon after it stops in a readable state", async () => {
+      document.body.innerHTML = SCRIMMED;
+
+      await document.querySelector("img")?.decode();
+
+      const check = checkerOf();
+
+      for (let alpha = 0; alpha <= RESTLESS_TRIES; alpha += 1) {
+        check(alpha);
+        // eslint-disable-next-line no-await-in-loop
+        await replayIdle();
+      }
+
+      expect(check(RESTLESS_TRIES + 1)).toBe(ANSWER);
+
+      await expect
+        .poll(() => check(DARK_SCRIM), {
+          interval: RESTLESS_MS / 20,
+          timeout: RESTLESS_MS * 0.7,
+        })
+        .toBe("review");
     });
   }
 );

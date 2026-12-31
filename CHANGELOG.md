@@ -394,6 +394,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges a `<select>` with a small `text-indent` and a picture at its end. The gray one on mauiandsons.cl fails at 2.27:1. It used to ask.
 - `contrast` answers about text over a picture that changes faster than the page can be rendered, as on aiub.edu. It used to wait forever and report nothing.
 - Pages with large pictures written into the CSS as `data:` URLs check faster. On aiub.edu, with 37 pictures of over 500 KB, one check of the page takes 0.7 seconds instead of 5.
+- `contrast` takes back a failure within a second when a moving background stops in a state that reads well. It used to keep the answer of the states before for up to 5 seconds.
 
 ## 0.0.4 (2026-12-26)
 

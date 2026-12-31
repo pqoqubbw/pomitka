@@ -449,6 +449,8 @@ const RESTLESS_TRIES = 3;
 
 const RESTLESS_MS = 5000;
 
+const HELD_MS = 500;
+
 const RESTLESS_HOLD = 10_000;
 
 const SLICE_MS = 8;
@@ -651,6 +653,8 @@ const ASTRAY = new WeakMap<Element, Done>();
 const WAITING = new WeakMap<Element, Waiting>();
 
 const NUDGED = new WeakSet<Element>();
+
+const HELD = new WeakSet<Element>();
 
 const QUEUE: Job[] = [];
 
@@ -13410,15 +13414,24 @@ const enqueue = (
   schedule();
 };
 
-const nudge = (el: Element, ctx: RuleContext): void => {
-  if (!NUDGED.has(el)) {
-    NUDGED.add(el);
+const nudgeAfter = (
+  el: Element,
+  ctx: RuleContext,
+  wait: number,
+  queued: WeakSet<Element>
+): void => {
+  if (!queued.has(el)) {
+    queued.add(el);
 
     window.setTimeout(() => {
-      NUDGED.delete(el);
+      queued.delete(el);
       nudged(el, ctx);
-    }, RESTLESS_MS);
+    }, wait);
   }
+};
+
+const nudge = (el: Element, ctx: RuleContext): void => {
+  nudgeAfter(el, ctx, RESTLESS_MS, NUDGED);
 };
 
 const restless = (
@@ -13432,22 +13445,24 @@ const restless = (
   }
 
   const now = performance.now();
-  const calm = now - done.still >= RESTLESS_MS;
+  const changed = done.last !== key;
+  const quiet = now - done.still;
 
-  if (done.last !== key) {
+  if (changed) {
     done.last = key;
     done.still = now;
   }
 
-  if (!calm) {
-    nudge(el, ctx);
+  if (quiet >= RESTLESS_MS + (changed ? HELD_MS : 0)) {
+    done.tries = 0;
 
-    return true;
+    return false;
   }
 
-  done.tries = 0;
+  nudge(el, ctx);
+  nudgeAfter(el, ctx, HELD_MS, HELD);
 
-  return false;
+  return changed || quiet < HELD_MS;
 };
 
 const swung = (done: Done | undefined): Outcome | null =>
@@ -13470,6 +13485,10 @@ const outrun = (done: Done | undefined): boolean =>
   !done.met &&
   done.tries > 1 &&
   performance.now() - done.since > RESTLESS_MS &&
+  performance.now() - done.still < RESTLESS_MS;
+
+const unsteady = (done: Done): boolean =>
+  done.tries > RESTLESS_TRIES + 1 &&
   performance.now() - done.still < RESTLESS_MS;
 
 const SCENE: {
@@ -13522,6 +13541,12 @@ const outcomeOf = (
     match.met = true;
     match.rested ||= plan.rested;
 
+    if (unsteady(match)) {
+      nudge(el, ctx);
+
+      return swung(match);
+    }
+
     if (match.outcome === null || match.rested) {
       return match.outcome;
     }
@@ -13546,7 +13571,9 @@ const outcomeOf = (
     enqueue(el, plan, astray, ctx);
   }
 
-  return outrun(done) ? swung(done) : "pending";
+  return outrun(done) || (done !== undefined && done.tries > RESTLESS_TRIES)
+    ? swung(done)
+    : "pending";
 };
 
 const replayOf = (
