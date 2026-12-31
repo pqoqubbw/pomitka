@@ -252,6 +252,18 @@ const reports = (list: Element, ctx: RuleContext): boolean => {
   return verdict;
 };
 
+const REPORTED = new WeakMap<Element, boolean>();
+
+const asksFor = (list: Element, ctx: RuleContext): boolean => {
+  const asks = CONTAINERS.has(list.localName) && reports(list, ctx);
+
+  if (asks !== (REPORTED.get(list) ?? asks)) {
+    ctx.recheck?.(list);
+  }
+
+  return asks;
+};
+
 const isSettledAbove = (
   above: ReturnType<typeof listAbove>,
   ctx: RuleContext
@@ -300,8 +312,7 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (isListLike(parent)) {
-    return throughContents &&
-      !(CONTAINERS.has(parent.localName) && reports(parent, ctx))
+    return throughContents && !asksFor(parent, ctx)
       ? {
           data: {
             kind: "item",
@@ -350,8 +361,6 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
     tier: "certain",
   };
 };
-
-const REPORTED = new WeakMap<Element, boolean>();
 
 const recheckItems = (
   list: Element,

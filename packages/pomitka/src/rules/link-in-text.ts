@@ -639,6 +639,13 @@ const flowsInto = (
   plainWordIn(node, block, text, ctx) &&
   !(KEEPS_BREAKS.test(text.whiteSpace) && BREAKS.test(node.data));
 
+const flowsInline = (el: Element): boolean =>
+  [el, ...el.querySelectorAll("*")].every((node) => {
+    const { display } = getComputedStyle(node);
+
+    return display === "inline" || display === "none";
+  });
+
 const besideText = (
   el: Element,
   block: Element,
@@ -656,9 +663,9 @@ const besideText = (
   }
 
   if (
-    getComputedStyle(el).display === "inline" &&
     (flowsInto(nodeBefore(el), block, text, ctx) ||
-      flowsInto(nodeAfter(el), block, text, ctx))
+      flowsInto(nodeAfter(el), block, text, ctx)) &&
+    flowsInline(el)
   ) {
     return true;
   }

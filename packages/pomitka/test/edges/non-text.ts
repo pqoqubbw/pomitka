@@ -2720,7 +2720,9 @@ const FACES: EdgeCase[] = [
       "#broken": "review",
       "#clipped": "review",
       "#edge": "review",
+      "#padded": "review",
       "#pale": "review",
+      "#painted": "review",
       "#sprite": "review",
       "#t": "none",
       "#thin": "review",
@@ -2747,6 +2749,14 @@ const FACES: EdgeCase[] = [
           [
             "edge",
             '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="10" fill="#fff" stroke="#161616"/></svg>',
+          ],
+          [
+            "padded",
+            '<svg viewBox="0 0 20 20" width="20" height="20" style="padding:2px;box-sizing:content-box"><circle cx="10" cy="10" r="10" fill="#fff" stroke="#161616"/></svg>',
+          ],
+          [
+            "painted",
+            '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8" fill="#fff" stroke="#161616" stroke-width="1.2" paint-order="stroke"/></svg>',
           ],
           [
             "clipped",

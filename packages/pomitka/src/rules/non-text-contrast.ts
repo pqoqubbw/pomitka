@@ -2536,13 +2536,14 @@ const rimmed = (drawn: readonly Drawn[], svg: Element): boolean => {
 
   const { shape } = only;
   const m = shape.getScreenCTM();
-  const { strokeDasharray, strokeWidth, vectorEffect } =
+  const { paintOrder, strokeDasharray, strokeWidth, vectorEffect } =
     getComputedStyle(shape);
 
   if (
     m === null ||
     strokeDasharray !== "none" ||
     vectorEffect !== "none" ||
+    paintOrder !== "normal" ||
     svg.querySelector("use") !== null
   ) {
     return false;
@@ -2552,6 +2553,16 @@ const rimmed = (drawn: readonly Drawn[], svg: Element): boolean => {
   const half = leadingNumber(strokeWidth) / 2;
   const { height, width, x, y } = shape.getBBox();
   const port = svg.getBoundingClientRect();
+  const around = getComputedStyle(svg);
+  const spare =
+    RIM_SLACK -
+    Math.max(
+      ...["top", "right", "bottom", "left"].map(
+        (side) =>
+          leadingNumber(around.getPropertyValue(`padding-${side}`)) +
+          leadingNumber(around.getPropertyValue(`border-${side}-width`))
+      )
+    );
   const corners = [
     [x - half, y - half],
     [x + width + half, y - half],
@@ -2566,10 +2577,10 @@ const rimmed = (drawn: readonly Drawn[], svg: Element): boolean => {
       const top = m.b * across + m.d * down + m.f;
 
       return (
-        left >= port.left - RIM_SLACK &&
-        left <= port.right + RIM_SLACK &&
-        top >= port.top - RIM_SLACK &&
-        top <= port.bottom + RIM_SLACK
+        left >= port.left - spare &&
+        left <= port.right + spare &&
+        top >= port.top - spare &&
+        top <= port.bottom + spare
       );
     }) &&
     [svg, ...ancestry(shape, svg)].every((node) => {

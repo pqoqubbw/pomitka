@@ -2119,7 +2119,10 @@ const spillsOut = (el: Element, own: Box): boolean =>
   [...el.querySelectorAll("*")].some((kid) => {
     const area = areaOf(kid);
 
-    return area.w > 0 && area.h > 0 && !holdsArea(own, area);
+    return (
+      (area.w > 0 && area.h > 0 && !holdsArea(own, area)) ||
+      pseudoAreas(kid).some((more) => more === null || !holdsArea(own, more))
+    );
   });
 
 const grownArea = (el: Element): Box | null => {

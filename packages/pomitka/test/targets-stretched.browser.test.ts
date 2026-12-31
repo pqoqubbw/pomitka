@@ -62,6 +62,10 @@ describe("target size of stretched links", () => {
       `<style>.icon { position: relative; font: 14px/20px Arial } .icon::after { content: ""; position: absolute; inset: -3px }</style><div style="padding: 40px; width: 100px"><a class="icon" href="/a" aria-label="Cart" ${AROUND}><svg width="30" height="20"></svg></a><button style="display: block; width: 100px; height: 40px">Buy</button></div>`,
     ],
     [
+      "asks about small buttons whose label has a pseudo-element of its own",
+      `<style>.own { position: relative; display: block; width: 12px; height: 12px; margin: 0 0 4px 40px; border: 0; padding: 0 } .own::before, .own span::after { content: ""; position: absolute; inset: -2px } .own span::after { inset: -7px }</style>${["Bold", "Italic"].map((label) => `<button class="own" aria-label="${label}" ${AROUND}><span></span></button>`).join("")}`,
+    ],
+    [
       "fails small dots in a section above a sticky banner with a negative z-index (pampili.com.br)",
       `<main style="position: relative; z-index: 1"><div style="position: sticky; top: 0; z-index: -1; height: 600px; background: #ccc">Sale</div><div style="position: relative; display: flex; gap: 5px; height: 1400px">${["1", "2", "3"].map((label) => `<button aria-label="Photo ${label}" data-expect="target:certain" style="width: 6px; height: 6px; border: 0; padding: 0"></button>`).join("")}</div></main>`,
     ],

@@ -189,6 +189,26 @@ describe("structure rules", () => {
     });
   });
 
+  it("asks about every item behind a wrapper once the list has no words left", async () => {
+    document.body.innerHTML =
+      '<ul><div style="display: contents"><li id="one">One</li><li id="two"><i></i></li></div></ul>';
+
+    engine = await audit("aa", [list]);
+
+    const asked = (): string[] =>
+      [...(engine?.issues.values() ?? [])]
+        .map((issue) => issue.el.id || issue.el.localName)
+        .toSorted();
+
+    expect(asked()).toStrictEqual(["ul"]);
+
+    document.querySelector("#one")?.replaceChildren();
+
+    await vi.waitFor(() => {
+      expect(asked()).toStrictEqual(["one", "two"]);
+    });
+  });
+
   it("leaves the html lang to the document rule when the root is html", async () => {
     document.body.innerHTML =
       '<p>hello</p><p lang="xx" data-expect="lang-valid:certain">unknown</p>';
