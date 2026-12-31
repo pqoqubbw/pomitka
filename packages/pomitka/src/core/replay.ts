@@ -145,6 +145,7 @@ import type { Box, Drawn, Levels, Picture } from "./picture";
 import { pinsAt } from "./pinned";
 import {
   drawingAt,
+  stillAt,
   pause,
   soleUrl,
   stillLoading,
@@ -5960,6 +5961,12 @@ const UNDERLAY =
 const blurred = (style: CSSStyleDeclaration): boolean =>
   blursOf(style.filter).some((radius) => radius > 0);
 
+const isDrawing = (el: Element): boolean =>
+  isPicture(el) &&
+  el.complete &&
+  el.currentSrc !== "" &&
+  stillAt(el.currentSrc) === false;
+
 const wholeIn = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -5968,7 +5975,10 @@ const wholeIn = (
 ): Whole | "blank" | "loading" | "sampling" | null => {
   const laid = tilted(style) ? tiltOf(style, rect)?.box : rect;
 
-  if (laid === undefined || laid.width * laid.height > MAX_WHOLE) {
+  if (
+    laid === undefined ||
+    (laid.width * laid.height > MAX_WHOLE && !isDrawing(el))
+  ) {
     return null;
   }
 
@@ -6020,6 +6030,7 @@ const growsFlat = ({ el, fore, style }: Node): boolean =>
   fore === null &&
   tagOf(el) === "img" &&
   tilted(style) &&
+  !isDrawing(el) &&
   filtersOf(style.filter).every((name) => TONAL.has(name)) &&
   style.clipPath === "none" &&
   !masked(style) &&
@@ -6050,7 +6061,8 @@ const shownIn = (
     tagOf(el) === "img" &&
     (blurred(style) || (tilted(style) && !growsFlat(node)))
   ) {
-    return blurred(style) && edgesOfBox(style).every((edge) => edge === 0)
+    return (blurred(style) || isDrawing(el)) &&
+      edgesOfBox(style).every((edge) => edge === 0)
       ? wholeIn(el, style, rect, wakeOf(scene))
       : null;
   }
@@ -6073,19 +6085,9 @@ const shownIn = (
     );
   }
 
-  if (tagOf(el) !== "img") {
-    return null;
-  }
-
-  const shown = pictureIn(el, box, style, scene.reach, wakeOf(scene));
-
-  return shown !== null &&
-    typeof shown !== "string" &&
-    "scales" in shown &&
-    !shown.scales &&
-    tilted(style)
-    ? null
-    : shown;
+  return tagOf(el) === "img"
+    ? pictureIn(el, box, style, scene.reach, wakeOf(scene))
+    : null;
 };
 
 const drawing = (
@@ -6199,6 +6201,7 @@ const evenOf = (
     return drawnOf(node, scene, facts, {
       ...whole,
       box: { ...box, left: inside.x, top: inside.y },
+      stretch: whole.stretch * (tiltIn(node, scene)?.stretch ?? 1),
     });
   }
 
