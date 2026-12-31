@@ -150,34 +150,52 @@ const listAbove = (el: Element): { list: Element; through: Element } | null => {
   return node !== null && isListLike(node) ? { list: node, through } : null;
 };
 
-const isRecast = (el: Element, ctx: RuleContext): boolean =>
-  hasAttrOf(el, "role") ||
+const ownsOthers = (el: Element, ctx: RuleContext): boolean =>
   (attrOf(el, "aria-owns") ?? "")
     .split(/\s+/u)
     .some((id) => id !== "" && ctx.byId(el, id) !== null);
 
-const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
-  if (isRecast(el, ctx)) {
-    return null;
-  }
+const isStray = (child: Element): boolean =>
+  !LIST_CHILDREN.has(child.localName) &&
+  child.localName !== "slot" &&
+  explicitRole(child) !== "listitem" &&
+  attrOf(child, "aria-hidden")?.trim().toLowerCase() !== "true" &&
+  isRenderedChild(child) &&
+  !isBlank(child);
 
-  let stray: Element | undefined;
+const wrapsItems = (child: Element, list: Element): boolean =>
+  [...child.querySelectorAll("li")].some(
+    (item) =>
+      listOver(item) === list && !hasAttrOf(item, "role") && !isUnexposed(item)
+  );
 
+const strayIn = (el: Element, wrapping: boolean): Element | null => {
   for (let child = el.firstElementChild; child; child = nextSiblingOf(child)) {
-    if (
-      !LIST_CHILDREN.has(child.localName) &&
-      child.localName !== "slot" &&
-      explicitRole(child) !== "listitem" &&
-      attrOf(child, "aria-hidden")?.trim().toLowerCase() !== "true" &&
-      isRenderedChild(child) &&
-      !isBlank(child)
-    ) {
-      stray = child;
-      break;
+    if (isStray(child) && (!wrapping || wrapsItems(child, el))) {
+      return child;
     }
   }
 
-  if (stray === undefined) {
+  return null;
+};
+
+const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
+  const recast = hasAttrOf(el, "role");
+
+  if (
+    ownsOthers(el, ctx) ||
+    (recast && !LIST_ROLES.has(explicitRole(el) ?? ""))
+  ) {
+    return null;
+  }
+
+  const stray = strayIn(el, recast);
+
+  if (stray === null && recast) {
+    return null;
+  }
+
+  if (stray === null) {
     return holdsOnlyText(el)
       ? {
           data: {

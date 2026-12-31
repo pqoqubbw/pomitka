@@ -498,6 +498,11 @@ const reasonFor = (
   return row.stable ? null : REVIEW_DRIFT;
 };
 
+const hidesAlt = (el: Element, role: string): boolean =>
+  tagOf(el) === "img" &&
+  PRESENTATIONAL_ROLES.has(role) &&
+  (attrOf(el, "alt") ?? "").trim() !== "";
+
 const check = (el: Element): Finding | null => {
   if (el.namespaceURI !== HTML_NS || tagOf(el).includes("-")) {
     return null;
@@ -513,7 +518,12 @@ const check = (el: Element): Finding | null => {
   const key = rowKeyOf(el);
   const row = key === null ? undefined : ROWS.get(key);
 
-  if (key === null || row === undefined || row.allowed.has(role)) {
+  if (
+    key === null ||
+    row === undefined ||
+    row.allowed.has(role) ||
+    hidesAlt(el, role)
+  ) {
     return null;
   }
 

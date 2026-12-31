@@ -54,19 +54,20 @@ const countOf = (scope: ParentNode, id: string): number => {
 
 const NAMED = "[aria-label], [aria-labelledby]";
 
+const readsAlike = (first: Element, copy: Element): boolean =>
+  first.childElementCount === 0 && copy.childElementCount === 0
+    ? first.textContent?.trim() === copy.textContent?.trim()
+    : first.innerHTML === copy.innerHTML;
+
 const sameWords = (scope: ParentNode, id: string): boolean => {
   const read = (): boolean => {
-    const nodes = [...scope.querySelectorAll(`#${CSS.escape(id)}`)];
-    const words = nodes[0]?.textContent?.trim() ?? "";
+    const [first, ...copies] = scope.querySelectorAll(`#${CSS.escape(id)}`);
 
     return (
-      words !== "" &&
-      nodes.every(
-        (node) =>
-          node.childElementCount === 0 &&
-          !node.matches(NAMED) &&
-          node.textContent?.trim() === words
-      )
+      first !== undefined &&
+      first.textContent?.trim() !== "" &&
+      !first.matches(NAMED) &&
+      copies.every((copy) => !copy.matches(NAMED) && readsAlike(first, copy))
     );
   };
 

@@ -1669,10 +1669,10 @@ const ROLE_ALLOWED: readonly EdgeCase[] = [
     why: "the li row changed in 2023: 2021 allowed option, 2026 does not",
   },
   {
-    expect: { "#a": "review", "#b": "none" },
-    html: `<img id="a" src="${GIF}" alt="Logo" role="presentation" width="20" height="20"><img id="b" src="${GIF}" alt="" role="presentation" width="20" height="20">`,
+    expect: { "#a": "review", "#b": "none", "#c": "none" },
+    html: `<img id="a" src="${GIF}" alt="" aria-label="Logo" role="presentation" width="20" height="20"><img id="b" src="${GIF}" alt="" role="presentation" width="20" height="20"><img id="c" src="${GIF}" alt="Logo" role="presentation" width="20" height="20">`,
     name: "img roles",
-    why: "the img rows changed in 2023 and 2024: review only",
+    why: "the img rows changed in 2023 and 2024: review only; alt-text asks about an alt text the role hides",
   },
   {
     expect: { "#a": "review", "#b": "none" },

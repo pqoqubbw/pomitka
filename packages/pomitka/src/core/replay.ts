@@ -3665,6 +3665,9 @@ const foreTilt = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
 
 const EMPTY: ReadonlySet<string> = new Set(["none", "normal"]);
 
+const showsPicture = (el: Element): boolean =>
+  isPicture(el) && el.complete && el.naturalWidth > 0;
+
 const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
   const up = flatParentOf(el);
 
@@ -3676,9 +3679,10 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
     backdropOf(style) === "none" &&
     (style.zoom === undefined || style.zoom === "" || style.zoom === "1") &&
     (up === null || leveled(up, null)) &&
-    ["::before", "::after"].every((pseudo) =>
-      EMPTY.has(getComputedStyle(el, pseudo).content)
-    ) &&
+    (showsPicture(el) ||
+      ["::before", "::after"].every((pseudo) =>
+        EMPTY.has(getComputedStyle(el, pseudo).content)
+      )) &&
     tiltOf(style, rect) !== null
   );
 };
@@ -6008,10 +6012,28 @@ const contentBox = (rect: DOMRect, style: CSSStyleDeclaration): Box => {
   };
 };
 
+const SCALED_FITS: ReadonlySet<string> = new Set(["contain", "cover", "fill"]);
+
+const BY_SHARE = /^-?[\d.]+% -?[\d.]+%$/u;
+
+const growsFlat = ({ el, fore, style }: Node): boolean =>
+  fore === null &&
+  tagOf(el) === "img" &&
+  tilted(style) &&
+  !blurred(style) &&
+  poseOf(style)?.turn === 0 &&
+  SCALED_FITS.has(style.objectFit) &&
+  BY_SHARE.test(style.objectPosition) &&
+  !visibleShadow(style.boxShadow) &&
+  !outlines(style) &&
+  radiiOf(style).length === 0 &&
+  edgesOfBox(style).every((edge) => edge === 0);
+
 const shownIn = (
-  { el, rect, style }: Node,
+  node: Node,
   scene: Scene
 ): Picture | Drawn | Whole | "blank" | "loading" | "sampling" | null => {
+  const { el, rect, style } = node;
   const padded = SIDES.some(
     (side) => style.getPropertyValue(`padding-${side}`) !== "0px"
   );
@@ -6021,7 +6043,10 @@ const shownIn = (
     return null;
   }
 
-  if (tagOf(el) === "img" && (blurred(style) || tilted(style))) {
+  if (
+    tagOf(el) === "img" &&
+    (blurred(style) || (tilted(style) && !growsFlat(node)))
+  ) {
     return blurred(style) && edgesOfBox(style).every((edge) => edge === 0)
       ? wholeIn(el, style, rect, wakeOf(scene))
       : null;
@@ -6394,8 +6419,10 @@ const strengthOf = ({ kids, media, style, veils }: Node): number => {
   return Number(style.opacity) * (plain ? Math.max(...tones.map(alphaOf)) : 1);
 };
 
-const tiltIn = ({ fore, rect, style }: Node, scene: Scene): Tilt | null => {
-  if (scene.frame !== null || !tilted(style)) {
+const tiltIn = (node: Node, scene: Scene): Tilt | null => {
+  const { fore, rect, style } = node;
+
+  if (scene.frame !== null || !tilted(style) || growsFlat(node)) {
     return null;
   }
 

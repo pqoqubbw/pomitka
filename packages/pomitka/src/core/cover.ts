@@ -20,6 +20,7 @@ import {
   closestOf,
   flatClosestOf,
   flatParentOf,
+  isPicture,
   isStubbed,
   matchesOf,
   nextSiblingOf,
@@ -1903,6 +1904,22 @@ const laidOut = (
   return out;
 };
 
+const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal", '""']);
+
+const drawsNoPicture = (el: Element, s: CSSStyleDeclaration): boolean =>
+  isPicture(el) &&
+  el.complete &&
+  el.currentSrc === "" &&
+  attrOf(el, "alt") === "" &&
+  CLEAR.has(s.backgroundColor) &&
+  s.backgroundImage === "none" &&
+  !bordered(s) &&
+  !haloed(s) &&
+  paintedPseudos(el).length === 0 &&
+  PSEUDOS.every((pseudo) =>
+    NO_CONTENT.has(getComputedStyle(el, pseudo).content)
+  );
+
 const spillOf = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -1915,7 +1932,7 @@ const spillOf = (
   const own = filterSpill(s.filter);
   const was = walk.spill;
 
-  if (own.by <= 0) {
+  if (own.by <= 0 || drawsNoPicture(el, s)) {
     return was;
   }
 
