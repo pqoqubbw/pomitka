@@ -2,6 +2,7 @@ import { playingOn } from "./animated";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { flatSheet, sheetsFor } from "./css-rules";
+import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { argsOfList, wordsOf } from "./layers";
 import { times, indexed } from "./native";
@@ -33,6 +34,15 @@ const MATHS = /^(?:-webkit-)?(?:calc|clamp|max|min)\(/iu;
 const LEGACY = /^(?:#|rgba?\(|hsla?\(|[a-z]+$)/iu;
 
 const STEPS = 24;
+
+const TIMING: ReadonlySet<string> = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+]);
+
+const UNFADING: ReadonlySet<string> = new Set(["<angle>", "<color>"]);
 
 const EXTREMES: readonly Rgba[] = [
   { a: 1, b: 0, g: 0, r: 0 },
@@ -166,17 +176,28 @@ const animatesForever = (node: Element, names: RegExp): boolean =>
   );
 
 const camel = (name: string): string =>
-  name.replace(/-(?<letter>[a-z])/gu, (_, letter: string) =>
-    letter.toUpperCase()
-  );
+  name.startsWith("--")
+    ? name
+    : name.replace(/-(?<letter>[a-z])/gu, (_, letter: string) =>
+        letter.toUpperCase()
+      );
 
 const offsetsOf = (key: string): number[] =>
   key.split(",").map((part) => leadingNumber(part.trim()) / 100);
 
+const rulesNamed = <K extends "keyframes" | "properties">(
+  host: Element,
+  kind: K,
+  name: string
+): FlatSheet[K][number][] =>
+  sheetsFor(host)
+    .flatMap(
+      (sheet): readonly FlatSheet[K][number][] => flatSheet(sheet)?.[kind] ?? []
+    )
+    .filter((rule) => rule.name === name);
+
 const framesNamed = (host: Element, name: string): Keys[] => {
-  const rule = sheetsFor(host)
-    .flatMap((sheet) => flatSheet(sheet)?.keyframes ?? [])
-    .findLast((keyframes) => keyframes.name === name);
+  const rule = rulesNamed(host, "keyframes", name).at(-1);
 
   return [...(rule?.cssRules ?? [])]
     .flatMap((frame) =>
@@ -204,6 +225,56 @@ const keysWritten = (host: Element, style: CSSStyleDeclaration): Keys[][] => {
     name !== "none" && counts[at % counts.length] === "infinite"
       ? [framesNamed(host, name)]
       : []
+  );
+};
+
+const namesIn = (frames: readonly Keys[]): string[] =>
+  frames.flatMap(Object.keys).filter((name) => !TIMING.has(name));
+
+const fadesBy = (host: Element, prop: string): boolean => {
+  const known = rulesNamed(host, "properties", prop);
+
+  return (
+    known.length === 0 || known.some(({ syntax }) => !UNFADING.has(syntax))
+  );
+};
+
+const propsNamed = (host: Element, name: string): string[] =>
+  rulesNamed(host, "keyframes", name).flatMap(({ cssRules }) =>
+    [...cssRules].flatMap((frame) =>
+      frame instanceof CSSKeyframeRule ? [...frame.style] : []
+    )
+  );
+
+const isCustom = (prop: string): boolean => prop.startsWith("--");
+
+const wakes = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  motions: readonly (readonly Keys[])[],
+  names: readonly string[]
+): boolean => {
+  if (motions.length === 0) {
+    return false;
+  }
+
+  const moved = motions.map(namesIn);
+  const written = argsOfList(style.animationName).map((name) =>
+    propsNamed(host, name)
+  );
+  const custom = written.filter(
+    (props) => props.length > 0 && props.every(isCustom)
+  );
+
+  return (
+    moved.filter((props) => props.length === 0).length > custom.length ||
+    moved.flat().some((name) => names.includes(name)) ||
+    written
+      .flat()
+      .some(
+        (prop) =>
+          isCustom(prop) && (!names.includes("opacity") || fadesBy(host, prop))
+      )
   );
 };
 
@@ -376,4 +447,5 @@ export {
   peaksOf,
   pulsesOf,
   shadowsOf,
+  wakes,
 };

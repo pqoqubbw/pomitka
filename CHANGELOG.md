@@ -368,6 +368,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A line drawn by `::before` above a wrapping flex row no longer makes the row a question when the row gap is larger than its negative margin (gjensidige.no).
 - `target` compares paint order inside a column moved with `order`, as Magento shops do. Small swatches over a product photo no longer change between a failure and a question while the photo loads (baby-dump.nl).
 - `contrast` skips screen reader text that a pseudo-element clips down to nothing, so it no longer turns a clear verdict into a question.
+- A page loader that is hidden but keeps spinning no longer turns the text and placeholders under it into questions. Only an animation that changes the opacity, visibility or size that hides it can show it (frigelar.com.br).
+- Text that lies wholly under the solid end of a "load more" fade is now a question. It was reported as a `contrast` failure of 1:1, although nobody sees the text there (finanzero.com.br).
+- `clipped-text` no longer asks about a cut title under a link stretched over its whole card. A click on the text opens the item (agroinform.hu).
+- `non-text-contrast` asks instead of failing about a control inside a widget with the class `disabled`, such as the plus button of a number field that is off until the shop has loaded (tereva.fr).
 
 ## 0.0.4 (2026-12-26)
 

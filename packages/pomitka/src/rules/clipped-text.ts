@@ -16,9 +16,12 @@ import {
   parentOf,
   domIdOf,
 } from "../core/el";
+import { reachOfPseudo } from "../core/fills";
 import { CLIPS, SCROLLING } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
+import { isolates } from "../core/order";
+import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
 import { listOf, transitionsOf } from "../core/transitions";
 import type {
@@ -34,6 +37,10 @@ import type {
 type Kind = "ellipsis" | "clamp" | "cut";
 
 type Extent = { bottom: number; right: number };
+
+type Cover = { box: () => DOMRect; level: number };
+
+type Covers = WeakMap<Element, readonly Cover[]>;
 
 const RULE_ID = "clipped-text";
 
@@ -502,6 +509,131 @@ const grows = (el: Element, ctx: RuleContext): boolean =>
     ({ ms, property }) => ms > 0 && GROWS.has(property)
   );
 
+const LINKS = "a[href]";
+
+const CARD_DEPTH = 6;
+
+const GROUND = -1;
+
+const PSEUDOS = ["::before", "::after"] as const;
+
+const spansMost = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left + SLACK &&
+  outer.right >= inner.right - SLACK &&
+  Math.min(outer.bottom, inner.bottom) - Math.max(outer.top, inner.top) >
+    inner.height / 2;
+
+const takesClicks = (style: CSSStyleDeclaration): boolean =>
+  style.position === "absolute" &&
+  style.display !== "none" &&
+  style.visibility === "visible" &&
+  style.pointerEvents !== "none" &&
+  !style.zIndex.startsWith("-");
+
+const isRaised = (node: Element): boolean =>
+  styleOf(node).position !== "static" || isolates(node);
+
+const levelIn = (style: CSSStyleDeclaration): number =>
+  Math.max(0, leadingNumber(style.zIndex) || 0);
+
+const newCovers = (): Covers => new WeakMap();
+
+const liesFlat = (from: Element | null, around: Element): boolean => {
+  for (
+    let node = from;
+    node !== null && node !== around;
+    node = parentOf(node)
+  ) {
+    if (isRaised(node)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const coversOf = (
+  link: Element,
+  around: Element,
+  ctx: RuleContext
+): Cover[] => {
+  if (!isRendered(link) || !liesFlat(parentOf(link), around)) {
+    return [];
+  }
+
+  const own = styleOf(link);
+
+  if (takesClicks(own)) {
+    return [{ box: () => link.getBoundingClientRect(), level: levelIn(own) }];
+  }
+
+  return mayHavePseudos(link, ctx) && !isRaised(link)
+    ? PSEUDOS.flatMap((pseudo) => {
+        const style = getComputedStyle(link, pseudo);
+
+        return style.content !== "none" && takesClicks(style)
+          ? [
+              {
+                box: () => reachOfPseudo(link, "absolute", style),
+                level: levelIn(style),
+              },
+            ]
+          : [];
+      })
+    : [];
+};
+
+const coversIn = (around: Element, ctx: RuleContext): readonly Cover[] => {
+  const known = ctx.pass(`${RULE_ID}:covers`, newCovers);
+  const covers =
+    known.get(around) ??
+    [...around.querySelectorAll(LINKS)].flatMap((link) =>
+      coversOf(link, around, ctx)
+    );
+
+  known.set(around, covers);
+
+  return covers;
+};
+
+const coveredAbove = (
+  lift: number,
+  box: DOMRect,
+  covers: readonly Cover[]
+): boolean =>
+  covers.some((cover) => cover.level > lift && spansMost(cover.box(), box));
+
+const underLink = (el: Element, ctx: RuleContext): boolean => {
+  const box = el.getBoundingClientRect();
+  let around: Element | null = el;
+  let lift = GROUND;
+
+  for (let depth = 0; around !== null && depth <= CARD_DEPTH; depth += 1) {
+    const holder: Element = around;
+    const style = styleOf(holder);
+
+    if (
+      holder !== el &&
+      style.position !== "static" &&
+      holder.querySelector(LINKS) !== null
+    ) {
+      return coveredAbove(lift, box, coversIn(holder, ctx));
+    }
+
+    if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
+      return false;
+    }
+
+    if (isRaised(holder)) {
+      lift = Math.max(lift, levelIn(style));
+    }
+
+    around = parentOf(holder);
+  }
+
+  return false;
+};
+
 const reachable = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -519,7 +651,10 @@ const reachable = (
 
   const around = parentOf(el);
 
-  return around !== null && around.querySelector(TOGGLES) !== null;
+  return (
+    (around !== null && around.querySelector(TOGGLES) !== null) ||
+    underLink(el, ctx)
+  );
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
