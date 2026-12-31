@@ -86,3 +86,5 @@ start({
 pomitka runs only on local pages: `localhost`, `*.localhost`, `*.local`, `127.x`, `[::1]`, private IPv4 addresses and `file:`. Pass `force: true` to `start()` to run elsewhere, such as on a preview deploy. On any other host it stays off and logs one line to the console.
 
 It also stays off in a browser without the popover API, and when it starts before the page has a `<body>`. Call `start()` after `DOMContentLoaded` if your script runs in `<head>`.
+
+Some old libraries, such as Prototype 1.6 and MooTools 1.1, replace the browser's own `Element` or `contains`. Checks can't be trusted there, so pomitka stays off and says so in the console. The [Chrome extension](/docs/chrome-extension) and the [CLI](/docs/check-and-verify) still work on such pages, because page scripts can't reach them.

@@ -372,6 +372,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text that lies wholly under the solid end of a "load more" fade is now a question. It was reported as a `contrast` failure of 1:1, although nobody sees the text there (finanzero.com.br).
 - `clipped-text` no longer asks about a cut title under a link stretched over its whole card. A click on the text opens the item (agroinform.hu).
 - `non-text-contrast` asks instead of failing about a control inside a widget with the class `disabled`, such as the plus button of a number field that is off until the shop has loaded (tereva.fr).
+- pomitka starts on pages where an old library changed `remove` or `addEventListener` (geojs.io, viarail.ca). Where a library replaced `Element` or `contains` itself, it stays off and names the reason in the console instead of an internal error (intensedebate.com, opiq.ee).
 
 ## 0.0.4 (2026-12-26)
 
