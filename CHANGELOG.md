@@ -401,6 +401,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `role-allowed` leaves an image whose role hides its alt text to `alt-text`. Both used to ask about it.
 - `contrast` reads a picture that `transform` or `scale` makes larger or smaller, such as a background image with `scale(1.1)`. It used to ask about the text over it (rnz.co.nz). A picture that is also cropped, masked, rounded or framed can still get a question. In Firefox this also covers blurred pictures.
 - `target` keeps its answer while the target beside it slides in a carousel or a closing menu, and checks again when it stops. Before, a "To fix" turned into a question on every slide.
+- `target` keeps asking about a small link or button when a pinned header hides the larger one with the same name on scroll.
 
 ## 0.0.4 (2026-12-26)
 

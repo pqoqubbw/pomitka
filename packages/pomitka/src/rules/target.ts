@@ -2461,37 +2461,39 @@ const returning =
   (t) =>
     live(t) || parkedAbove(t) || onTrack(t, small);
 
-const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
+const equivalentTo = (
+  t: Entry,
+  index: Equivalents,
+  live: Live
+): Entry | null => {
   const href = hrefOf(t.el);
   const twins = href === null ? undefined : index.hrefs.get(href);
 
   if (twins === undefined && index.names.size === 0) {
-    return false;
+    return null;
   }
 
   const back = returning(live, t);
   const own = accessibleName(t.el);
   const name = own.unsure ? "" : own.name.toLowerCase();
 
-  if (
-    twins?.some(
-      (other) =>
-        apart(t, other) &&
-        (href !== PLACEHOLDER ||
-          name === "" ||
-          other.named === "" ||
-          other.named === name) &&
-        back(other)
-    ) === true
-  ) {
-    return true;
+  const linked = twins?.find(
+    (other) =>
+      apart(t, other) &&
+      (href !== PLACEHOLDER ||
+        name === "" ||
+        other.named === "" ||
+        other.named === name) &&
+      back(other)
+  );
+
+  if (linked !== undefined || name === "") {
+    return linked ?? null;
   }
 
   return (
-    name !== "" &&
-    (index.names.get(name) ?? []).some(
-      (other) => apart(t, other) && back(other)
-    )
+    index.names.get(name)?.find((other) => apart(t, other) && back(other)) ??
+    null
   );
 };
 
@@ -2503,9 +2505,10 @@ type Fold = {
 
 type Same = "maybe" | "no" | "yes";
 
-type Twin = { link: WeakRef<Element>; same: Same };
+type Twin = { link: WeakRef<Element>; same: Same; seal: string };
 
 type Folds = {
+  alike: WeakMap<Element, Twin | null>;
   links: WeakMap<Element, Fold>;
   rested: number | null;
   twins: WeakMap<Element, Twin | null>;
@@ -2540,6 +2543,7 @@ const pinOf = (el: Element, ctx: RuleContext): Element | null => {
 
 const foldsOf = (ctx: RuleContext): Folds => {
   const folds: Folds = FOLDS.get(ctx) ?? {
+    alike: new WeakMap<Element, Twin | null>(),
     links: new WeakMap<Element, Fold>(),
     rested: null,
     twins: new WeakMap<Element, Twin | null>(),
@@ -2550,14 +2554,33 @@ const foldsOf = (ctx: RuleContext): Folds => {
   return folds;
 };
 
-const sawOpen = (t: Entry, twin: Entry, same: Same, ctx: RuleContext): void => {
-  const { links, twins } = foldsOf(ctx);
+type Memory = "alike" | "twins";
+
+const sealOf = (el: Element, twin: Element, memory: Memory): string =>
+  [
+    hrefOf(el) ?? "",
+    hrefOf(twin) ?? "",
+    memory === "alike" ? nameOf(el) : "",
+  ].join(" ");
+
+const sawOpen = (
+  t: Entry,
+  twin: Entry,
+  same: Same,
+  memory: Memory,
+  ctx: RuleContext
+): void => {
+  const { links, [memory]: twins } = foldsOf(ctx);
 
   if (twins.get(t.el) === null) {
     return;
   }
 
-  twins.set(t.el, { link: new WeakRef(twin.el), same });
+  twins.set(t.el, {
+    link: new WeakRef(twin.el),
+    same,
+    seal: sealOf(t.el, twin.el, memory),
+  });
 
   links.set(twin.el, {
     state: "open",
@@ -2578,10 +2601,9 @@ const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const { bottom, height } = pin.getBoundingClientRect();
-
   return (
-    height > 0 && (fold.state === "folded" || bottom * 2 <= window.innerHeight)
+    fold.state === "folded" ||
+    pin.getBoundingClientRect().bottom * 2 <= window.innerHeight
   );
 };
 
@@ -2628,18 +2650,18 @@ const rested = (ctx: RuleContext): boolean => {
   return false;
 };
 
-const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
-  const { links, twins } = foldsOf(ctx);
+const foldedAway = (t: Entry, memory: Memory, ctx: RuleContext): Same => {
+  const { links, [memory]: twins } = foldsOf(ctx);
   const twin = twins.get(t.el);
   const link = twin?.link.deref();
   const fold = link && links.get(link);
 
   if (
     !twin ||
+    link === undefined ||
     fold === undefined ||
-    !(link instanceof HTMLAnchorElement) ||
     !link.isConnected ||
-    link.href !== href
+    sealOf(t.el, link, memory) !== twin.seal
   ) {
     twins.set(t.el, null);
 
@@ -2749,13 +2771,13 @@ const sameLink = (
   });
 
   if (twin !== undefined) {
-    sawOpen(t, twin, "yes", ctx);
+    sawOpen(t, twin, "yes", "twins", ctx);
 
     return "yes";
   }
 
   if (covered !== undefined && foldsOf(ctx).twins.get(t.el)?.same !== "yes") {
-    sawOpen(t, covered, "maybe", ctx);
+    sawOpen(t, covered, "maybe", "twins", ctx);
 
     return "maybe";
   }
@@ -2774,7 +2796,7 @@ const sameLink = (
     return known?.link.deref() === pinned.el ? known.same : "maybe";
   }
 
-  const folded = foldedAway(t, href, ctx);
+  const folded = foldedAway(t, "twins", ctx);
 
   return folded === "no" &&
     (covered !== undefined || (!download && waitingLinks(ctx).has(href)))
@@ -3024,7 +3046,13 @@ const reviewReason = (
     return "a pseudo-element may enlarge the hit area";
   }
 
-  if (equivalentTo(t, index, live)) {
+  const equal = equivalentTo(t, index, live);
+
+  if (equal !== null) {
+    sawOpen(t, equal, "maybe", "alike", ctx);
+  }
+
+  if (equal !== null || foldedAway(t, "alike", ctx) !== "no") {
     return SAME_REASON;
   }
 
