@@ -363,7 +363,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - An arrow after a label that sets both `top` and `bottom` with `position: relative`, as on orico.co.jp, no longer leaves the label a question when it stays clear of the text with either offset.
 - An icon under a fixed layer that paints nothing at that spot, like the frame of a cookie banner on conforama.it, gets the same result at every scroll position.
 - A title fully hidden under an opaque header with `z-index: -1` is no longer reported when its line is shorter than the font's own box.
-- Text in a rotated or scaled element with a sprite in its background is no longer a false `contrast` failure. The checker cannot place the picture there, so it asks.
+- Text in a rotated or scaled element with a sprite in its background is no longer a false `contrast` failure. The checker cannot place the picture there, so it asks. The same goes for a picture spread with `background-repeat: space`.
 
 ## 0.0.4 (2026-12-26)
 

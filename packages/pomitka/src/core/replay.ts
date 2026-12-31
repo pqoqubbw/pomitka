@@ -5613,6 +5613,9 @@ const RESTS_INSIDE = /^(?:[\d.]+px|-?[\d.]+%|calc\(100% - [\d.]+px\))$/u;
 
 const FITTED = new Set(["auto", "contain", "cover"]);
 
+const slipsOut = (repeat: string, place: string): boolean =>
+  repeat === "space" || !RESTS_INSIDE.test(place);
+
 const unmeasured = (layer: Layer, image: string): Layer => {
   if (layer.attachment !== "scroll") {
     return {
@@ -5626,16 +5629,14 @@ const unmeasured = (layer: Layer, image: string): Layer => {
   }
 
   const [wide = "auto", tall = "auto"] = layer.size.split(" ");
+  const [across = "", down = across] = layer.repeat.split(" ");
   const both = wide === "cover" || wide === "contain";
 
   return {
     ...layer,
     image,
-    x: FITTED.has(wide) && !RESTS_INSIDE.test(layer.x) ? "0%" : layer.x,
-    y:
-      (both || FITTED.has(tall)) && !RESTS_INSIDE.test(layer.y)
-        ? "0%"
-        : layer.y,
+    x: FITTED.has(wide) && slipsOut(across, layer.x) ? "0%" : layer.x,
+    y: (both || FITTED.has(tall)) && slipsOut(down, layer.y) ? "0%" : layer.y,
   };
 };
 

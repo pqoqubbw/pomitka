@@ -82,6 +82,8 @@ const ROWS = painted(200, 90, (_, y) => (y < 30 || y >= 60 ? 0 : 285 - y));
 
 const BAND = painted(200, 60, (_, y) => (y >= 20 && y < 37 ? 255 : 0));
 
+const LIGHT_TILE = painted(40, 10, () => 255);
+
 const rowed = (top: number, verdict: string): string =>
   `<p style="margin:0 0 8px;width:200px;height:30px;font:10px/13px sans-serif;color:#555;background:url(${ROWS}) 0 ${top}px no-repeat" ${verdict}>16:00, HOME</p>`;
 
@@ -723,6 +725,14 @@ describe("contrast over a background image the page may read", () => {
         )
         .join("")}
     </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("ignores the offset of tiles spread with repeat: space, as the browser does", async () => {
+    document.body.innerHTML = `<section><p style="margin:0;width:160px;height:40px;font:13px/20px Arial;color:#555;background:#000 url(${LIGHT_TILE}) 0 26px space" ${expected("contrast:review")}>Winter sale</p></section>`;
 
     engine = await audit("aa", [contrast]);
 
