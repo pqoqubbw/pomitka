@@ -107,6 +107,9 @@ const verdicts = async (
   return verdictsOf(engine);
 };
 
+const arrowLink = (id: string, kind: string, ink: string): string =>
+  `<p class="paper"><a id="${id}" class="${kind}" style="color: ${ink}">New books</a></p>`;
+
 describe("contrast of text beside decoration that never reaches it", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -1782,17 +1785,26 @@ describe("contrast of text beside decoration that never reaches it", () => {
   });
 
   it("seats an arrow drawn with borders beside a link when only its top margin is negative (kadokawa.co.jp)", async () => {
-    const link = (id: string, kind: string, ink: string): string =>
-      `<p class="paper"><a id="${id}" class="${kind}" style="color: ${ink}">New books</a></p>`;
-
     await expect(
       verdicts(
         `p { padding: 7px; margin: 0 }
         a::after { content: ""; display: inline-block; position: relative; width: 0; height: 0; margin: -5px 0 0 9px; border: 5px solid transparent; border-left-color: #0095cb }
         a.over::after { margin-left: -30px }`,
-        `${link("dark", "", "#323276")}${link("faint", "", "#aaa")}${link("over", "over", "#323276")}`
+        `${arrowLink("dark", "", "#323276")}${arrowLink("faint", "", "#aaa")}${arrowLink("over", "over", "#323276")}`
       )
     ).resolves.toStrictEqual({ dark: PROVEN, faint: FAILS, over: "review" });
+  });
+
+  it("fails gray text just below the threshold in a section whose inner shadow stays away from it (cmoran.cl)", async () => {
+    await expect(
+      verdicts(
+        `section { padding: 40px; background: #fdfdfd; box-shadow: #fff 0 0 20px inset }
+        section.tight { padding: 0 }
+        p { margin: 0; color: #767676 }`,
+        `<section><p id="inside">Published last week</p></section>
+        <section class="tight"><p id="rim">Published last week</p></section>`
+      )
+    ).resolves.toStrictEqual({ inside: "certain", rim: "review" });
   });
 
   it("asks when tails of a capitalized line hang over the next line", async () => {

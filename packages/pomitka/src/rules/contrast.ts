@@ -446,6 +446,7 @@ type Layers = {
 type Walked = Layers & {
   hidden: boolean;
   unfelt?: ReadonlySet<number>;
+  dry?: ReadonlySet<number>;
   maybe: readonly Maybe[];
   opaque: boolean;
   wide: boolean;
@@ -4379,7 +4380,7 @@ const finish = (
   front: string[] | null,
   back: readonly Back[],
   painted: Painted | null | undefined,
-  base: Pick<Walked, "bare" | "opaque" | "unfelt" | "wide"> & {
+  base: Pick<Walked, "bare" | "dry" | "opaque" | "unfelt" | "wide"> & {
     insets: readonly Maybe[];
   }
 ): Walked | null => {
@@ -4394,13 +4395,19 @@ const finish = (
       opaque: base.opaque || cut !== -1,
       reasons: [...listed(front), ...shown.map((item) => item.reason)],
       ...(base.unfelt && { unfelt: base.unfelt }),
+      ...(base.dry && { dry: base.dry }),
       wide: base.wide,
     },
     painted && { ...painted, maybe: [...painted.maybe, ...insets] }
   );
 };
 
-type Records = { back: Back[]; bare: Set<number>; insets: Maybe[] };
+type Records = {
+  back: Back[];
+  bare: Set<number>;
+  dry: Set<number>;
+  insets: Maybe[];
+};
 
 const record = (
   next: {
@@ -4412,7 +4419,7 @@ const record = (
   },
   { layer, node }: { layer: Layer; node: Element },
   at: number,
-  { back, bare, insets }: Records
+  { back, bare, dry, insets }: Records
 ): void => {
   for (const reason of next.reasons) {
     back.push({ at, reason });
@@ -4441,6 +4448,12 @@ const record = (
       : insetRoom(node, layer.style, next.box, next.text);
 
   const near = layer.insets.filter(({ reach }) => reach > room);
+
+  if (near.length === 0) {
+    dry.add(at);
+
+    return;
+  }
 
   if (near.length > MAX_INSETS) {
     back.push({ at, reason: INSET_REASON });
@@ -5144,6 +5157,7 @@ const walkWith = (
   const back: Back[] = [];
   const bare = new Set<number>();
   const unfelt = new Set<number>();
+  const dry = new Set<number>();
   const insets: Maybe[] = [];
   const stops: Ridden[] = [];
   const scrollers: Scrollers = { x: null, y: null };
@@ -5231,7 +5245,7 @@ const walkWith = (
         return null;
       }
 
-      record(next, { layer, node }, at, { back, bare, insets });
+      record(next, { layer, node }, at, { back, bare, dry, insets });
 
       const solid = solidOf(next, layer);
 
@@ -5263,6 +5277,7 @@ const walkWith = (
     painted,
     {
       bare,
+      dry,
       insets: [
         ...insets,
         ...allEchoes(chain, text, { bare, current, painted }, ctx),
@@ -8670,14 +8685,28 @@ const earlyOutcome = (
     : unknownReview(reason, need, sample);
 };
 
-const flatLayer = (layer: Layer, unfelt = false): boolean =>
+type Proven = { dry: boolean; unfelt: boolean };
+
+const NOT_PROVEN: Proven = { dry: false, unfelt: false };
+
+const provenAt = ({ dry, unfelt }: Walked, at: number): Proven => ({
+  dry: dry?.has(at) === true,
+  unfelt: unfelt?.has(at) === true,
+});
+
+const seeThrough = (
+  layer: Layer,
+  { dry, unfelt }: Proven = NOT_PROVEN
+): boolean =>
   layer.opacity === 1 &&
   (layer.group === null || unfelt) &&
   layer.image === null &&
   layer.blur === 0 &&
-  layer.insets.length === 0 &&
-  (layer.bg.a === 0 || layer.bg.a === 1) &&
+  (layer.insets.length === 0 || dry) &&
   !layer.wide;
+
+const flatLayer = (layer: Layer, proven?: Proven): boolean =>
+  seeThrough(layer, proven) && (layer.bg.a === 0 || layer.bg.a === 1);
 
 const plainLayer = (layer: Layer): boolean =>
   flatLayer(layer) &&
@@ -8700,7 +8729,7 @@ const abovePaint = (
 
     if (
       layer.bg.a === 1 &&
-      flatLayer(layer, walked.unfelt?.has(at)) &&
+      flatLayer(layer, provenAt(walked, at)) &&
       paintOf(layer, below) === "yes" &&
       !walked.bare.has(at)
     ) {
@@ -8739,18 +8768,10 @@ const isExact = (
   isByte(BACK_MIX) &&
   unlayered(drawn, walked) &&
   drawn.every((node, at) =>
-    flatLayer(readLayer(node, ctx), walked.unfelt?.has(at))
+    flatLayer(readLayer(node, ctx), provenAt(walked, at))
   );
 
 const BLEND_ERROR = 1.9;
-
-const seeThrough = (layer: Layer, unfelt = false): boolean =>
-  layer.opacity === 1 &&
-  (layer.group === null || unfelt) &&
-  layer.image === null &&
-  layer.blur === 0 &&
-  layer.insets.length === 0 &&
-  !layer.wide;
 
 const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
   const at = (channel: number): number =>
@@ -8780,7 +8801,7 @@ const banded = (
     slack === 0 ||
     !isByte(sample.fg.rgba) ||
     !unlayered(drawn, walked) ||
-    !layers.every((layer, at) => seeThrough(layer, walked.unfelt?.has(at)))
+    !layers.every((layer, at) => seeThrough(layer, provenAt(walked, at)))
   ) {
     return false;
   }
@@ -8808,7 +8829,7 @@ const addsUp = (
 ): boolean =>
   unlayered(drawn, walked) &&
   drawn.every((node, at) =>
-    seeThrough(readLayer(node, ctx), walked.unfelt?.has(at))
+    seeThrough(readLayer(node, ctx), provenAt(walked, at))
   ) &&
   contrastRatio(TEXT_MIX, BACK_MIX) >= need;
 
