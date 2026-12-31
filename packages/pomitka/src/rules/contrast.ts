@@ -8041,6 +8041,13 @@ const followed = (node: Element): boolean => {
   return pointerEvents !== "none" && !cursor.endsWith("not-allowed");
 };
 
+const PART_OFF = /^(?!(?:is|js|ui-state)[-_]).+[-_]disabled$/iu;
+
+const worksAround = (node: Element, el: Element): boolean =>
+  [...node.querySelectorAll("a[href]")].some(
+    (link) => !link.contains(el) && followed(link)
+  );
+
 const disabledAt = (el: Element): Element | null => {
   let mark: string = DISABLED_MARK;
   let node: Element | null = el;
@@ -8053,7 +8060,8 @@ const disabledAt = (el: Element): Element | null => {
     for (const token of (attrOf(node, "class") ?? "").split(SPACES)) {
       if (
         DISABLED_CLASS.test(token) &&
-        !(INACTIVE_CLASS.test(token) && statedOff(node))
+        !(INACTIVE_CLASS.test(token) && statedOff(node)) &&
+        !(PART_OFF.test(token) && worksAround(node, el))
       ) {
         return node;
       }

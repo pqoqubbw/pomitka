@@ -36,11 +36,12 @@ import {
 } from "../core/el";
 import { reachOfPseudo } from "../core/fills";
 import { glidesFor } from "../core/glide";
-import { escapeOf, holds } from "../core/holds";
+import { canClip, escapeOf, holds, holdsAbsolute } from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS, PSEUDOS } from "../core/keywords";
 import { recheckLater, remeasureLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
+import { paintsBefore } from "../core/order";
 import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
@@ -1674,6 +1675,10 @@ const conflictOf = (
 
       seen.add(other);
 
+      if (spreadsAbove(t, other, ctx)) {
+        continue;
+      }
+
       const { taps, together } = meetingOf(t, other, live, ctx);
 
       if (together !== NEVER_TOGETHER) {
@@ -2227,7 +2232,10 @@ const cutToClips = (el: Element, area: DOMRect, position: string): Box => {
 
     escape = escapeOf(style);
 
-    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+    if (
+      canClip(node, style) &&
+      (style.overflowX !== "visible" || style.overflowY !== "visible")
+    ) {
       const rect = node.getBoundingClientRect();
 
       bottom = Math.min(bottom, rect.bottom);
@@ -2261,6 +2269,17 @@ const areaOf = (el: Element): Box => {
   return { h: height, w: width, x, y };
 };
 
+const cutsOwnPseudos = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+
+  return (
+    style.overflowX === "hidden" &&
+    style.overflowY === "hidden" &&
+    canClip(el, style) &&
+    holdsAbsolute(style)
+  );
+};
+
 const pseudoAreas = (el: Element): (Box | null)[] =>
   (["::before", "::after"] as const).flatMap((pseudo) => {
     const style = getComputedStyle(el, pseudo);
@@ -2270,7 +2289,7 @@ const pseudoAreas = (el: Element): (Box | null)[] =>
     }
 
     if (UNTURNED.some((name) => style.getPropertyValue(name) !== "none")) {
-      return [null];
+      return cutsOwnPseudos(el) ? [] : [null];
     }
 
     const area = cutToClips(
@@ -2337,13 +2356,34 @@ const stillSmall = (t: Entry, limit: number, ctx: RuleContext): Box | null => {
   return area !== null && Math.min(area.w, area.h) < limit - BAND ? area : null;
 };
 
-const spreadsOver = (el: Element, limit: number): boolean =>
-  pseudoAreas(el).some(
+const spreadOf = (el: Element, limit: number): Box | null =>
+  pseudoAreas(el).find(
     (area) =>
       area !== null &&
       Math.min(area.w, area.h) >= limit - ROUND &&
       holdsArea(area, areaOf(el))
+  ) ?? null;
+
+const spreadsOver = (el: Element, limit: number): boolean =>
+  spreadOf(el, limit) !== null;
+
+const spreadsAbove = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
+  if (
+    !mayHavePseudos(t.el, ctx) ||
+    other.el.contains(t.el) ||
+    pseudoAreas(other.el).length > 0 ||
+    !paintsBefore(other.el, t.el)
+  ) {
+    return false;
+  }
+
+  const area = spreadOf(t.el, AA_SIZE);
+
+  return (
+    area !== null &&
+    !mightBeHidden(t.el, new DOMRect(area.x, area.y, area.w, area.h), ctx)
   );
+};
 
 const leavesRoom = (area: Box, taken: Box, limit: number): boolean => {
   const right = taken.x + taken.w;

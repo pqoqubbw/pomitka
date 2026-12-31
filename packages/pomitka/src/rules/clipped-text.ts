@@ -36,7 +36,7 @@ import type {
 
 type Kind = "ellipsis" | "clamp" | "cut";
 
-type Extent = { bottom: number; right: number };
+type Extent = { bottom: number; left: number; right: number };
 
 type Cover = { box: () => DOMRect; level: number };
 
@@ -355,7 +355,11 @@ const extentOf = (el: Element, ctx: RuleContext): Extent => {
     el,
     NodeFilter.SHOW_TEXT
   );
-  const extent = { bottom: -Infinity, right: -Infinity };
+  const extent = {
+    bottom: -Infinity,
+    left: Infinity,
+    right: -Infinity,
+  };
   let count = 0;
 
   for (
@@ -374,6 +378,7 @@ const extentOf = (el: Element, ctx: RuleContext): Extent => {
 
       if (rect.width > 0 || rect.height > 0) {
         extent.bottom = Math.max(extent.bottom, rect.bottom - shift.y);
+        extent.left = Math.min(extent.left, rect.left - shift.x);
         extent.right = Math.max(extent.right, rect.right - shift.x);
       }
 
@@ -403,8 +408,14 @@ const kindOf = (
   const outer = el.getBoundingClientRect();
   const extent = extentOf(el, ctx);
   const line = leadingNumber(style.fontSize) * LINE_PART;
-  const below = extent.bottom - (outer.top + el.clientTop + el.clientHeight);
-  const beside = extent.right - (outer.left + el.clientLeft + el.clientWidth);
+  const floor = outer.top + el.clientTop + el.clientHeight;
+  const edge = outer.left + el.clientLeft + el.clientWidth;
+  const below = extent.bottom - floor;
+  const beside = extent.right - edge;
+
+  if (extent.left > edge - SLACK && CLIPS.has(style.overflowX)) {
+    return null;
+  }
 
   if (CLIPS.has(style.overflowY) && below > Math.max(line, SLACK)) {
     const clamp = clampOf(style);
@@ -679,6 +690,53 @@ const isTeaser = (el: Element): boolean => {
   return false;
 };
 
+const PHOTO = "img, picture, svg";
+
+const NAME_LENGTH = 100;
+
+const NAME_DEPTH = 4;
+
+const SHELLS = "body, main";
+
+const pageOf = ({ hash, href }: HTMLAnchorElement): string =>
+  href.slice(0, href.length - hash.length);
+
+const namesPhotoLink = (el: Element): boolean => {
+  if (textOf(el, NAME_LENGTH + 1).length > NAME_LENGTH) {
+    return false;
+  }
+
+  let around = parentOf(el);
+
+  for (
+    let depth = 0;
+    around !== null && !around.matches(SHELLS) && depth < NAME_DEPTH;
+    depth += 1
+  ) {
+    const links = [...around.querySelectorAll<HTMLAnchorElement>(LINKS)].filter(
+      isRendered
+    );
+    const [first] = links;
+
+    if (first !== undefined) {
+      if (
+        !leadsAway(first) ||
+        links.some((link) => pageOf(link) !== pageOf(first))
+      ) {
+        return false;
+      }
+
+      if (links.some((link) => link.querySelector(PHOTO) !== null)) {
+        return true;
+      }
+    }
+
+    around = parentOf(around);
+  }
+
+  return false;
+};
+
 const reachable = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -699,7 +757,8 @@ const reachable = (
   return (
     (around !== null && around.querySelector(TOGGLES) !== null) ||
     underLink(el, ctx) ||
-    isTeaser(el)
+    isTeaser(el) ||
+    namesPhotoLink(el)
   );
 };
 

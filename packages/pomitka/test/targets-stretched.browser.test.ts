@@ -18,6 +18,12 @@ const card = (link: string, dots: string, dot = ""): string =>
 
 const AROUND = 'data-expect="target:review"';
 
+const dots = (
+  expected: string,
+  { banner = "", dot = "", bar = "" } = {}
+): string =>
+  `<style>.grown { position: relative; width: 15px; height: 15px; border: 0; padding: 0; ${dot} } .grown::before { content: ""; position: absolute; inset: -6px }</style><div style="position: relative; width: 300px; height: 120px"><a href="/sale" aria-label="Sale" style="position: absolute; inset: 0; ${banner}"></a><div style="position: absolute; left: 100px; top: 60px; display: flex; gap: 12px; ${bar}">${["1", "2", "3"].map((label) => `<button class="grown" aria-label="Slide ${label}" ${expected}></button>`).join("")}</div></div>`;
+
 describe("target size of stretched links", () => {
   let engine: Engine | null = null;
 
@@ -33,6 +39,22 @@ describe("target size of stretched links", () => {
       row('class="over"') + row('class="over"'),
     ],
     ["asks about a link inside a larger target", row(AROUND)],
+    [
+      "passes slide dots a pseudo-element enlarges over a linked banner (99bikes.com.au)",
+      dots(""),
+    ],
+    [
+      "asks when the linked banner lies over the enlarged dots",
+      dots(AROUND, { banner: "z-index: 1" }),
+    ],
+    [
+      "asks when enlarged dots over a banner share their areas",
+      dots(AROUND, { bar: "gap: 2px" }),
+    ],
+    [
+      "fails dots over a banner that cut their own enlarged area",
+      dots('data-expect="target:certain"', { dot: "overflow: hidden" }),
+    ],
     [
       "asks when the stretched area lets clicks through",
       `<style>.off::before { pointer-events: none }</style>${row(`class="over off" ${AROUND}`)}`,
@@ -52,6 +74,18 @@ describe("target size of stretched links", () => {
     [
       "asks about small bars whose pseudo-element behind them is larger",
       `<style>.bar { position: relative; width: 18px; height: 5px; border: 0; padding: 0; background: none } .bar::before { content: ""; position: absolute; inset: -12px 0; z-index: -1; background: #888 }</style><div style="display: flex; gap: 3px">${'<button class="bar" data-expect="target:review" aria-label="Photo"></button>'.repeat(2)}</div>`,
+    ],
+    [
+      "fails a small button that cuts its turned arrow (woah.org)",
+      '<style>.dot::after { content: ""; position: absolute; inset: 2px 5px 5px 2px; transform: rotate(-135deg) }</style><button class="dot" data-expect="target:certain" aria-label="Mute" style="position: relative; overflow: hidden; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
+    ],
+    [
+      "asks about a turned arrow the small button does not hold",
+      '<style>.dot::after { content: ""; position: absolute; inset: 0; transform: rotate(-135deg) }</style><div style="position: relative; width: 60px; height: 40px"><button class="dot" data-expect="target:review" aria-label="Mute" style="overflow: hidden; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button></div>',
+    ],
+    [
+      "asks about an inline link whose overflow cannot cut the enlarged area",
+      `<style>.cut { position: relative; overflow: hidden; font: 10px/12px sans-serif } .cut::after { content: ""; position: absolute; inset: -8px }</style><div style="display: flex; flex-direction: column; padding: 20px">${["1", "2"].map((label) => `<div style="height: 14px"><a class="cut" href="/${label}" aria-label="Page ${label}" ${AROUND}><svg width="12" height="10"></svg></a></div>`).join("")}</div>`,
     ],
     [
       "asks when a turned pseudo-element may reach past the button",

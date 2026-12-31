@@ -20,7 +20,8 @@ const fileOf = (src: string): string => {
   ).toLowerCase();
 };
 
-const HASH_NAME = /^[\da-f]{16,}$/iu;
+const HASH_NAME =
+  /^(?:[\da-f]{16,}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\.(?:avif|gif|jpe?g|png|svg|webp))?$/iu;
 
 const fileNameKind = (alt: string, src: string): "camera" | "file" | null => {
   const text = alt.trim().toLowerCase();

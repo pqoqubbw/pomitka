@@ -294,6 +294,12 @@ const ALT_TEXT: readonly EdgeCase[] = [
     why: "ACT 9eb3f6 failed example 2",
   },
   {
+    expect: { "#a": "certain" },
+    html: `<img id="a" src="/gallery/2c4dcdc1-2e96-4798-8ce5-d20414fcb97f.jpeg" alt="2c4dcdc1-2e96-4798-8ce5-d20414fcb97f.jpeg" width="20" height="20">`,
+    name: "alt is a generated file name with an extension",
+    why: "bern-ost.ch: a random id says nothing about the picture, WCAG F30",
+  },
+  {
     expect: { "#a": "none" },
     html: `<img id="a" src="/img/94251e110d24a4c2b6e6ce76e7203374" alt="94251e110d24a4c2b6e6ce76e7203374" aria-label="Nyhavn" width="20" height="20">`,
     name: "hash alt overridden by aria-label",

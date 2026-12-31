@@ -2315,6 +2315,12 @@ const MEDIA: readonly EdgeCase[] = [
     why: "looks disabled",
   },
   {
+    expect: { "#t": "certain", "#u": "review", "#v": "review", "#w": "review" },
+    html: '<style>span{color:#bbb;font:14px sans-serif}a{color:#111}</style><ul style="background:#fff"><li class="card-zoom-disabled"><span id="t">Chairs</span><a href="#c">Chair</a></li><li class="card-disabled"><span id="u">Tables</span><a href="#d" style="pointer-events:none">Table</a></li><li class="disabled"><span id="v">Lamps</span><a href="#e">Lamp</a></li><li class="page-disabled"><a href="#f"><span id="w">Next</span></a></li></ul>',
+    name: "card whose class turns off one of its features (sersimo.ro)",
+    why: "t sits in a card with a working link, so only the zoom is off; u, v and w may be off themselves",
+  },
+  {
     expect: { "#t": "review" },
     html: '<div data-disabled="" role="option" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
     name: "radix data-disabled item",

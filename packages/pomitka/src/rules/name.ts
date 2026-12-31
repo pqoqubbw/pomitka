@@ -557,6 +557,25 @@ const showsLater = (el: Element): boolean => {
 const isClear = (el: Element): boolean =>
   Number(getComputedStyle(el).opacity) === 0;
 
+const TICKED = 'input:is([type="checkbox" i], [type="radio" i])';
+
+const TICKED_ROLES =
+  'button, [role~="button" i], [role~="checkbox" i], [role~="menuitemcheckbox" i], [role~="menuitemradio" i], [role~="option" i], [role~="radio" i], [role~="switch" i]';
+
+const drawnByStyles = (el: Element): boolean => {
+  const around = parentOf(parentOf(el) ?? el);
+
+  return (
+    matchesOf(el, TICKED) &&
+    !(el instanceof HTMLElement && el.tabIndex < 0) &&
+    isClear(el) &&
+    around !== null &&
+    !isInvisible(around) &&
+    getComputedStyle(el).pointerEvents !== "none" &&
+    around.querySelector(TICKED_ROLES) === null
+  );
+};
+
 const isUsable = (el: Element): boolean =>
   isRendered(el) &&
   !isUnexposed(el) &&
@@ -648,7 +667,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
       return null;
     }
 
-    if (!showsLater(el) && !inFadedPanel(el, ctx)) {
+    if (!showsLater(el) && !drawnByStyles(el) && !inFadedPanel(el, ctx)) {
       return asked(role, INVISIBLE_REASON);
     }
   }
