@@ -221,6 +221,27 @@ describe("contrast of text beside decoration that never reaches it", () => {
     ).resolves.toStrictEqual({ half: "review" });
   });
 
+  it("a line above a wrapping footer row may use the row gap for its negative margin (gjensidige.no)", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 0; color: #333; }
+        footer { display: flex; flex-wrap: wrap; padding-top: 20px; }
+        footer::before { content: ""; flex: 0 1 100%; height: 16px; margin: -8px 0; background: #000; }
+        .tall { width: 200px; height: 200px; padding: 0; row-gap: 40px; writing-mode: vertical-rl; }
+        .tall::before { flex: none; width: 200px; height: 30px; margin: 0 0 -20px; }`,
+        `<footer style="row-gap: 40px"><p id="clear">Contact</p></footer>
+        <footer style="row-gap: 2px"><p id="met">Contact</p></footer>
+        <footer style="flex-wrap: nowrap; row-gap: 40px"><p id="row">Contact</p></footer>
+        <footer class="tall"><p id="turned">Contact</p></footer>`
+      )
+    ).resolves.toStrictEqual({
+      clear: "pass",
+      met: "review",
+      row: "pass",
+      turned: "review",
+    });
+  });
+
   it("a turned arrow beside a menu link leaves the submenu below it alone", async () => {
     await expect(
       verdicts(
@@ -1795,5 +1816,26 @@ describe("contrast of text beside decoration that never reaches it", () => {
       near: "review",
       shadow: "review",
     });
+  });
+
+  it("skips screen reader text that a pseudo-element clips away (ticketplus.cl)", async () => {
+    await expect(
+      verdicts(
+        `p { position: relative; margin: 0; width: 300px; text-align: center; }
+        p::after { content: "Toggle Date and Time Screens"; position: absolute; left: 50%; top: 50%; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); }`,
+        `<div class="paper"><p id="dark">January 2027</p><p id="faint" style="color: #ccc">January 2027</p></div>`
+      )
+    ).resolves.toStrictEqual({ dark: PROVEN, faint: FAILS });
+  });
+
+  it("clip hides a pseudo-element only when it is absolute or fixed", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 0; width: 300px; color: #ccc; }
+        div > div { position: relative; z-index: 0; }
+        div > div::before { content: ""; position: sticky; top: 0; z-index: -1; display: block; height: 24px; margin: 0 0 -24px; background: #000; clip: rect(0, 0, 0, 0); }`,
+        `<div class="paper"><div><p id="stuck">Contact us</p></div></div>`
+      )
+    ).resolves.toStrictEqual({ stuck: "review" });
   });
 });

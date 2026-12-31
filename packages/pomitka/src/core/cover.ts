@@ -67,6 +67,7 @@ import { indexed, times } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   beforeEither,
+  boxedApart,
   foreAbove,
   CLEAR,
   commonOf,
@@ -3628,6 +3629,7 @@ type Query = {
   seen: Seen;
   glyphs: Map<Painter, Box[]>;
   ctx: RuleContext;
+  mixed?: boolean;
   self?: { el: Element; island: Island; boxes?: Box[] };
 };
 
@@ -3662,8 +3664,10 @@ const foresUnder = (painter: Element, el: Element): boolean =>
 const below = (painter: Painter, query: Query): boolean =>
   query.after !== -1 &&
   ((painter.order < query.after &&
+    query.mixed !== true &&
     (painter.plain ??= plainOf(painter.style))) ||
     (query.self !== undefined &&
+      (query.mixed !== true || boxedApart(painter.el, query.self.el)) &&
       (!painter.fore || foresUnder(painter.el, query.self.el)) &&
       (painter.order < query.after
         ? !paintsAbove(painter.el, query.self.el)
@@ -3794,6 +3798,7 @@ const hitsPainter = (
       glyphs: query.glyphs,
       harmless: query.harmless,
       kin: query.kin,
+      mixed: query.mixed ?? false,
       near: into(painter, query.near ?? region, query.ctx, false) ?? NOWHERE,
       seen: query.seen,
       skip: query.skip,
@@ -8374,6 +8379,9 @@ const scrollsClear = (
   );
 };
 
+const placeIn = (index: Index, node: Element): number =>
+  index.orders.get(node) ?? -1;
+
 const overlappedOn = (
   chain: readonly Element[],
   el: Element,
@@ -8431,7 +8439,7 @@ const overlappedOn = (
   const deepest = chain.at(-1) ?? null;
   const memo = ctx.pass("cover:order", () => new Map<Element, boolean>());
   const orderOf = (node: Element): number =>
-    onTop && inOrder(node, memo) ? (index.orders.get(node) ?? -1) : -1;
+    onTop && inOrder(node, memo) ? placeIn(index, node) : -1;
   const after = orderOf(el);
   const resting = restOfRoot(index, el, root, rect, chain);
 
@@ -8450,8 +8458,9 @@ const overlappedOn = (
 
   if (
     hitsIsland(index, deepest, inIsland(rect, deepest, ctx), {
-      after,
+      after: onTop ? placeIn(index, el) : -1,
       ctx,
+      mixed: after === -1,
       self: { el, island: deepest },
       harmless,
       kin,

@@ -442,6 +442,32 @@ const inside = (inner: Element, outer: Element): boolean => {
   return false;
 };
 
+const looseOver = (el: Element): Element | null =>
+  indexIn("order:loose", el, () => {
+    const parent = flatParentOf(el);
+
+    if (parent === null) {
+      return null;
+    }
+
+    return tagOf(parent) === "slot" ||
+      getComputedStyle(parent).display === "contents"
+      ? parent
+      : looseOver(parent);
+  });
+
+const boxedApart = (a: Element, b: Element): boolean => {
+  const top = commonOf(a, b);
+
+  return [a, b].every((el) => {
+    const loose = looseOver(el);
+
+    return (
+      loose === null || (top !== null && loose !== top && !inside(loose, top))
+    );
+  });
+};
+
 const ahead = (a: Rank, b: Rank): boolean => {
   if (a.node === b.node) {
     return a.last === null ? b.last !== null : b.last === true && !a.last;
@@ -632,6 +658,7 @@ export {
   precedes,
   appleEngine,
   beforeEither,
+  boxedApart,
   buriedUnder,
   canvasOf,
   commonOf,

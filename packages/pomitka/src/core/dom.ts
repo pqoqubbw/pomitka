@@ -293,11 +293,12 @@ const shut = (value: string): boolean => {
 const clipsAll = (style: CSSStyleDeclaration): boolean =>
   shut(style.getPropertyValue("clip")) || shut(style.clipPath);
 
+const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
 const clippedAway = (style: CSSStyleDeclaration): boolean =>
-  shut(style.clipPath) ||
-  (style.position !== "static" &&
-    style.position !== "relative" &&
-    shut(style.getPropertyValue("clip")));
+  style.display !== "contents" &&
+  (shut(style.clipPath) ||
+    (LIFTED.has(style.position) && shut(style.getPropertyValue("clip"))));
 
 const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
 
