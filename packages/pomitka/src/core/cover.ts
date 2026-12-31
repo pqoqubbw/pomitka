@@ -2647,6 +2647,42 @@ const notePictures = (
   }
 };
 
+const addPin = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk,
+  index: Index,
+  ctx: RuleContext
+): void => {
+  const r = el.getBoundingClientRect();
+  const shown = cutTo(r, ownClip(el, s, false));
+  const fixed = s.position === "fixed";
+  const big =
+    fillsView(shown, ctx) &&
+    (!fixed || coversView(shown, ctx) || !viewFixed(el));
+  const full = big && showsPaint(el, s, ctx);
+  const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
+
+  index.islands.add(el);
+
+  if (big) {
+    index.fragile = true;
+  }
+
+  index.pinned.push({
+    below: s.zIndex.startsWith("-"),
+    box: boxOf(r),
+    cut: walk.cut,
+    el,
+    fixed,
+    full,
+    look: lookOf(el, full),
+    outer: walk.island,
+    seat: seatOf(el, walk.island),
+    veil,
+  });
+};
+
 const visit = (
   el: Element,
   from: Walk,
@@ -2684,30 +2720,7 @@ const visit = (
   const pinned = pinnedHere ? el : walk.pinned;
 
   if (pinnedHere) {
-    const r = el.getBoundingClientRect();
-    const big = fillsView(cutTo(r, ownClip(el, s, false)), ctx);
-    const full = big && showsPaint(el, s, ctx);
-    const fixed = s.position === "fixed";
-    const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
-
-    index.islands.add(el);
-
-    if (big) {
-      index.fragile = true;
-    }
-
-    index.pinned.push({
-      below: s.zIndex.startsWith("-"),
-      box: boxOf(r),
-      cut: walk.cut,
-      el,
-      fixed,
-      full,
-      look: lookOf(el, full),
-      outer: walk.island,
-      seat: seatOf(el, walk.island),
-      veil,
-    });
+    addPin(el, s, walk, index, ctx);
   } else if (s.display !== "contents") {
     addPaint(el, s, walk, index, order, ctx);
   }
@@ -6544,8 +6557,16 @@ const laidStill = (el: Element): boolean => {
   return true;
 };
 
+const slidAside = (node: Element, s: CSSStyleDeclaration): boolean => {
+  const [across] = shiftOf(node, s);
+  const { width } = node.getBoundingClientRect();
+
+  return s.position === "fixed" && width > 0 && across >= width - 1;
+};
+
 const shelved = (el: Element, end: number): boolean => {
   let found = false;
+  let drawer = false;
 
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     const s = getComputedStyle(node);
@@ -6553,7 +6574,12 @@ const shelved = (el: Element, end: number): boolean => {
 
     if (s.display !== "contents" && node.getBoundingClientRect().left >= end) {
       found = moves || s.position === "absolute" || s.position === "fixed";
-    } else if (found && moves) {
+      drawer = slidAside(node, s);
+    } else if (
+      found &&
+      moves &&
+      !(drawer && s.transform === "none" && s.translate === "none")
+    ) {
       return false;
     }
   }

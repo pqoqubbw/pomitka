@@ -116,6 +116,9 @@ const menuRow = (id: string, kind: string): string =>
 const barAbove = (id: string, words = ""): string =>
   `<div class="page paper ${id}"><button aria-label="Menu">${words}</button><p id="${id}">New arrivals</p></div>`;
 
+const fadedBar = (id: string, color: string, kids: string, look = ""): string =>
+  `<section><div class="fade" style="${look}">${kids}</div><nav><a id="${id}" href="/${id}" style="color: ${color}">Pricing</a></nav></section>`;
+
 describe("contrast of text beside decoration that never reaches it", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -802,6 +805,31 @@ describe("contrast of text beside decoration that never reaches it", () => {
       open: "review",
       pulse: "review",
       shut: "pass",
+    });
+  });
+
+  it("judges a glass bar over a glow that turns inside a faded wrapper", async () => {
+    const glow = '<div class="glow"></div>';
+
+    await expect(
+      verdicts(
+        `section { position: relative; height: 120px; overflow: hidden; background: #fff; }
+        .fade { position: absolute; inset: -100px 0 auto; height: 300px; opacity: 0.5; }
+        .glow { position: absolute; inset: 0; border-radius: 50%; filter: blur(40px); background: conic-gradient(#c7d2fe, #fbcfe8, #c7d2fe); animation: turn 60s linear infinite; }
+        .glow + .glow { background: #ddd6fe; }
+        .fade i { position: absolute; inset: 0; background: #000; }
+        nav { position: relative; padding: 10px; background: rgba(255, 255, 255, 0.3); backdrop-filter: blur(8px); }
+        @keyframes turn { to { transform: rotate(360deg); } }`,
+        `${fadedBar("dark", "#475569", glow)}${fadedBar("two", "#475569", glow + glow)}${fadedBar("pale", "#94a3b8", glow)}${fadedBar("near", "#64748b", glow)}${fadedBar("written", "#475569", `Glow${glow}`)}${fadedBar("filled", "#475569", glow, "background-image: linear-gradient(#000, #000)")}${fadedBar("beside", "#475569", `<i></i>${glow}`)}`
+      )
+    ).resolves.toStrictEqual({
+      beside: "review",
+      dark: PROVEN,
+      filled: "review",
+      near: "review",
+      pale: "certain",
+      two: PROVEN,
+      written: "review",
     });
   });
 

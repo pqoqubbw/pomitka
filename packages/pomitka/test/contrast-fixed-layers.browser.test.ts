@@ -828,3 +828,43 @@ describe("contrast over a background a clip still hides", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
+
+const row = (verdict: string): string =>
+  `<p ${verdict} style="margin: 0; height: 400px; font: 16px/24px Arial; color: rgb(20, 20, 20); background: #fff">Le Iene presentano</p>`;
+
+const sheet = (css: string): string =>
+  `<div id="sheet" style="position: fixed; inset: 0; z-index: 9; background: rgba(255, 255, 255, 0.7); ${css}"></div>`;
+
+describe("contrast under a fixed sheet as tall as the window", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    reset();
+  });
+
+  it("reads the page under a consent sheet lowered to the bottom edge (iene.mediaset.it)", async () => {
+    document.body.innerHTML = `${row("").repeat(6)}${sheet("transform: translateY(40%)")}`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const layer = document.querySelector<HTMLElement>("#sheet");
+
+    layer?.style.setProperty("transform", "none");
+
+    await vi.waitUntil(() => engine?.issues.size === 1, WAIT);
+
+    layer?.style.setProperty("transform", "translateY(40%)");
+
+    await vi.waitUntil(() => engine?.issues.size === 0, WAIT);
+  });
+
+  it("asks about text under such a sheet inside a transformed box, because it scrolls with the page", async () => {
+    document.body.innerHTML = `${row('data-expect="contrast:review"').repeat(2)}<div style="position: absolute; inset: 0 0 auto; height: 100vh; transform: translateY(410px)">${sheet("")}</div><div style="height: 200vh"></div>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

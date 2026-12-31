@@ -144,6 +144,22 @@ const DRAWERS = `
     </div>
   </header>`;
 
+const shelf = (verdict: string): string => `
+  <div style="position: fixed; top: 0; left: 0; z-index: 9; display: flex; flex-direction: column; width: 100%; height: 100%; translate: 100%">
+    <div style="padding: 8px; background: #111"><a href="#new" style="${TYPE}; color: #fff" ${verdict}>New in</a></div>
+    <div style="flex-grow: 1; overflow: hidden auto; padding: 8px; background: #fff"><a href="#all" style="${TYPE}; color: #222" ${verdict}>All fabrics</a></div>
+  </div>`;
+
+const shelves = (
+  verdict: string,
+  { head = "will-change: transform", panel = "translate: 100%" } = {}
+): string => `
+  <header style="position: fixed; top: 0; left: 0; z-index: 20; width: 100%; height: 40px; background: #111; ${head}">
+    <div style="position: fixed; top: 0; left: 0; z-index: 10; display: flex; flex-direction: column; width: 100%; height: 400px; background: #fff; ${panel}">
+      <ul style="overflow: hidden auto; margin: 0; padding: 16px"><li>${shelf(verdict)}</li><li>${shelf(PASSES)}</li><li>${shelf(PASSES)}</li></ul>
+    </div>
+  </header>`;
+
 const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
   {
     "aek365.org": [
@@ -162,6 +178,24 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
     "cookidoo.de": [
       ["reads a shade from an inline link", card("#000", PASSES_IN_REPLAY)],
       ["fails a title on a pale shade", card("rgba(0, 0, 0, 0.2)", FAILS)],
+    ],
+    "driessenstoffen.nl": [
+      [
+        "keeps quiet about stacked drawers under a header ready to move",
+        shelves(PASSES),
+      ],
+      [
+        "asks about drawers under a header that has moved",
+        shelves(UNSURE, { head: "transform: translateX(1px)" }),
+      ],
+      [
+        "asks about a panel laid out past the edge under such a header",
+        shelves(UNSURE, { panel: "left: 100%; translate: 20px" }),
+      ],
+      [
+        "asks about a slide past the edge of such a header",
+        shelves(UNSURE, { panel: "position: absolute; translate: 100%" }),
+      ],
     ],
     "meyson.fr": [
       [
@@ -444,6 +478,33 @@ describe("quiet pages", () => {
 
     expect(folded).toStrictEqual([]);
     expect(verdictsOf(engine)).toHaveLength(1);
+  });
+
+  it("keeps the failure of a gocar.gr date when a style sheet arrives late", async () => {
+    document.body.innerHTML = `
+      <style>.shade::after { content: ""; position: absolute; inset: 0; z-index: 3; background: linear-gradient(rgb(27 32 38), rgb(27 32 38 / .8)); }</style>
+      <div style="position: relative; width: 260px; height: 170px">
+        <span style="${TYPE}; position: absolute; top: 8px; left: 8px; z-index: 5; color: rgb(102 107 114)" ${FAILS_IN_REPLAY}>30 December 2026</span>
+        <h4 style="position: absolute; top: 22px; left: 8px; z-index: 5; margin: 0; padding: 8px; font: 700 14px/20px Arial; color: #fff" data-expect-webkit="contrast:review">The new hatchbacks</h4>
+        <figure class="shade" style="position: absolute; inset: 0; z-index: 0; margin: 0"><img alt="A car" width="260" height="170" style="display: block" src="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22260%22 height=%22170%22><rect width=%22260%22 height=%22170%22 fill=%22%23567%22/></svg>"></figure>
+      </div>`;
+
+    const late = document.createElement("style");
+
+    late.textContent = 'h4::after { content: ""; display: none; }';
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const clear = mismatches(engine, "aa");
+
+    document.head.append(late);
+    await settle(engine);
+
+    const styled = mismatches(engine, "aa");
+
+    late.remove();
+
+    expect([clear, styled]).toStrictEqual([[], []]);
   });
 
   it("keeps the verdicts of a card a script turns", async () => {

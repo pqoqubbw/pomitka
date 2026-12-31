@@ -421,6 +421,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `clipped-text` no longer asks about a cut product name under a photo that links to the product, or about a word moved out of its box by `text-indent` to show a background picture instead.
 - Contrast no longer takes a card for disabled because a class such as `ast-magnify-disabled` or `swiper-navigation-disabled` turns off one of its features. Pale text in it now fails (sersimo.ro).
 - `target` measures a `::before` or `::after` centered with `transform: translate(-50%, -50%)`, a common way to enlarge a small button, instead of asking about it.
+- Contrast no longer asks about the whole page because of a closed drawer that is moved out by its own width inside a wrapper with `will-change: transform`. On driessenstoffen.nl it asked about 90 texts.
+- Contrast no longer asks about the whole page because of a consent sheet that is as tall as the window but lowered out of it with `translateY`. On iene.mediaset.it it asked about 230 texts.
+- Contrast reads the see-through colors of a page background fixed to the viewport at their real strength when text sits on a glass bar above it (emitlo.com). It took them for much brighter colors before.
+- Contrast draws a blurred glow inside a wrapper with `opacity` below 1 at its own colors instead of any color from black to white.
+- Contrast keeps the failure of a text over a photo when a style sheet arrives late. On gocar.gr the dates of the news cards turned into questions after the first scroll.
 
 ## 0.0.4 (2026-12-26)
 
