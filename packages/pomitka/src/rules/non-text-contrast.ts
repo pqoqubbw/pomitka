@@ -386,12 +386,13 @@ const PLAIN_GRADIENT = /^(?:linear|radial|conic)-gradient\(/u;
 
 const FULL_SIZE = new Set(["auto", "100%", "100% 100%", "cover"]);
 
-const spreadsGradient = (style: CSSStyleDeclaration): boolean =>
-  style.backgroundImage !== "none" &&
+const spreadsGradient = (
+  style: CSSStyleDeclaration,
+  image: string = style.backgroundImage
+): boolean =>
+  PLAIN_GRADIENT.test(image) &&
   !style.backgroundClip.includes("text") &&
-  argsOfList(style.backgroundImage).every((layer) =>
-    PLAIN_GRADIENT.test(layer.trim())
-  ) &&
+  argsOfList(image).every((layer) => PLAIN_GRADIENT.test(layer)) &&
   argsOfList(style.backgroundSize).every((size) => FULL_SIZE.has(size.trim()));
 
 const inspect = (
@@ -415,10 +416,11 @@ const inspect = (
   }
 
   const style = getComputedStyle(el);
+  const image = style.backgroundImage;
 
   if (
     MEDIA.has(tag) ||
-    (style.backgroundImage !== "none" && !spreadsGradient(style)) ||
+    (image !== "none" && !spreadsGradient(style, image)) ||
     (style.maskImage !== "" && style.maskImage !== "none")
   ) {
     return "other";

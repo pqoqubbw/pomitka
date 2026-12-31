@@ -48,6 +48,7 @@ import {
   stretches,
   collapsed,
   besideRects,
+  loneRects,
   clearerOf,
   blockOf,
   holds,
@@ -386,6 +387,7 @@ type Seen = { best: number; worst: number };
 
 type Done = {
   key: string;
+  met: boolean;
   rested: boolean;
   outcome: Outcome | null;
   span: Seen | null;
@@ -446,6 +448,8 @@ const JOB_MS = 4000;
 const RESTLESS_TRIES = 3;
 
 const RESTLESS_MS = 5000;
+
+const HELD_MS = 500;
 
 const RESTLESS_HOLD = 10_000;
 
@@ -649,6 +653,8 @@ const ASTRAY = new WeakMap<Element, Done>();
 const WAITING = new WeakMap<Element, Waiting>();
 
 const NUDGED = new WeakSet<Element>();
+
+const HELD = new WeakSet<Element>();
 
 const QUEUE: Job[] = [];
 
@@ -4385,6 +4391,53 @@ const clearOfText = (
   inOtherTracks(scene, node, style, name) ||
   parkedClear(scene, node.el, style, name === "::after");
 
+const ridesFlat = (from: Element, top: Element | null): boolean => {
+  for (let at: Element | null = from; at !== top; at = flatParentOf(at)) {
+    if (at === null) {
+      return false;
+    }
+
+    const style = getComputedStyle(at);
+
+    if (drifts(at, style) || tilted(style) || !inertFilter(style.filter)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const asideFore = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean => {
+  if (
+    scene.frame !== null ||
+    scene.glass !== null ||
+    visibleShadow(style.boxShadow) ||
+    style.filter !== "none" ||
+    outlines(style) ||
+    backdropOf(style) !== "none"
+  ) {
+    return false;
+  }
+
+  const rects = loneRects(el, name, style);
+  const top = rects === null ? null : commonOf(el, scene.el);
+
+  return (
+    rects !== null &&
+    top !== null &&
+    ridesFlat(el, top) &&
+    ridesFlat(scene.el, top) &&
+    linesOf(scene.el).every((line) =>
+      rects.every((rect) => !meets(grown(rect, REACH), line))
+    )
+  );
+};
+
 const frostedOver = (
   scene: Scene,
   el: Element,
@@ -4796,6 +4849,16 @@ const boxlessFore = (
     : bareFore(style, inChain);
 };
 
+const standsAside = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean =>
+  scene.inChain.has(node.el)
+    ? !pulsed(node.el, style) && clearOfText(scene, node, style, name)
+    : asideFore(scene, node.el, style, name);
+
 const veilIn = (
   node: Node,
   scene: Scene,
@@ -4815,7 +4878,7 @@ const veilIn = (
     return boxlessFore(node, scene, style, name) ? "none" : null;
   }
 
-  if (inChain && !pulsed(el, style) && clearOfText(scene, node, style, name)) {
+  if (standsAside(node, scene, style, name)) {
     return "none";
   }
 
@@ -12665,13 +12728,18 @@ const finish = (job: Job, found: Outcome | null): void => {
   const outcome = found ?? job.rough;
   const before = book.get(el);
   const now = performance.now();
-  const fresh = before === undefined || now - before.since > RESTLESS_MS;
+  const fresh =
+    before === undefined ||
+    before.tries === 0 ||
+    now - before.still > RESTLESS_MS ||
+    (before.met && now - before.since > RESTLESS_MS);
   const waiting = WAITING.get(el);
   const asked = waiting?.key === plan.key ? waiting.asked : new Set([job.ctx]);
 
   book.set(el, {
     key: plan.key,
     last: plan.key,
+    met: false,
     outcome,
     rested: plan.rested,
     since: fresh ? now : before.since,
@@ -13346,15 +13414,24 @@ const enqueue = (
   schedule();
 };
 
-const nudge = (el: Element, ctx: RuleContext): void => {
-  if (!NUDGED.has(el)) {
-    NUDGED.add(el);
+const nudgeAfter = (
+  el: Element,
+  ctx: RuleContext,
+  wait: number,
+  queued: WeakSet<Element>
+): void => {
+  if (!queued.has(el)) {
+    queued.add(el);
 
     window.setTimeout(() => {
-      NUDGED.delete(el);
+      queued.delete(el);
       nudged(el, ctx);
-    }, RESTLESS_MS);
+    }, wait);
   }
+};
+
+const nudge = (el: Element, ctx: RuleContext): void => {
+  nudgeAfter(el, ctx, RESTLESS_MS, NUDGED);
 };
 
 const restless = (
@@ -13368,21 +13445,24 @@ const restless = (
   }
 
   const now = performance.now();
+  const changed = done.last !== key;
+  const quiet = now - done.still;
 
-  if (done.last !== key) {
+  if (changed) {
     done.last = key;
     done.still = now;
   }
 
-  if (now - done.still < RESTLESS_MS) {
-    nudge(el, ctx);
+  if (quiet >= RESTLESS_MS + (changed ? HELD_MS : 0)) {
+    done.tries = 0;
 
-    return true;
+    return false;
   }
 
-  done.tries = 0;
+  nudge(el, ctx);
+  nudgeAfter(el, ctx, HELD_MS, HELD);
 
-  return false;
+  return changed || quiet < HELD_MS;
 };
 
 const swung = (done: Done | undefined): Outcome | null =>
@@ -13399,6 +13479,17 @@ const swung = (done: Done | undefined): Outcome | null =>
         spot: null,
         waits: false,
       };
+
+const outrun = (done: Done | undefined): boolean =>
+  done !== undefined &&
+  !done.met &&
+  done.tries > 1 &&
+  performance.now() - done.since > RESTLESS_MS &&
+  performance.now() - done.still < RESTLESS_MS;
+
+const unsteady = (done: Done): boolean =>
+  done.tries > RESTLESS_TRIES + Number(done.last === done.key) &&
+  performance.now() - done.still < RESTLESS_MS;
 
 const SCENE: {
   key: string;
@@ -13447,7 +13538,19 @@ const outcomeOf = (
   );
 
   if (match !== undefined) {
+    match.met = true;
     match.rested ||= plan.rested;
+
+    if (unsteady(match)) {
+      nudgeAfter(
+        el,
+        ctx,
+        RESTLESS_MS - (performance.now() - match.still),
+        NUDGED
+      );
+
+      return swung(match);
+    }
 
     if (match.outcome === null || match.rested) {
       return match.outcome;
@@ -13473,7 +13576,9 @@ const outcomeOf = (
     enqueue(el, plan, astray, ctx);
   }
 
-  return "pending";
+  return outrun(done) || (done !== undefined && done.tries > RESTLESS_TRIES)
+    ? swung(done)
+    : "pending";
 };
 
 const replayOf = (

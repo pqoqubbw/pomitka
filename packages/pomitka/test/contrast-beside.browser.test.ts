@@ -110,6 +110,12 @@ const verdicts = async (
 const arrowLink = (id: string, kind: string, ink: string): string =>
   `<p class="paper"><a id="${id}" class="${kind}" style="color: ${ink}">New books</a></p>`;
 
+const menuRow = (id: string, kind: string): string =>
+  `<div class="row ${kind}"><a id="${id}">New Arrivals</a><button></button></div>`;
+
+const barAbove = (id: string, words = ""): string =>
+  `<div class="page paper ${id}"><button aria-label="Menu">${words}</button><p id="${id}">New arrivals</p></div>`;
+
 describe("contrast of text beside decoration that never reaches it", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -1956,6 +1962,45 @@ describe("contrast of text beside decoration that never reaches it", () => {
       mixed: "review",
       placed: "review",
       variable: "review",
+    });
+  });
+
+  it("passes a menu link beside a button that draws a turned arrow, as on sassyclassy.de", async () => {
+    await expect(
+      verdicts(
+        `.row { position: relative; display: flex; align-items: center; width: max-content; padding: 0 30px; background: #fff; }
+        .row a { position: relative; z-index: 1; padding: 12px 0; color: #211c15; font: 500 13px/14px Arial; }
+        button { display: flex; align-items: center; width: 24px; height: 24px; margin: 0 -24px 0 4px; padding: 0 0 0 3px; border: 0; background: none; }
+        button::before { content: ""; position: absolute; inset: 0; }
+        button::after { content: ""; width: 6px; height: 6px; margin-top: 2px; border: solid #211c15; border-width: 0 1px 1px 0; opacity: 0.7; transform: rotate(45deg); }
+        .big button::after { transform: rotate(45deg) scale(6); }
+        .pulled button::after { margin-left: -30px; }`,
+        `${menuRow("beside", "")}${menuRow("big", "big")}${menuRow("pulled", "pulled")}`
+      )
+    ).resolves.toStrictEqual({
+      beside: PROVEN,
+      big: "review",
+      pulled: "review",
+    });
+  });
+
+  it("asks about text under a bar that a hidden line, a blur or a float moves out of a button", async () => {
+    await expect(
+      verdicts(
+        `.page { position: relative; width: 300px; margin-bottom: 40px; }
+        .page p { position: relative; z-index: 3; margin: 0; padding-top: 4px; font: 16px/20px Arial; color: #222; }
+        button { display: block; width: 30px; height: 20px; padding: 0; border: 0; background: none; font: 14px/20px Arial; }
+        button::before { content: ""; position: absolute; inset: -30px; pointer-events: none; }
+        button::after { content: ""; display: block; width: 30px; height: 16px; background: #111; }
+        .kept button { white-space: pre-wrap; }
+        .glow button { filter: blur(12px); }`,
+        `${barAbove("inside")}${barAbove("space", "&nbsp;")}${barAbove("kept", "\n\n")}${barAbove("glow")}`
+      )
+    ).resolves.toStrictEqual({
+      glow: "review",
+      inside: PROVEN,
+      kept: "review",
+      space: "review",
     });
   });
 });

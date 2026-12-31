@@ -137,6 +137,88 @@ describe("target in the changed area", () => {
     }
   });
 
+  it("asks about the links under one label once and passes the question on, as on bazos.cz", async () => {
+    const box = document.createElement("div");
+
+    box.style.cssText = "font:12px/14px sans-serif;width:300px";
+
+    box.innerHTML = `<span>Sold on the map</span><br>${["one", "two", "six"]
+      .map((id) => `<a id="${id}" href="/${id}">${id} coats</a>`)
+      .join("<br>")}`;
+
+    document.body.append(box);
+
+    const instance = make();
+
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["one"]);
+
+    const first = box.querySelector<HTMLElement>("#one");
+    const last = box.querySelector<HTMLElement>("#six");
+
+    last?.style.setProperty("color", "teal");
+    last?.style.setProperty("letter-spacing", "1px");
+    await nextPass(instance);
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["one"]);
+
+    const askers = new Set<string>();
+    const stop = instance.subscribe((event) => {
+      if (event.type === "pass") {
+        askers.add(ids(lines(instance, "review")).join(" "));
+      }
+    });
+
+    first?.style.setProperty("display", "inline-block");
+    first?.style.setProperty("padding", "20px");
+    await instance.settled();
+    stop();
+
+    expect(askers).not.toContain("");
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["two"]);
+
+    first?.remove();
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["two"]);
+  });
+
+  it("asks once about links whose lines run into each other", async () => {
+    document.body.innerHTML = `<div style="font:12px/10px sans-serif;width:300px"><span>Sold on the map</span><br><a id="one" href="/one">one coats</a><br><a id="two" href="/two">two coats</a><br><a id="six" href="/six">six coats</a></div>`;
+
+    const instance = make();
+
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["one"]);
+  });
+
+  it("lets the next link ask when the first one is ignored, and a button ask for itself", async () => {
+    const box = document.createElement("div");
+
+    box.style.cssText = "font:12px/14px sans-serif;width:300px";
+    box.innerHTML = `<span>Sold on the map</span><br><a id="one" href="/one" data-pomitka-ignore>one coats</a><br><a id="two" href="/two">two coats</a><br><button id="map" aria-label="Map" style="width:10px;height:10px;padding:0;border:0;background:#888"></button><br><a id="six" href="/six">six</a>`;
+    document.body.append(box);
+
+    const instance = make();
+
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["map", "two"]);
+
+    const two = box.querySelector<HTMLElement>("#two");
+
+    if (two) {
+      two.dataset.pomitkaIgnore = "";
+    }
+
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["map", "six"]);
+  });
+
   it("keeps a failure in place while the size of the button changes", async () => {
     const row = document.createElement("main");
 
