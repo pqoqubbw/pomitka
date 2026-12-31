@@ -21,19 +21,19 @@
     "lint:package": "pnpm --filter pomitka lint:package"
   },
   "devDependencies": {
-    "@stylistic/eslint-plugin": "6.1.0",
+    "@stylistic/eslint-plugin": "6.1.1",
     "@types/node": "^22.20.8",
     "@types/pngjs": "^6.0.5",
     "@vitest/browser-playwright": "5.1.2",
-    "oxfmt": "0.83.0",
-    "oxlint": "1.98.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
     "playwright": "1.66.1",
     "pngjs": "7.0.0",
-    "rolldown": "1.5.1",
+    "rolldown": "1.6.0",
     "typescript": "catalog:",
-    "ultracite": "8.3.2",
-    "vite": "8.4.4",
+    "ultracite": "8.4.1",
+    "vite": "8.4.6",
     "vitest": "catalog:"
   },
   "devEngines": {
