@@ -771,6 +771,103 @@ describe("targets", () => {
     }
   );
 
+  it.each([
+    ["asks about", "shrinks to nothing", "header { height: 0 }", ["review"]],
+    ["keeps passing", "keeps its height", "", []],
+  ])(
+    "%s a small link when a pinned header hides the same link and %s, also after both get a new address",
+    async (_verdict, _how, css, want) => {
+      document.body.innerHTML = `
+        <style>
+          header { position: fixed; top: 0; left: 0; right: 0; height: 60px }
+          header a { display: block; width: 90px; height: 40px }
+        </style>
+        <header><nav><a href="/Alpha">Shop</a></nav></header>
+        <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      const small = document.querySelector('main a[href="/Alpha"]');
+      const tiers = (): string[] =>
+        [...(engine?.issues.values() ?? [])]
+          .filter(({ el }) => el === small)
+          .map(({ tier }) => tier);
+      const seen = [tiers()];
+
+      window.scrollTo(0, 200);
+
+      document
+        .querySelector("header")
+        ?.insertAdjacentHTML(
+          "beforebegin",
+          `<style>nav { visibility: hidden } ${css}</style>`
+        );
+
+      await engine.flushNow();
+      seen.push(tiers());
+
+      for (const link of document.querySelectorAll('a[href="/Alpha"]')) {
+        link.setAttribute("href", "/Alpha?next=2");
+      }
+
+      small?.parentElement?.append(document.createElement("a"));
+      await engine.flushNow();
+      seen.push(tiers());
+
+      expect(seen).toStrictEqual([[], want, want]);
+    }
+  );
+
+  it.each([
+    [
+      "link to another address (gqitalia.it)",
+      '<a href="/shop?from=nav">Shop</a>',
+      '<a href="/shop">Shop</a>',
+    ],
+    [
+      "button",
+      "<button>Shop</button>",
+      '<button style="padding: 0; border: 0; font: 12px/14px sans-serif">Shop</button>',
+    ],
+  ])(
+    "keeps asking about a small control when a pinned header folds a large %s with the same name",
+    async (_name, large, little) => {
+      document.body.innerHTML = `
+        <style>
+          header { position: fixed; top: 0; left: 0; right: 0; height: 60px; background: #fff }
+          header a, header button { display: block; width: 90px; height: 40px }
+          header.folded { height: 0 }
+          .folded nav { visibility: hidden; opacity: 0 }
+          main a { font: 12px/14px sans-serif }
+          main div { display: flex; flex-direction: column; align-items: flex-start }
+        </style>
+        <header><nav>${large}</nav></header>
+        <main style="padding: 100px 0 3000px"><div>${little}<button style="height: 14px; padding: 0; border: 0; font: 12px/14px sans-serif">Help</button></div></main>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      const small = document.querySelector("main div > *");
+      const tiers = (): string[] =>
+        [...(engine?.issues.values() ?? [])]
+          .filter(({ el }) => el === small)
+          .map(({ tier }) => tier);
+      const seen = [tiers()];
+
+      window.scrollTo(0, 200);
+      document.querySelector("header")?.classList.add("folded");
+      await engine.flushNow();
+      seen.push(tiers());
+
+      small?.replaceChildren("Cart");
+      await engine.flushNow();
+      seen.push(tiers());
+
+      expect(seen).toStrictEqual([["review"], ["review"], ["certain"]]);
+    }
+  );
+
   it("gives two copies of a small link one answer after the menu closes at the top and the page scrolls", async () => {
     document.body.innerHTML = `
       <style>

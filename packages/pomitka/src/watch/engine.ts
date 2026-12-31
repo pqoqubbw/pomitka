@@ -1030,6 +1030,10 @@ const createEngine = (options: EngineOptions): Engine => {
       world.shift();
       markDirty(el);
     },
+    remeasure: (el) => {
+      world.bump();
+      addDamage(el);
+    },
     rescan: (picture) => {
       if (picture === undefined) {
         rescanFor("image read", false);
@@ -1531,6 +1535,12 @@ const createEngine = (options: EngineOptions): Engine => {
   const markTerm = (el: Element | null): void => {
     if (el && TERMS.has(el.localName)) {
       markShallow(el);
+    }
+  };
+
+  const markListAround = (removed: Element, from: Element): void => {
+    if (removed.localName === "li" || removed.querySelector("li") !== null) {
+      markShallow(closestOf(from, "ul, ol, menu"));
     }
   };
 
@@ -4696,6 +4706,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
         if (!moves.has(removed)) {
           markPainter(removed, el);
+          markListAround(removed, el);
         }
       }
     }

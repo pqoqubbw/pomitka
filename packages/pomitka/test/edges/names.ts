@@ -2325,6 +2325,42 @@ const DUP_ID: EdgeCase[] = [
 
 const DUP_EXTRA: EdgeCase[] = [
   edge(
+    "copies of a select",
+    '<a id="a" href="/x" aria-describedby="d">Buy</a><select id="d"><option>One</option><option>Two</option></select><select id="d"><option>One</option><option>Two</option></select>',
+    { "#a": "review" },
+    "a field is read by its value, and the markup of two copies does not show which option is picked"
+  ),
+  edge(
+    "copies of words around a custom element",
+    '<a id="a" href="/x" aria-describedby="d">Buy</a><span id="d"><b>In</b> <x-stock></x-stock></span><span id="d"><b>In</b> <x-stock></x-stock></span>',
+    { "#a": "review" },
+    "a custom element can draw words that its markup does not show"
+  ),
+  edge(
+    "copies of words around an input",
+    '<a id="a" href="/x" aria-describedby="d">Buy</a><span id="d">Qty <input value="1"></span><span id="d">Qty <input value="1"></span>',
+    { "#a": "review" },
+    "the typed value is part of the description and is not in the markup"
+  ),
+  edge(
+    "rnz.co.nz one story laid out twice",
+    '<a id="a" href="/x" aria-describedby="d">Story</a><span id="d" class="wide"><time>31m ago</time></span><a id="b" href="/x" aria-describedby="d">Story</a><span id="d" hidden><time>31m ago</time></span>',
+    { "#a": "none", "#b": "none" },
+    "both copies hold the same markup, so the description is the same whichever one is read"
+  ),
+  edge(
+    "copies that show the same words around different pictures",
+    '<a id="a" href="/x" aria-describedby="d">Story</a><span id="d"><i>New</i><img src="/x.png" alt="live"></span><span id="d"><i>New</i><img src="/x.png" alt="ended"></span>',
+    { "#a": "review" },
+    "the alt text differs, so the first match may be the wrong one"
+  ),
+  edge(
+    "a copy with a name of its own",
+    '<a id="a" href="/x" aria-describedby="d">Story</a><span id="d"><i>New</i></span><span id="d" aria-label="Old"><i>New</i></span>',
+    { "#a": "review" },
+    "aria-label replaces the words inside"
+  ),
+  edge(
     "React useId collision across two forms",
     '<label id="a" for=":r1:">Email</label><input id=":r1:"><label id="b" for=":r1:">Email</label><input id=":r1:">',
     { "#a": "review", "#b": "review" },
@@ -2362,6 +2398,54 @@ const LIST: EdgeCase[] = [
     '<ul id="a"><div><li id="b">x</li></div><div><li>y</li></div></ul>',
     { "#a": "review", "#b": "none" },
     "ARIA 1.2: an owned element is any DOM descendant, and the generic div between is skipped"
+  ),
+  edge(
+    "timberland.co.za items of a role=list ul wrapped in display:contents",
+    '<ul id="a" role="list"><div style="display:contents"><li id="b">x</li><li id="c">y</li></div></ul>',
+    { "#a": "review", "#b": "none", "#c": "none" },
+    "role=list repeats the native role, so the list asks once for all its items"
+  ),
+  edge(
+    "role=list ul with a heading and wrapped items",
+    '<ul id="a" role="list"><h3>News</h3><div><li id="b">x</li></div></ul>',
+    { "#a": "review", "#b": "none" },
+    "the wrapped item decides, the heading is left to aria-children"
+  ),
+  edge(
+    "role=list ul that holds a heading but wraps no item",
+    '<ul id="a" role="list"><h3>News</h3><li id="b">x</li><div><li id="c" role="listitem">y</li></div></ul>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "aria-children judges the children of an explicit list, and an item with its own role is exposed"
+  ),
+  edge(
+    "role=list ul with items behind a role=none wrapper",
+    '<ul id="a" role="list"><div role="none"><li id="b">x</li><li id="c">y</li></div></ul>',
+    { "#a": "review", "#b": "none", "#c": "none" },
+    "one question about the wrapper covers every item behind it"
+  ),
+  edge(
+    "role=list ul with items inside links",
+    '<ul id="a" role="list"><a href="/x"><li id="b">x</li></a><a href="/y"><li id="c">y</li></a></ul>',
+    { "#a": "none", "#b": "certain", "#c": "certain" },
+    "each item already fails on its own, because a link cuts it off from the list"
+  ),
+  edge(
+    "role=list ul whose wrapped item is hidden",
+    '<ul id="a" role="list"><div>Empty<li hidden>x</li></div></ul>',
+    { "#a": "none" },
+    "a hidden item is not announced, so nothing is wrapped"
+  ),
+  edge(
+    "role=list ul that holds only words",
+    '<ul id="a" role="list">Nothing here yet</ul>',
+    { "#a": "none" },
+    "aria-children judges the children of an explicit list"
+  ),
+  edge(
+    "role=none ul with wrapped items",
+    '<ul id="a" role="none"><div style="display:contents"><li>x</li></div></ul>',
+    { "#a": "none" },
+    "the list role is gone, so there is no list to break"
   ),
   edge(
     "presentational wrapper inside a stray div",

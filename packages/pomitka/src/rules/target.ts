@@ -35,10 +35,11 @@ import {
   parentOf,
 } from "../core/el";
 import { reachOfPseudo } from "../core/fills";
+import { glidesFor } from "../core/glide";
 import { escapeOf, holds } from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
-import { recheckLater } from "../core/later";
+import { recheckLater, remeasureLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
@@ -319,6 +320,7 @@ type Clip = { x: Axis | null; y: Axis | null; ox: number; oy: number };
 type Edges = { left: number; top: number; right: number; bottom: number };
 
 type Reading = {
+  held: boolean;
   hits: number;
   blocks: Map<Element, Prose>;
   frames: Map<Element, Element | null>;
@@ -2459,37 +2461,39 @@ const returning =
   (t) =>
     live(t) || parkedAbove(t) || onTrack(t, small);
 
-const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
+const equivalentTo = (
+  t: Entry,
+  index: Equivalents,
+  live: Live
+): Entry | null => {
   const href = hrefOf(t.el);
   const twins = href === null ? undefined : index.hrefs.get(href);
 
   if (twins === undefined && index.names.size === 0) {
-    return false;
+    return null;
   }
 
   const back = returning(live, t);
   const own = accessibleName(t.el);
   const name = own.unsure ? "" : own.name.toLowerCase();
 
-  if (
-    twins?.some(
-      (other) =>
-        apart(t, other) &&
-        (href !== PLACEHOLDER ||
-          name === "" ||
-          other.named === "" ||
-          other.named === name) &&
-        back(other)
-    ) === true
-  ) {
-    return true;
+  const linked = twins?.find(
+    (other) =>
+      apart(t, other) &&
+      (href !== PLACEHOLDER ||
+        name === "" ||
+        other.named === "" ||
+        other.named === name) &&
+      back(other)
+  );
+
+  if (linked !== undefined || name === "") {
+    return linked ?? null;
   }
 
   return (
-    name !== "" &&
-    (index.names.get(name) ?? []).some(
-      (other) => apart(t, other) && back(other)
-    )
+    index.names.get(name)?.find((other) => apart(t, other) && back(other)) ??
+    null
   );
 };
 
@@ -2501,9 +2505,10 @@ type Fold = {
 
 type Same = "maybe" | "no" | "yes";
 
-type Twin = { link: WeakRef<Element>; same: Same };
+type Twin = { link: WeakRef<Element>; same: Same; seal: string };
 
 type Folds = {
+  alike: WeakMap<Element, Twin | null>;
   links: WeakMap<Element, Fold>;
   rested: number | null;
   twins: WeakMap<Element, Twin | null>;
@@ -2538,6 +2543,7 @@ const pinOf = (el: Element, ctx: RuleContext): Element | null => {
 
 const foldsOf = (ctx: RuleContext): Folds => {
   const folds: Folds = FOLDS.get(ctx) ?? {
+    alike: new WeakMap<Element, Twin | null>(),
     links: new WeakMap<Element, Fold>(),
     rested: null,
     twins: new WeakMap<Element, Twin | null>(),
@@ -2548,14 +2554,31 @@ const foldsOf = (ctx: RuleContext): Folds => {
   return folds;
 };
 
-const sawOpen = (t: Entry, twin: Entry, same: Same, ctx: RuleContext): void => {
-  const { links, twins } = foldsOf(ctx);
+type Memory = "alike" | "twins";
+
+const sealOf = (el: Element, twin: Element, memory: Memory): string =>
+  memory === "twins"
+    ? String(hrefOf(el) === hrefOf(twin))
+    : [hrefOf(el) ?? "", hrefOf(twin) ?? "", nameOf(el)].join(" ");
+
+const sawOpen = (
+  t: Entry,
+  twin: Entry,
+  same: Same,
+  memory: Memory,
+  ctx: RuleContext
+): void => {
+  const { links, [memory]: twins } = foldsOf(ctx);
 
   if (twins.get(t.el) === null) {
     return;
   }
 
-  twins.set(t.el, { link: new WeakRef(twin.el), same });
+  twins.set(t.el, {
+    link: new WeakRef(twin.el),
+    same,
+    seal: sealOf(t.el, twin.el, memory),
+  });
 
   links.set(twin.el, {
     state: "open",
@@ -2576,10 +2599,9 @@ const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const { bottom, height } = pin.getBoundingClientRect();
-
   return (
-    height > 0 && (fold.state === "folded" || bottom * 2 <= window.innerHeight)
+    fold.state === "folded" ||
+    pin.getBoundingClientRect().bottom * 2 <= window.innerHeight
   );
 };
 
@@ -2626,18 +2648,24 @@ const rested = (ctx: RuleContext): boolean => {
   return false;
 };
 
-const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
-  const { links, twins } = foldsOf(ctx);
+const foldAnswer = (link: Element, same: Same, ctx: RuleContext): Same => {
+  const height = pinOf(link, ctx)?.getBoundingClientRect().height ?? 0;
+
+  return height > 0 ? same : "maybe";
+};
+
+const foldedAway = (t: Entry, memory: Memory, ctx: RuleContext): Same => {
+  const { links, [memory]: twins } = foldsOf(ctx);
   const twin = twins.get(t.el);
   const link = twin?.link.deref();
   const fold = link && links.get(link);
 
   if (
     !twin ||
+    link === undefined ||
     fold === undefined ||
-    !(link instanceof HTMLAnchorElement) ||
     !link.isConnected ||
-    link.href !== href
+    sealOf(t.el, link, memory) !== twin.seal
   ) {
     twins.set(t.el, null);
 
@@ -2666,7 +2694,7 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
     fold.state = "folded";
   }
 
-  return fold.state === "folded" ? twin.same : "no";
+  return fold.state === "folded" ? foldAnswer(link, twin.same, ctx) : "no";
 };
 
 const waitsTurn = (link: HTMLAnchorElement): boolean => {
@@ -2747,13 +2775,13 @@ const sameLink = (
   });
 
   if (twin !== undefined) {
-    sawOpen(t, twin, "yes", ctx);
+    sawOpen(t, twin, "yes", "twins", ctx);
 
     return "yes";
   }
 
   if (covered !== undefined && foldsOf(ctx).twins.get(t.el)?.same !== "yes") {
-    sawOpen(t, covered, "maybe", ctx);
+    sawOpen(t, covered, "maybe", "twins", ctx);
 
     return "maybe";
   }
@@ -2772,7 +2800,7 @@ const sameLink = (
     return known?.link.deref() === pinned.el ? known.same : "maybe";
   }
 
-  const folded = foldedAway(t, href, ctx);
+  const folded = foldedAway(t, "twins", ctx);
 
   return folded === "no" &&
     (covered !== undefined || (!download && waitingLinks(ctx).has(href)))
@@ -3022,7 +3050,13 @@ const reviewReason = (
     return "a pseudo-element may enlarge the hit area";
   }
 
-  if (equivalentTo(t, index, live)) {
+  const equal = equivalentTo(t, index, live);
+
+  if (equal !== null) {
+    sawOpen(t, equal, "maybe", "alike", ctx);
+  }
+
+  if (equal !== null || foldedAway(t, "alike", ctx) !== "no") {
     return SAME_REASON;
   }
 
@@ -3487,6 +3521,7 @@ const newReading = (): Reading => {
       : null,
     frames: new Map(),
     height: page.scrollHeight,
+    held: false,
     hits: 0,
     pairs: new Map(),
     sx: scrollX,
@@ -3670,7 +3705,11 @@ const doubted = (finding: Finding, parted: ReadonlySet<Element>): Finding =>
     ? { ...finding, reason: CHANGED_REASON, tier: "review" }
     : finding;
 
-type Measured = { found: Finding[]; parted: ReadonlySet<Element> };
+type Measured = {
+  answers: Answers;
+  found: Finding[];
+  parted: ReadonlySet<Element>;
+};
 
 const partedIn = (
   out: readonly Finding[],
@@ -3787,6 +3826,91 @@ const askersHold = (
   return true;
 };
 
+type Told = {
+  finding: Finding | null;
+  other: WeakRef<Element> | null;
+  size: number | undefined;
+  target: RuleContext["target"];
+  turned: number | null;
+};
+
+type Answers = WeakMap<Element, Told>;
+
+const ANSWERS = new WeakMap<RuleContext, Answers>();
+
+const GLIDE_MS = 3000;
+
+const GLIDE_SLACK_MS = 50;
+
+const sameAnswer = (a: Finding | null, b: Finding | null): boolean =>
+  a?.tier === b?.tier && a?.reason === b?.reason && a?.wcag === b?.wcag;
+
+const glideOf = (els: readonly (Element | null | undefined)[]): number =>
+  Math.max(...els.map((el) => (el?.isConnected === true ? glidesFor(el) : 0)));
+
+const keptSteady = (
+  t: Entry,
+  finding: Finding | null,
+  reading: Reading,
+  ctx: RuleContext,
+  answers: Answers
+): Finding | null => {
+  const told = ANSWERS.get(ctx)?.get(t.el);
+  const known =
+    told?.target === ctx.target && told.size === ctx.targetSize ? told : null;
+  const other = reading.pairs.get(t.el)?.[1].el ?? null;
+  const same = known !== null && sameAnswer(known.finding, finding);
+  const fresh: Told = {
+    finding,
+    other: other && new WeakRef(other),
+    size: ctx.targetSize,
+    target: ctx.target,
+    turned: null,
+  };
+
+  if ((same || known === null) && finding === null) {
+    answers.set(t.el, fresh);
+
+    return finding;
+  }
+
+  const left = glideOf([t.el, other, known?.other?.deref()]);
+
+  if (left === 0) {
+    answers.set(t.el, fresh);
+
+    return finding;
+  }
+
+  if (known === null) {
+    return finding;
+  }
+
+  if (same) {
+    reading.pairs.delete(t.el);
+    answers.set(t.el, { ...fresh, other: fresh.other ?? known.other });
+
+    return finding;
+  }
+
+  const now = performance.now();
+  const turned = known.turned ?? now;
+  const spare = GLIDE_MS - (now - turned);
+
+  if (spare <= 0) {
+    answers.set(t.el, fresh);
+
+    return finding;
+  }
+
+  reading.pairs.delete(t.el);
+  reading.held = true;
+  answers.set(t.el, { ...known, turned });
+  remeasureLater(ctx, Math.min(left, spare) + GLIDE_SLACK_MS, t.el);
+
+  return known.finding;
+};
+
 const measure = function* measure(
   root: Element,
   ctx: RuleContext
@@ -3804,11 +3928,18 @@ const measure = function* measure(
   const asked: Asked = new Map();
   const indexes = new Map<number, Equivalents>();
   const indexFor = indexer(indexes, () => entries);
+  const answers: Answers = new WeakMap();
 
   for (const t of entries) {
     yield;
 
-    const finding = yield* judge(t, grid, indexFor, ctx, reading);
+    const finding = keptSteady(
+      t,
+      yield* judge(t, grid, indexFor, ctx, reading),
+      reading,
+      ctx,
+      answers
+    );
 
     if (finding && asksFirst(t, finding, asked, ctx)) {
       out.push({ ...finding, node: t.el });
@@ -3818,7 +3949,7 @@ const measure = function* measure(
   const cover = coverNow(ctx);
   const still =
     mark !== null && cover !== null && sx === scrollX && sy === scrollY;
-  const frames = still ? yield* framesOf(entries) : null;
+  const frames = still && !reading.held ? yield* framesOf(entries) : null;
 
   STATES.set(ctx, {
     asked,
@@ -3842,7 +3973,7 @@ const measure = function* measure(
     vw: innerWidth,
   });
 
-  return { found: out, parted: partedIn(out, reading) };
+  return { answers, found: out, parted: partedIn(out, reading) };
 };
 
 const steps = function* steps(
@@ -3856,14 +3987,22 @@ const steps = function* steps(
   }
 
   for (let left = RETRIES; ; left -= 1) {
-    const { found, parted } = yield* measure(root, ctx);
+    const { answers, found, parted } = yield* measure(root, ctx);
 
     if (parted.size === 0) {
+      ANSWERS.set(ctx, answers);
+
       return found;
     }
 
     if (left === 0) {
       STATES.delete(ctx);
+
+      for (const el of parted) {
+        answers.delete(el);
+      }
+
+      ANSWERS.set(ctx, answers);
 
       return found.map((finding) => doubted(finding, parted));
     }
@@ -4098,6 +4237,22 @@ const scan = function* scan(
   return true;
 };
 
+const answersFor = (
+  { reread }: Damage,
+  { byEl }: State,
+  ctx: RuleContext
+): Answers => {
+  const answers = ANSWERS.get(ctx) ?? new WeakMap<Element, Told>();
+
+  for (const el of reread) {
+    if (!byEl.has(el)) {
+      answers.delete(el);
+    }
+  }
+
+  return answers;
+};
+
 const region = function* region(
   changed: readonly Element[],
   removed: readonly Node[],
@@ -4153,6 +4308,8 @@ const region = function* region(
 
   state.memo = null;
 
+  const answers = answersFor(damage, state, ctx);
+
   yield* refresh(state, damage, judged, reading, ctx);
 
   const indexFor = indexer(state.indexes, () => state.byEl.values());
@@ -4163,7 +4320,13 @@ const region = function* region(
   for (const t of judged) {
     owners.add(t.el);
 
-    const finding = yield* judge(t, state.grid, indexFor, ctx, reading);
+    const finding = keptSteady(
+      t,
+      yield* judge(t, state.grid, indexFor, ctx, reading),
+      reading,
+      ctx,
+      answers
+    );
     const block = finding && flowBlock(t, finding, ctx);
     const asker = finding && block ? askerOf(t, finding, block, state) : t.el;
 

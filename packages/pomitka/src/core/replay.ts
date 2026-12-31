@@ -145,6 +145,7 @@ import type { Box, Drawn, Levels, Picture } from "./picture";
 import { pinsAt } from "./pinned";
 import {
   drawingAt,
+  stillAt,
   pause,
   soleUrl,
   stillLoading,
@@ -3665,6 +3666,9 @@ const foreTilt = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
 
 const EMPTY: ReadonlySet<string> = new Set(["none", "normal"]);
 
+const showsPicture = (el: Element): boolean =>
+  isPicture(el) && el.complete && el.naturalWidth > 0;
+
 const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
   const up = flatParentOf(el);
 
@@ -3676,9 +3680,10 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
     backdropOf(style) === "none" &&
     (style.zoom === undefined || style.zoom === "" || style.zoom === "1") &&
     (up === null || leveled(up, null)) &&
-    ["::before", "::after"].every((pseudo) =>
-      EMPTY.has(getComputedStyle(el, pseudo).content)
-    ) &&
+    (showsPicture(el) ||
+      ["::before", "::after"].every((pseudo) =>
+        EMPTY.has(getComputedStyle(el, pseudo).content)
+      )) &&
     tiltOf(style, rect) !== null
   );
 };
@@ -5956,6 +5961,12 @@ const UNDERLAY =
 const blurred = (style: CSSStyleDeclaration): boolean =>
   blursOf(style.filter).some((radius) => radius > 0);
 
+const isDrawing = (el: Element): boolean =>
+  isPicture(el) &&
+  el.complete &&
+  el.currentSrc !== "" &&
+  stillAt(el.currentSrc) === false;
+
 const wholeIn = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -5964,7 +5975,10 @@ const wholeIn = (
 ): Whole | "blank" | "loading" | "sampling" | null => {
   const laid = tilted(style) ? tiltOf(style, rect)?.box : rect;
 
-  if (laid === undefined || laid.width * laid.height > MAX_WHOLE) {
+  if (
+    laid === undefined ||
+    (laid.width * laid.height > MAX_WHOLE && !isDrawing(el))
+  ) {
     return null;
   }
 
@@ -6008,10 +6022,32 @@ const contentBox = (rect: DOMRect, style: CSSStyleDeclaration): Box => {
   };
 };
 
+const SCALED_FITS: ReadonlySet<string> = new Set(["contain", "cover", "fill"]);
+
+const BY_SHARE = /^-?[\d.]+% -?[\d.]+%$/u;
+
+const growsFlat = ({ el, fore, style }: Node): boolean =>
+  fore === null &&
+  tagOf(el) === "img" &&
+  tilted(style) &&
+  !isDrawing(el) &&
+  filtersOf(style.filter).every((name) => TONAL.has(name)) &&
+  style.clipPath === "none" &&
+  !masked(style) &&
+  style.backgroundImage === "none" &&
+  poseOf(style)?.turn === 0 &&
+  SCALED_FITS.has(style.objectFit) &&
+  BY_SHARE.test(style.objectPosition) &&
+  !visibleShadow(style.boxShadow) &&
+  !outlines(style) &&
+  radiiOf(style).length === 0 &&
+  edgesOfBox(style).every((edge) => edge === 0);
+
 const shownIn = (
-  { el, rect, style }: Node,
+  node: Node,
   scene: Scene
 ): Picture | Drawn | Whole | "blank" | "loading" | "sampling" | null => {
+  const { el, rect, style } = node;
   const padded = SIDES.some(
     (side) => style.getPropertyValue(`padding-${side}`) !== "0px"
   );
@@ -6021,8 +6057,12 @@ const shownIn = (
     return null;
   }
 
-  if (tagOf(el) === "img" && (blurred(style) || tilted(style))) {
-    return blurred(style) && edgesOfBox(style).every((edge) => edge === 0)
+  if (
+    tagOf(el) === "img" &&
+    (blurred(style) || (tilted(style) && !growsFlat(node)))
+  ) {
+    return (blurred(style) || isDrawing(el)) &&
+      edgesOfBox(style).every((edge) => edge === 0)
       ? wholeIn(el, style, rect, wakeOf(scene))
       : null;
   }
@@ -6161,6 +6201,7 @@ const evenOf = (
     return drawnOf(node, scene, facts, {
       ...whole,
       box: { ...box, left: inside.x, top: inside.y },
+      stretch: whole.stretch * (tiltIn(node, scene)?.stretch ?? 1),
     });
   }
 
@@ -6394,8 +6435,10 @@ const strengthOf = ({ kids, media, style, veils }: Node): number => {
   return Number(style.opacity) * (plain ? Math.max(...tones.map(alphaOf)) : 1);
 };
 
-const tiltIn = ({ fore, rect, style }: Node, scene: Scene): Tilt | null => {
-  if (scene.frame !== null || !tilted(style)) {
+const tiltIn = (node: Node, scene: Scene): Tilt | null => {
+  const { fore, rect, style } = node;
+
+  if (scene.frame !== null || !tilted(style) || growsFlat(node)) {
     return null;
   }
 
@@ -6581,8 +6624,11 @@ const sweepShot = async (
   const { body, pictures } = plate;
   const rows =
     Math.floor(
-      MAX_ATLAS /
-        (2 * Math.max(view.width, STRIP * (PROBES.length + CHECKS.length)))
+      Math.min(
+        MAX_TALL,
+        MAX_ATLAS /
+          Math.max(view.width, STRIP * (PROBES.length + CHECKS.length))
+      ) / 2
     ) - STRIP;
 
   if (rows < 1) {
@@ -13154,13 +13200,14 @@ const taken = (): { jobs: Job[]; pairs: Pair[] } => {
     const tall = win.height * (pair.back.length + pair.fore.length);
     const wide = Math.max(width, win.width);
 
-    if (tall > MAX_TALL) {
+    if (STRIP + tall > MAX_TALL) {
       QUEUE.shift();
       finish(job, null);
     } else if (
       jobs.length > 0 &&
       (job.solo ||
         (job.rough !== null) !== close ||
+        height + tall > MAX_TALL ||
         wide * (height + tall) > room)
     ) {
       break;

@@ -577,7 +577,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div style="background: rgb(10, 10, 10)">
         <div class="vc-root">
-          ${teamCard(portrait("rgb(120, 110, 100)", "rgb(40, 44, 48)"), `<p ${UNPLAYED} data-expect-firefox="contrast:review" style="color: rgb(237, 237, 237)">Mery Kaftar</p><p ${FAILS} data-expect-firefox="contrast:review" style="color: rgb(70, 70, 70)">Designer</p>`)}
+          ${teamCard(portrait("rgb(120, 110, 100)", "rgb(40, 44, 48)"), `<p ${UNPLAYED} style="color: rgb(237, 237, 237)">Mery Kaftar</p><p ${FAILS} style="color: rgb(70, 70, 70)">Designer</p>`)}
           ${teamCard(portrait("rgb(40, 44, 48)", "rgb(250, 250, 250)"), '<p data-expect="contrast:review" style="color: rgb(237, 237, 237)">Rauno Freiberg</p>')}
         </div>
       </div>`,

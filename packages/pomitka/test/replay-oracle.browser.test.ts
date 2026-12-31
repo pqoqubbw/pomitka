@@ -574,6 +574,34 @@ const SEE_GLOW = drawn(200, 200, (pen) => {
   pen.fillRect(0, 0, 200, 200);
 });
 
+const CREAM = drawn(240, 80, (pen) => {
+  pen.fillStyle = "#f2d492";
+  pen.fillRect(0, 0, 240, 80);
+});
+
+const HALVES = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80" preserveAspectRatio="none"><rect width="120" height="80" fill="#16324f"/><rect x="120" width="120" height="80" fill="#f2d492"/></svg>'
+)}`;
+
+const PX_HALVES = {
+  "a border on its root":
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120" style="box-sizing:border-box;border-left:120px solid #16324f;background:#f2d492"></svg>',
+  "a nested viewBox":
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="100%" height="100%" fill="#16324f"/><rect x="120" width="1000" height="400" fill="#f2d492"/><svg viewBox="0 0 24 24" width="10" height="10"/></svg>',
+  "a background on its root":
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120" style="background:linear-gradient(90deg,#16324f 120px,#f2d492 120px)"></svg>',
+  "no size":
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="100%" height="100%" fill="#16324f"/><rect x="120" width="1000" height="400" fill="#f2d492"/></svg>',
+};
+
+const grownPhoto = (
+  src: string,
+  skin: string,
+  wants: readonly [string, string],
+  note = ""
+): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:#08090a"><img alt="" src="${src}" style="position:absolute;left:0;top:0;width:100%;height:100%;${skin}"><p data-want="${wants[0]}" ${note} style="${TEXT}position:absolute;left:120px;top:48px;color:#fff">Plans for all</p><p data-want="${wants[1]}" ${note} style="${TEXT}position:absolute;left:246px;top:48px;color:#fff">Start here</p></div>`;
+
 const hazeRow = (want: string, color: string): string =>
   `<div style="position:relative;height:100%;overflow:hidden;background:rgb(19, 19, 22)"><img alt="" src="${SEE_GLOW}" style="position:absolute;left:0;top:-100px;width:400px;height:400px"><p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">Plans for every stage</p></div>`;
 
@@ -581,7 +609,7 @@ const glowRow = (want: string, color: string): string =>
   `<div style="position:relative;height:100%;overflow:hidden;background:rgb(0, 16, 21)"><img alt="" src="${GLOW_SVG}" style="position:absolute;left:-180px;top:-300px;width:720px;height:720px;object-fit:contain"><p data-want="${want}" ${SVG_UNDRAWN} style="${TEXT}position:relative;padding:48px 12px;color:${color}">Rebuild the tools you use</p></div>`;
 
 const cardRow = (want: string, color: string): string =>
-  `<div style="position:relative;height:100%;overflow:hidden;background:#0a0a0a"><div style="position:relative;height:100%;transform:translateX(0);background:rgba(0, 0, 0, 0.4)"><img alt="" src="${PORTRAIT}" style="position:absolute;z-index:-1;left:20px;top:-110px;width:320px;height:150px;filter:blur(32px) grayscale(1) saturate(2);transform:scale(1.1)"><p data-want="${want}" data-want-firefox="review" style="${TEXT}position:relative;padding:60px 12px 0;color:${color}">Mery Kaftar</p></div></div>`;
+  `<div style="position:relative;height:100%;overflow:hidden;background:#0a0a0a"><div style="position:relative;height:100%;transform:translateX(0);background:rgba(0, 0, 0, 0.4)"><img alt="" src="${PORTRAIT}" style="position:absolute;z-index:-1;left:20px;top:-110px;width:320px;height:150px;filter:blur(32px) grayscale(1) saturate(2);transform:scale(1.1)"><p data-want="${want}" style="${TEXT}position:relative;padding:60px 12px 0;color:${color}">Mery Kaftar</p></div></div>`;
 
 const TEXT = "margin:0;font:16px/24px Arial, sans-serif;";
 
@@ -1065,6 +1093,68 @@ const BUILT: readonly {
   {
     html: cardRow("certain", "#707070"),
     name: "vercel.com/design gray name under the spill of a blurred, scaled avatar",
+  },
+  {
+    html: grownPhoto(SPLIT, "transform-origin:0 0;transform:scale(1.3)", [
+      "pass",
+      "certain",
+    ]),
+    name: "white lines beside the seam of a photo that a transform makes larger",
+  },
+  {
+    html: grownPhoto(SPLIT, "object-fit:cover;left:72px;scale:1.1", [
+      "pass",
+      "certain",
+    ]),
+    name: "white lines beside the seam of a cropped photo that scale makes larger",
+  },
+  {
+    html: grownPhoto(
+      HALVES,
+      "left:50%;top:50%;transform:translate(-38%,-50%) scale(1.1)",
+      ["pass", "review"],
+      SVG_UNDRAWN
+    ),
+    name: "rnz.co.nz white lines over a drawing that is centered and made larger",
+  },
+  ...[
+    "clip-path:inset(0 100px 0 0)",
+    "mask-image:linear-gradient(90deg,#000 260px,transparent 260px)",
+  ].map((cut) => ({
+    html: `<div style="position:relative;height:100%;overflow:hidden;background:#08090a"><img alt="" src="${CREAM}" style="position:absolute;left:0;top:0;width:360px;height:100%;${cut};transform:scale(1.5)"><p data-want="pass" style="${TEXT}position:absolute;left:304px;top:24px;color:#fff">Go on</p><p data-want="certain" style="${TEXT}position:absolute;left:304px;top:64px;color:#111">Go on</p></div>`,
+    name: `words beside a photo that is made larger and cut by ${cut.slice(0, 9)}`,
+  })),
+  ...Object.entries(PX_HALVES).map(([part, svg]) => ({
+    html: grownPhoto(
+      `data:image/svg+xml,${encodeURIComponent(svg)}`,
+      "transform-origin:0 0;scale:2",
+      ["pass", "certain"],
+      SVG_UNDRAWN
+    ),
+    name: `white lines over a drawing with ${part} that scale makes larger`,
+  })),
+  ...["object-position:60px 0", "object-fit:contain"].map((fit) => ({
+    html: grownPhoto(
+      `data:image/svg+xml,${encodeURIComponent(PX_HALVES["a nested viewBox"])}`,
+      `${fit};transform-origin:0 0;scale:2`,
+      ["review", "review"]
+    ),
+    name: `white lines over a drawing without a size and with ${fit}`,
+  })),
+  {
+    html: grownPhoto(SPLIT, "transform:rotate(4deg) scale(1.3)", [
+      "review",
+      "review",
+    ]),
+    name: "white lines over a photo that is turned and made larger",
+  },
+  {
+    html: grownPhoto(
+      SPLIT,
+      "border-right:60px solid #f2d492;box-sizing:border-box;transform-origin:0 0;transform:scale(1.3)",
+      ["review", "review"]
+    ),
+    name: "white lines over a framed photo that a transform makes larger",
   },
   {
     html: hazeRow("pass", "rgb(230, 230, 240)"),

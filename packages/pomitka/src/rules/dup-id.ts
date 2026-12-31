@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe } from "../core/dom";
+import { describe, tagOf } from "../core/dom";
 import { attrOf, domIdOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
@@ -52,21 +52,33 @@ const countOf = (scope: ParentNode, id: string): number => {
   );
 };
 
-const NAMED = "[aria-label], [aria-labelledby]";
+const NAMED =
+  "[aria-label], [aria-labelledby], [aria-valuetext], [aria-valuenow]";
+
+const TYPED = "input, select, textarea, [contenteditable]";
+
+const readsAlike = (first: Element, copy: Element): boolean =>
+  first.childElementCount === 0 && copy.childElementCount === 0
+    ? first.textContent?.trim() === copy.textContent?.trim()
+    : first.innerHTML === copy.innerHTML;
+
+const holdsHost = (el: Element): boolean =>
+  [el, ...el.querySelectorAll("*")].some(
+    (node) => tagOf(node).includes("-") || node.shadowRoot !== null
+  );
 
 const sameWords = (scope: ParentNode, id: string): boolean => {
   const read = (): boolean => {
-    const nodes = [...scope.querySelectorAll(`#${CSS.escape(id)}`)];
-    const words = nodes[0]?.textContent?.trim() ?? "";
+    const [first, ...copies] = scope.querySelectorAll(`#${CSS.escape(id)}`);
 
     return (
-      words !== "" &&
-      nodes.every(
-        (node) =>
-          node.childElementCount === 0 &&
-          !node.matches(NAMED) &&
-          node.textContent?.trim() === words
-      )
+      first !== undefined &&
+      first.textContent?.trim() !== "" &&
+      !first.matches(NAMED) &&
+      !first.matches(TYPED) &&
+      first.querySelector(TYPED) === null &&
+      !holdsHost(first) &&
+      copies.every((copy) => !copy.matches(NAMED) && readsAlike(first, copy))
     );
   };
 

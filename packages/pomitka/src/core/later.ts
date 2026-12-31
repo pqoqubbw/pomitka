@@ -68,13 +68,15 @@ const fire = (ctx: RuleContext, els: Set<WeakRef<Element>> | null): void => {
   }
 };
 
-const recheckLater = (
+const fireLater = (
+  batches: WeakMap<RuleContext, Batch>,
+  run: typeof fire,
   ctx: RuleContext,
   wait: number,
-  el: Element | null = null
+  el: Element | null
 ): void => {
   const due = performance.now() + wait;
-  const pending = PENDING.get(ctx);
+  const pending = batches.get(ctx);
 
   if (pending !== undefined && pending.due >= due) {
     if (el === null) {
@@ -92,17 +94,17 @@ const recheckLater = (
   };
   const until = due + SLACK_MS;
 
-  PENDING.set(ctx, batch);
+  batches.set(ctx, batch);
   DUE.set(until, (DUE.get(until) ?? 0) + 1);
 
   window.setTimeout(
     guarded(ctx, () => {
-      if (PENDING.get(ctx) === batch) {
-        PENDING.delete(ctx);
+      if (batches.get(ctx) === batch) {
+        batches.delete(ctx);
       }
 
       try {
-        fire(ctx, batch.els);
+        run(ctx, batch.els);
       } finally {
         window.setTimeout(() => {
           settle(until);
@@ -111,6 +113,30 @@ const recheckLater = (
     }),
     wait
   );
+};
+
+const recheckLater = (
+  ctx: RuleContext,
+  wait: number,
+  el: Element | null = null
+): void => {
+  fireLater(PENDING, fire, ctx, wait, el);
+};
+
+const MEASURES = new WeakMap<RuleContext, Batch>();
+
+const remeasure: typeof fire = (ctx, els) => {
+  for (const ref of els ?? []) {
+    const el = ref.deref();
+
+    if (el?.isConnected === true) {
+      ctx.remeasure?.(el);
+    }
+  }
+};
+
+const remeasureLater = (ctx: RuleContext, wait: number, el: Element): void => {
+  fireLater(MEASURES, remeasure, ctx, wait, el);
 };
 
 const QUIET = new WeakMap<RuleContext, WeakMap<Element, number>>();
@@ -192,5 +218,6 @@ export {
   recheckIn,
   recheckLater,
   recheckQuietly,
+  remeasureLater,
   rechecksPending,
 };

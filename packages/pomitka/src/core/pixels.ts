@@ -1563,16 +1563,27 @@ const blurIn = (text: string): number => {
   return blur > 0 ? blur * filterGrowth(text) : blur;
 };
 
+const sizesIn = (text: string): Pick<Drawing, "sides" | "view"> => {
+  const root = ROOT_TAG.exec(text)?.[0] ?? "";
+  const box = VIEW_BOX.exec(root)?.groups?.box ?? "";
+  const [wide = 0, tall = 0] = box
+    .trim()
+    .split(/[\s,]+/u)
+    .slice(2)
+    .map(Number);
+  const own = SIDES_IN.exec(root)?.groups;
+  const [across, down] = [Number(own?.wide), Number(own?.tall)];
+
+  return {
+    sides: across > 0 && down > 0 ? [across, down] : null,
+    view: wide > 0 && tall > 0 ? [wide, tall] : null,
+  };
+};
+
 const drawingOf = (bytes: Uint8Array): Drawing | null => {
   const text = new TextDecoder().decode(bytes);
   const plain = text.replace(SCHEMED, "");
   const raw = bytes.length > MAX_DRAWING ? "" : textOf(bytes, 0, bytes.length);
-  const view = VIEW_BOX.exec(text)
-    ?.groups?.box?.trim()
-    .split(/[\s,]+/u);
-  const [wide = 0, tall = 0] = (view ?? []).slice(2).map(Number);
-  const own = SIDES_IN.exec(text)?.groups;
-  const [across, down] = [Number(own?.wide), Number(own?.tall)];
   const blur = blurIn(text);
 
   return bytes.length > MAX_DRAWING ||
@@ -1584,10 +1595,9 @@ const drawingOf = (bytes: Uint8Array): Drawing | null => {
         blur,
         dark: plain === text ? null : schemedAs(raw, "dark"),
         data: schemedAs(raw, "light"),
-        sides: across > 0 && down > 0 ? [across, down] : null,
         strength: 1,
         tones: ANY_SHADE,
-        view: wide > 0 && tall > 0 ? [wide, tall] : null,
+        ...sizesIn(text),
       };
 };
 
@@ -1660,7 +1670,8 @@ const widened = (
   text: string,
   [wide, tall]: readonly [number, number]
 ): Uint8Array<ArrayBuffer> => {
-  const [x = 0, y = 0] = (VIEW_BOX.exec(text)?.groups?.box ?? "")
+  const root = ROOT_TAG.exec(text)?.[0] ?? "";
+  const [x = 0, y = 0] = (VIEW_BOX.exec(root)?.groups?.box ?? "")
     .trim()
     .split(/[\s,]+/u)
     .map(Number);

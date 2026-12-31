@@ -13,6 +13,8 @@ import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, isOwn, mismatches, settled } from "./helpers";
 
+const POLL = { interval: 20, timeout: 5000 };
+
 const ELEMENT_RULES = [list, dupId, requiredParent, langValid];
 
 const DOCUMENT_RULES = [lang, title, zoom];
@@ -207,6 +209,56 @@ describe("structure rules", () => {
     await vi.waitFor(() => {
       expect(asked()).toStrictEqual(["one", "two"]);
     });
+  });
+
+  it("asks about a list only while a wrapper in it holds items", async () => {
+    document.body.innerHTML =
+      '<ul id="a" role="list"><div><b>Later</b></div></ul>';
+
+    engine = await audit("aa", [list]);
+
+    const live = engine;
+    const wrapper = document.querySelector("#a > div");
+    const rows = (): string[] =>
+      [...live.issues.values()].map(({ el }) => el.localName);
+
+    expect(rows()).toStrictEqual([]);
+
+    wrapper?.insertAdjacentHTML("beforeend", "<li>One</li><li>Two</li>");
+
+    await expect.poll(rows, POLL).toStrictEqual(["ul"]);
+
+    for (const item of document.querySelectorAll("li")) {
+      item.remove();
+    }
+
+    await expect.poll(rows, POLL).toStrictEqual([]);
+  });
+
+  it("softens its answer about an empty wrapper once items arrive in it", async () => {
+    document.body.innerHTML = '<ul><div role="none"><b>Later</b></div></ul>';
+    engine = await audit("aa", [list]);
+
+    expect(listTiers()).toStrictEqual(["ul:certain"]);
+
+    document
+      .querySelector("ul > div")
+      ?.insertAdjacentHTML("beforeend", "<li>One</li><li>Two</li>");
+
+    await expect.poll(listTiers, POLL).toStrictEqual(["ul:review"]);
+  });
+
+  it("drops the question about a list once its wrapped items get a role", async () => {
+    document.body.innerHTML = '<ul role="list"><div><li>One</li></div></ul>';
+    engine = await audit("aa", [list]);
+
+    const live = engine;
+
+    expect(live.issues.size).toBe(1);
+
+    document.querySelector("li")?.setAttribute("role", "listitem");
+
+    await expect.poll(() => live.issues.size, POLL).toBe(0);
   });
 
   it("leaves the html lang to the document rule when the root is html", async () => {

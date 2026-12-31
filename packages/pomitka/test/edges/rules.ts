@@ -1669,10 +1669,10 @@ const ROLE_ALLOWED: readonly EdgeCase[] = [
     why: "the li row changed in 2023: 2021 allowed option, 2026 does not",
   },
   {
-    expect: { "#a": "review", "#b": "none" },
-    html: `<img id="a" src="${GIF}" alt="Logo" role="presentation" width="20" height="20"><img id="b" src="${GIF}" alt="" role="presentation" width="20" height="20">`,
+    expect: { "#a": "review", "#b": "none", "#c": "none" },
+    html: `<img id="a" src="${GIF}" alt="" aria-label="Logo" role="presentation" width="20" height="20"><img id="b" src="${GIF}" alt="" role="presentation" width="20" height="20"><img id="c" src="${GIF}" alt="Logo" role="presentation" width="20" height="20">`,
     name: "img roles",
-    why: "the img rows changed in 2023 and 2024: review only",
+    why: "the img rows changed in 2023 and 2024: review only; alt-text asks about an alt text the role hides",
   },
   {
     expect: { "#a": "review", "#b": "none" },
@@ -1691,6 +1691,12 @@ const ROLE_ALLOWED: readonly EdgeCase[] = [
     html: '<table role="grid" aria-label="g"><tr id="a" role="row"><th id="b" role="columnheader">h</th><td id="c" role="gridcell">c</td></tr></table>',
     name: "react aria table as grid",
     why: "ARIA in HTML 4: row, columnheader, gridcell allowed in a grid table",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<table role="presentation"><tr id="b" role="group"><td id="a" role="button" tabindex="0">c</td></tr></table>',
+    name: "cell and row roles in a layout table",
+    why: "ARIA in HTML 4: td and tr allow any role when the table is not exposed as a table or grid",
   },
   {
     expect: { "#a": "review" },

@@ -150,34 +150,55 @@ const listAbove = (el: Element): { list: Element; through: Element } | null => {
   return node !== null && isListLike(node) ? { list: node, through } : null;
 };
 
-const isRecast = (el: Element, ctx: RuleContext): boolean =>
-  hasAttrOf(el, "role") ||
+const ownsOthers = (el: Element, ctx: RuleContext): boolean =>
   (attrOf(el, "aria-owns") ?? "")
     .split(/\s+/u)
     .some((id) => id !== "" && ctx.byId(el, id) !== null);
 
-const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
-  if (isRecast(el, ctx)) {
-    return null;
-  }
+const isStray = (child: Element): boolean =>
+  !LIST_CHILDREN.has(child.localName) &&
+  child.localName !== "slot" &&
+  explicitRole(child) !== "listitem" &&
+  attrOf(child, "aria-hidden")?.trim().toLowerCase() !== "true" &&
+  isRenderedChild(child) &&
+  !isBlank(child);
 
-  let stray: Element | undefined;
+const wrapsItems = (child: Element, list: Element): boolean =>
+  [...child.querySelectorAll("li")].some(
+    (item) =>
+      listAbove(item)?.list === list &&
+      !hasAttrOf(item, "role") &&
+      !isUnexposed(item) &&
+      isRenderedChild(item)
+  );
 
+const strayIn = (el: Element, wrapping: boolean): Element | null => {
   for (let child = el.firstElementChild; child; child = nextSiblingOf(child)) {
-    if (
-      !LIST_CHILDREN.has(child.localName) &&
-      child.localName !== "slot" &&
-      explicitRole(child) !== "listitem" &&
-      attrOf(child, "aria-hidden")?.trim().toLowerCase() !== "true" &&
-      isRenderedChild(child) &&
-      !isBlank(child)
-    ) {
-      stray = child;
-      break;
+    if (isStray(child) && (!wrapping || wrapsItems(child, el))) {
+      return child;
     }
   }
 
-  if (stray === undefined) {
+  return null;
+};
+
+const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
+  const recast = hasAttrOf(el, "role");
+
+  if (
+    ownsOthers(el, ctx) ||
+    (recast && !LIST_ROLES.has(explicitRole(el) ?? ""))
+  ) {
+    return null;
+  }
+
+  const stray = strayIn(el, recast);
+
+  if (stray === null && recast) {
+    return null;
+  }
+
+  if (stray === null) {
     return holdsOnlyText(el)
       ? {
           data: {
@@ -243,25 +264,32 @@ const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
   return { data, rule: RULE_ID, tier: "certain" };
 };
 
-const reports = (list: Element, ctx: RuleContext): boolean => {
-  const known = ctx.slice("list:reports", () => new Map<Element, boolean>());
-  const verdict = known.get(list) ?? checkContainer(list, ctx) !== null;
+const answerOf = (found: Finding | null): string =>
+  found === null ? "" : [found.tier, found.reason ?? ""].join(" ");
 
-  known.set(list, verdict);
+const answersIn = (list: Element, ctx: RuleContext): string => {
+  const known = ctx.slice("list:reports", () => new Map<Element, string>());
+  const answer = known.get(list) ?? answerOf(checkContainer(list, ctx));
 
-  return verdict;
+  known.set(list, answer);
+
+  return answer;
 };
 
-const REPORTED = new WeakMap<Element, boolean>();
+const REPORTED = new WeakMap<Element, string>();
 
 const asksFor = (list: Element, ctx: RuleContext): boolean => {
-  const asks = CONTAINERS.has(list.localName) && reports(list, ctx);
+  if (!CONTAINERS.has(list.localName)) {
+    return false;
+  }
 
-  if (asks !== (REPORTED.get(list) ?? asks)) {
+  const answer = answersIn(list, ctx);
+
+  if (answer !== (REPORTED.get(list) ?? answer)) {
     ctx.recheck?.(list);
   }
 
-  return asks;
+  return answer !== "";
 };
 
 const isSettledAbove = (
@@ -272,10 +300,16 @@ const isSettledAbove = (
   CONTAINERS.has(above.list.localName) &&
   above.through.localName !== "li" &&
   ((isBlank(above.through) && !holdsHost(above.through)) ||
-    reports(above.list, ctx));
+    asksFor(above.list, ctx));
 
 const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
+  const above = listAbove(el);
+
   if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
+    if (above !== null) {
+      asksFor(above.list, ctx);
+    }
+
     return null;
   }
 
@@ -290,8 +324,6 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
     role: wrapper ? (attrOf(wrapper, "role") ?? "") : "",
     tag: wrapper?.localName ?? parent.localName,
   };
-
-  const above = listAbove(el);
 
   if (tagOf(parent).includes("-")) {
     if (isSettledAbove(above, ctx)) {
@@ -327,6 +359,10 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (listBehindWrappers(parent)) {
+    if (isSettledAbove(above, ctx)) {
+      return null;
+    }
+
     return {
       data: { kind: "item", problem: "li wrapped inside the list", ...around },
       reason: WRAPPER_REASON,
@@ -364,14 +400,14 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
 
 const recheckItems = (
   list: Element,
-  reported: boolean,
+  answer: string,
   ctx: RuleContext
 ): void => {
-  const before = REPORTED.get(list) ?? reported;
+  const before = REPORTED.get(list) ?? answer;
 
-  REPORTED.set(list, reported);
+  REPORTED.set(list, answer);
 
-  if (before === reported) {
+  if ((before === "") === (answer === "")) {
     return;
   }
 
@@ -391,13 +427,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return checkItem(el, ctx);
   }
 
-  if (!CONTAINERS.has(el.localName)) {
-    return null;
-  }
-
   const found = checkContainer(el, ctx);
 
-  recheckItems(el, found !== null, ctx);
+  recheckItems(el, answerOf(found), ctx);
 
   return found;
 };
