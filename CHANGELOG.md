@@ -367,6 +367,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A link to `#none` or to an Elementor popup action is a placeholder for a script, so it is no longer reported as a link without a target.
 - A line drawn by `::before` above a wrapping flex row no longer makes the row a question when the row gap is larger than its negative margin (gjensidige.no).
 - `target` compares paint order inside a column moved with `order`, as Magento shops do. Small swatches over a product photo no longer change between a failure and a question while the photo loads (baby-dump.nl).
+- `contrast` skips screen reader text that a pseudo-element clips down to nothing, so it no longer turns a clear verdict into a question.
 
 ## 0.0.4 (2026-12-26)
 

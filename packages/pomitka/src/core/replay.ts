@@ -26,7 +26,7 @@ import {
 import { derived, flatSheet, sheetsFor } from "./css-rules";
 import type { FlatItem, FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
-import { probeControl, tagOf } from "./dom";
+import { clippedAway, probeControl, tagOf } from "./dom";
 import {
   attrOf,
   flatParentOf,
@@ -1403,7 +1403,7 @@ const stirsIn = (el: Element): Animation[] =>
     });
 
 const ghost = (el: Element, style: CSSStyleDeclaration): boolean =>
-  unseen(style) && stirsIn(el).length === 0;
+  (unseen(style) || clippedAway(style)) && stirsIn(el).length === 0;
 
 const newStirred = (): Map<Element, boolean> => new Map();
 

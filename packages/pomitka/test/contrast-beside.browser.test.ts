@@ -1809,4 +1809,14 @@ describe("contrast of text beside decoration that never reaches it", () => {
       shadow: "review",
     });
   });
+
+  it("skips screen reader text that a pseudo-element clips away (ticketplus.cl)", async () => {
+    await expect(
+      verdicts(
+        `p { position: relative; margin: 0; width: 300px; text-align: center; }
+        p::after { content: "Toggle Date and Time Screens"; position: absolute; left: 50%; top: 50%; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); }`,
+        `<div class="paper"><p id="dark">January 2027</p><p id="faint" style="color: #ccc">January 2027</p></div>`
+      )
+    ).resolves.toStrictEqual({ dark: PROVEN, faint: FAILS });
+  });
 });
