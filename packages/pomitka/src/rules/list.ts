@@ -427,10 +427,6 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return checkItem(el, ctx);
   }
 
-  if (!CONTAINERS.has(el.localName)) {
-    return null;
-  }
-
   const found = checkContainer(el, ctx);
 
   recheckItems(el, answerOf(found), ctx);
