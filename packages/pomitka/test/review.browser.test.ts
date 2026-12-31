@@ -197,6 +197,8 @@ const SKIP_FIXTURE = `
     <a href="#api/users" data-expect="skip-link-target:review">Users</a>
     <a href="#!/inbox">Inbox</a>
     <a href="#top">Back to top</a>
+    <a href="#none">Search on my-auction.co.kr</a>
+    <a href="#elementor-action%3Aaction%3Dpopup%3Aopen">Elementor popup</a>
     <a href="#install" data-expect="skip-link-target:review">Install</a>
     <h2 id="user-content-install">Install</h2>
     <a href="#late">Late</a>

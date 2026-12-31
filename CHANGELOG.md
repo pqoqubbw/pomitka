@@ -364,6 +364,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - An icon under a fixed layer that paints nothing at that spot, like the frame of a cookie banner on conforama.it, gets the same result at every scroll position.
 - A title fully hidden under an opaque header with `z-index: -1` is no longer reported when its line is shorter than the font's own box.
 - Text in a rotated or scaled element with a sprite in its background is no longer a false `contrast` failure. The checker cannot place the picture there, so it asks. The same goes for a picture spread with `background-repeat: space`.
+- A link to `#none` or to an Elementor popup action is a placeholder for a script, so it is no longer reported as a link without a target.
 
 ## 0.0.4 (2026-12-26)
 

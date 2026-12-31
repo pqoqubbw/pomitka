@@ -68,6 +68,8 @@ const WATCHED_ATTRS = [
   ...SCRIPTED_ATTRS,
 ];
 
+const PLACEHOLDER = /^(?:none$|top$|elementor-action(?::|%3a))/iu;
+
 const fragmentOf = (link: Element): string | null => {
   const raw = attrOf(link, "href")?.trim() ?? "";
 
@@ -81,7 +83,7 @@ const fragmentOf = (link: Element): string | null => {
     fragment === "" ||
     fragment.startsWith("/") ||
     fragment.startsWith("!") ||
-    fragment.toLowerCase() === "top"
+    PLACEHOLDER.test(fragment)
   ) {
     return null;
   }
