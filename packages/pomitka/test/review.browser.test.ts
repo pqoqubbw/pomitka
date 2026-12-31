@@ -556,6 +556,41 @@ describe("review rules, batch D", () => {
     await expect.poll(() => keys(live), POLL).toStrictEqual([]);
   });
 
+  it("asks once about links that share a missing target, and drops the question when a click on any of them is handled (kontri.pl)", async () => {
+    document.body.innerHTML =
+      '<section><a id="first" href="#add_favorite">Shirt</a> <a id="second" href="#add_favorite">Coat</a> <a id="third" href="#add_favorite">Hat</a> <a id="other" href="#lost">Lost</a></section>';
+
+    document.querySelector("#third")?.addEventListener("click", (event) => {
+      event.preventDefault();
+    });
+
+    const live = await audit("aa", [skipLink]);
+
+    engine = live;
+
+    await expect
+      .poll(() => keys(live).toSorted(), POLL)
+      .toStrictEqual([
+        "first:skip-link-target:review",
+        "other:skip-link-target:review",
+      ]);
+
+    document.querySelector("#first")?.remove();
+
+    await expect
+      .poll(() => keys(live).toSorted(), POLL)
+      .toStrictEqual([
+        "other:skip-link-target:review",
+        "second:skip-link-target:review",
+      ]);
+
+    await userEvent.click(page.getByRole("link", { name: "Hat" }));
+
+    await expect
+      .poll(() => keys(live), POLL)
+      .toStrictEqual(["other:skip-link-target:review"]);
+  });
+
   it("reports unreachable scrollers only where the engine skips them", async () => {
     document.body.innerHTML = SCROLLER_FIXTURE;
 

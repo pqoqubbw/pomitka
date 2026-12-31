@@ -12,7 +12,13 @@ import type {
   Rule,
 } from "../types";
 
-type State = { since: number; reported: boolean };
+type State = {
+  done: boolean;
+  fragment: string;
+  prefixed: boolean;
+  reported: boolean;
+  since: number;
+};
 
 const RULE_ID = "skip-link-target";
 
@@ -150,7 +156,7 @@ const routesIn = (
 
 const watch = (ctx: LiveContext): (() => void) => {
   const states = new Map<Element, State>();
-  const handled = new WeakSet<Element>();
+  const handled = new Set<string>();
   const links = new Set<Element>();
   const slicer = createSlicer();
   const run = {
@@ -242,7 +248,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       !exists(link, fragment, names) &&
       !(mapping.proven && prefixedOf(link, fragment) !== null) &&
       !ctx.isOwn(link) &&
-      !handled.has(link) &&
+      !handled.has(attrOf(link, "href") ?? "") &&
       !scripted(link)
     );
   };
@@ -300,6 +306,31 @@ const watch = (ctx: LiveContext): (() => void) => {
     states.delete(link);
   };
 
+  const keep = (
+    link: Element,
+    fragment: string,
+    prefixed: boolean,
+    now: number
+  ): void => {
+    const known = states.get(link);
+
+    if (known?.fragment === fragment && known.prefixed === prefixed) {
+      return;
+    }
+
+    if (known !== undefined) {
+      clear(link, known);
+    }
+
+    states.set(link, {
+      done: false,
+      fragment,
+      prefixed,
+      reported: false,
+      since: known?.since ?? seenAt.get(link) ?? now,
+    });
+  };
+
   const visit = (
     link: Element,
     now: number,
@@ -323,7 +354,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       exists(link, fragment, names) ||
       (prefixed !== null && mapping.proven) ||
       ctx.isOwn(link) ||
-      handled.has(link) ||
+      handled.has(attrOf(link, "href") ?? "") ||
       scripted(link) ||
       !isRendered(link)
     ) {
@@ -332,33 +363,50 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     seen.add(link);
 
-    const state = states.get(link) ?? {
-      reported: false,
-      since: seenAt.get(link) ?? now,
+    keep(link, fragment, prefixed !== null, now);
+  };
+
+  const report = (link: Element, { fragment, prefixed }: State): void => {
+    ctx.report(link, RULE_ID, {
+      data: {
+        fragment: decode(fragment),
+        text: textOf(link),
+        where: describe(link),
+      },
+      reason: prefixed ? PREFIXED_REASON : "no element on the page has this id",
+      rule: RULE_ID,
+      tier: "review",
+    });
+  };
+
+  const ask = (now: number): void => {
+    const asked = new Map<Node, Set<string>>();
+
+    const asksFirst = (link: Element, { fragment }: State): boolean => {
+      const root = link.getRootNode();
+      const known = asked.get(root) ?? new Set<string>();
+      const first = !known.has(fragment);
+
+      asked.set(root, known.add(fragment));
+
+      return first;
     };
 
-    states.set(link, state);
+    for (const [link, state] of states) {
+      if (state.reported) {
+        asksFirst(link, state);
+      }
+    }
 
-    if (
-      !state.reported &&
-      now - state.since >= LATE_MS &&
-      now - loadedAt.at >= LATE_MS
-    ) {
-      state.reported = true;
+    for (const [link, state] of states) {
+      if (now - state.since >= LATE_MS && now - loadedAt.at >= LATE_MS) {
+        state.done = true;
 
-      ctx.report(link, RULE_ID, {
-        data: {
-          fragment: decode(fragment),
-          text: textOf(link),
-          where: describe(link),
-        },
-        reason:
-          prefixed === null
-            ? "no element on the page has this id"
-            : PREFIXED_REASON,
-        rule: RULE_ID,
-        tier: "review",
-      });
+        if (!state.reported && asksFirst(link, state)) {
+          state.reported = true;
+          report(link, state);
+        }
+      }
     }
   };
 
@@ -366,7 +414,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     let wait = Number.POSITIVE_INFINITY;
 
     for (const state of states.values()) {
-      if (!state.reported) {
+      if (!state.done) {
         wait = Math.min(
           wait,
           Math.max(state.since, loadedAt.at) + LATE_MS - now
@@ -421,10 +469,11 @@ const watch = (ctx: LiveContext): (() => void) => {
       }
     }
 
+    ask(now);
     later(now);
 
     for (const link of waiting) {
-      if (visited.has(link) && states.get(link)?.reported !== false) {
+      if (visited.has(link) && states.get(link)?.done !== false) {
         waiting.delete(link);
       }
     }
@@ -498,7 +547,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.win.setTimeout(
       ctx.guard(() => {
         if (event.defaultPrevented) {
-          handled.add(link);
+          handled.add(attrOf(link, "href") ?? "");
           request(0);
         }
       }),

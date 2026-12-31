@@ -46,6 +46,14 @@ describe("target size of stretched links", () => {
       '<style>.dot::after { content: ""; position: absolute; inset: 0; background: #ddd }</style><button class="dot" data-expect="target:certain" aria-label="Mute" style="position: relative; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
     ],
     [
+      "fails small bars drawn by a pseudo-element behind them (bonprix.sk)",
+      `<style>.bar { position: relative; width: 18px; height: 5px; border: 0; padding: 0; background: none } .bar::before { content: ""; position: absolute; inset: 3px 0 0; z-index: -1; background: #888 }</style><div style="display: flex; gap: 3px">${'<button class="bar" data-expect="target:certain" aria-label="Photo"></button>'.repeat(2)}</div>`,
+    ],
+    [
+      "asks about small bars whose pseudo-element behind them is larger",
+      `<style>.bar { position: relative; width: 18px; height: 5px; border: 0; padding: 0; background: none } .bar::before { content: ""; position: absolute; inset: -12px 0; z-index: -1; background: #888 }</style><div style="display: flex; gap: 3px">${'<button class="bar" data-expect="target:review" aria-label="Photo"></button>'.repeat(2)}</div>`,
+    ],
+    [
       "asks when a turned pseudo-element may reach past the button",
       '<style>.dot::after { content: ""; position: absolute; inset: -20px; transform: rotate(10deg) }</style><button class="dot" data-expect="target:review" aria-label="Mute" style="position: relative; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
     ],

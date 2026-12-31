@@ -175,6 +175,36 @@ describe("targets", () => {
     expect(sizes).toContain("2.5.5");
   });
 
+  it.each([
+    ["hides its other slides", "hidden", 1, "review"],
+    ["scrolls to its other slides", "auto", 1, "review"],
+    ["has one slide", "hidden", 0, "certain"],
+  ])(
+    "judges thin bars right under a carousel that %s (vans.com.br)",
+    async (_, overflow, more, tier) => {
+      const slide = `<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>`;
+      const bar = `<button data-expect="target:${tier}" aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button>`;
+
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="display: flex; overflow: ${overflow}; scrollbar-width: none">${slide.repeat(1 + more)}</div><div style="display: flex">${bar.repeat(2)}</div></section>`;
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["shows less than half of", "180px", "0", 'data-expect="target:certain"'],
+    ["hides", "180px", "140px", ""],
+  ])(
+    "judges a small link over a line that %s a long name (valheim.weirdgloop.org)",
+    async (_, width, indent, verdict) => {
+      document.body.innerHTML = `<section style="width: 80px; margin: 40px 8px"><a ${verdict} href="/tree" style="display: block; height: 14px; background: #ddd">Tree</a><div style="overflow: hidden; height: 14px"><a href="/user" style="display: block; width: ${width}; height: 14px; margin-left: ${indent}; background: #ccc">Long name</a></div></section>`;
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("asks about a small arrow in a group beside its combobox, and fails the same arrow beside a plain field (chakra-ui.com)", async () => {
     document.body.innerHTML = `${suggestField('role="combobox" aria-expanded="false"')}${suggestField('type="text"')}`;
     engine = await audit("aa", [target]);

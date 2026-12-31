@@ -83,6 +83,7 @@ type Entry = {
   href?: string | null;
   named?: string;
   clips?: Element[];
+  peeks?: boolean;
   grows: boolean;
   section: Element | undefined;
 };
@@ -1289,6 +1290,25 @@ const hitOf = (t: Entry, other: Entry): Spot => {
 
 const STILL: Spot = { x: 0, y: 0 };
 
+const peeksOut = (t: Entry): boolean => {
+  if (t.peeks === undefined) {
+    const clips = clipsOf(t).flatMap((node) => clipOf(node, t.reading) ?? []);
+    let shown = boxesOf(t);
+
+    for (const clip of clips) {
+      shown = shown.flatMap((box) => cutBy(box, clip));
+    }
+
+    t.peeks =
+      shown.length > 0 &&
+      clips.every(({ x, y }) => x?.scrolls !== true && y?.scrolls !== true) &&
+      !outside(t.el, rectOf(t), frameIn(t), t.reading) &&
+      !cutAway(t.el);
+  }
+
+  return t.peeks;
+};
+
 const shiftsOf = ([clip]: readonly Clip[]): Spot[] => {
   const xs = [clip?.x?.back ?? 0, clip?.x?.ahead ?? 0];
   const ys = [clip?.y?.back ?? 0, clip?.y?.ahead ?? 0];
@@ -1339,6 +1359,20 @@ const alwaysMeet = (pair: Pair): boolean =>
     )
   );
 
+const spans = (axis: Axis | null, size: number, view: number): boolean =>
+  axis === null ||
+  !axis.scrolls ||
+  !axis.moves ||
+  size >= Math.max(AA_SIZE * 2, Math.min(axis.hi - axis.lo, view) / 2);
+
+const fillsScroller = ({ h, w }: Entry, clips: readonly Clip[]): boolean =>
+  clips.every(
+    ({ x, y }) => spans(x, w, innerWidth) && spans(y, h, innerHeight)
+  );
+
+const meetsNow = (pair: Pair): boolean =>
+  boxesMeet(pair, STILL, STILL) || circlesMeet(pair, STILL, STILL);
+
 const togetherAt = (t: Entry, other: Entry): number => {
   const own = clipsBeside(t, other);
   const theirs = clipsBeside(other, t);
@@ -1353,14 +1387,13 @@ const togetherAt = (t: Entry, other: Entry): number => {
       return SEEN_TOGETHER;
     }
 
-    return seenThrough([...own, ...theirs], hitOf(t, other))
+    return seenThrough([...own, ...theirs], hitOf(t, other)) ||
+      (fillsScroller(t, own) && fillsScroller(other, theirs) && meetsNow(pair))
       ? MAYBE_TOGETHER
       : NEVER_TOGETHER;
   }
 
-  return boxesMeet(pair, STILL, STILL) || circlesMeet(pair, STILL, STILL)
-    ? SEEN_TOGETHER
-    : NEVER_TOGETHER;
+  return meetsNow(pair) ? SEEN_TOGETHER : NEVER_TOGETHER;
 };
 
 const PRESSED = [
@@ -1475,7 +1508,9 @@ const meetingOf = (
   ctx: RuleContext
 ): Meeting => {
   const taps =
-    live(other) && !adrift(t, other) ? tapsBeside(t, other, ctx) : "none";
+    (live(other) || peeksOut(other)) && !adrift(t, other)
+      ? tapsBeside(t, other, ctx)
+      : "none";
 
   return {
     taps,
@@ -2085,26 +2120,6 @@ const takesClicks = (style: CSSStyleDeclaration): boolean =>
   style.position === "absolute" &&
   style.pointerEvents !== "none";
 
-const pseudoAreas = (el: Element): (Box | null)[] =>
-  (["::before", "::after"] as const).flatMap((pseudo) => {
-    const style = getComputedStyle(el, pseudo);
-
-    if (!takesClicks(style)) {
-      return [];
-    }
-
-    const known =
-      style.visibility === "visible" &&
-      !style.zIndex.startsWith("-") &&
-      UNTURNED.every((name) => style.getPropertyValue(name) === "none");
-
-    return [
-      known
-        ? cutToClips(el, reachOfPseudo(el, "absolute", style), "absolute")
-        : null,
-    ];
-  });
-
 const holdsArea = (outer: Box, inner: Box): boolean =>
   outer.x <= inner.x + ROUND &&
   outer.y <= inner.y + ROUND &&
@@ -2116,6 +2131,31 @@ const areaOf = (el: Element): Box => {
 
   return { h: height, w: width, x, y };
 };
+
+const pseudoAreas = (el: Element): (Box | null)[] =>
+  (["::before", "::after"] as const).flatMap((pseudo) => {
+    const style = getComputedStyle(el, pseudo);
+
+    if (!takesClicks(style)) {
+      return [];
+    }
+
+    if (UNTURNED.some((name) => style.getPropertyValue(name) !== "none")) {
+      return [null];
+    }
+
+    const area = cutToClips(
+      el,
+      reachOfPseudo(el, "absolute", style),
+      "absolute"
+    );
+
+    if (style.visibility === "visible" && !style.zIndex.startsWith("-")) {
+      return [area];
+    }
+
+    return holdsArea(areaOf(el), area) ? [] : [null];
+  });
 
 const enlargedByPseudo = (el: Element): boolean =>
   pseudoAreas(el).some((area) => area === null || !holdsArea(areaOf(el), area));
