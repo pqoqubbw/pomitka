@@ -2227,6 +2227,18 @@ const cutToClips = (el: Element, area: DOMRect, position: string): Box => {
     }
 
     if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
+      const rect = node.getBoundingClientRect();
+
+      if (style.overflowX === "hidden") {
+        left = Math.max(left, rect.left);
+        right = Math.min(right, rect.right);
+      }
+
+      if (style.overflowY === "hidden") {
+        bottom = Math.min(bottom, rect.bottom);
+        top = Math.max(top, rect.top);
+      }
+
       break;
     }
 
@@ -2249,6 +2261,18 @@ const cutToClips = (el: Element, area: DOMRect, position: string): Box => {
 };
 
 const UNTURNED = ["clip-path", "filter", "rotate", "scale", "transform"];
+
+const SHIFT_ONLY = "matrix(1, 0, 0, 1, ";
+
+const isTurned = (style: CSSStyleDeclaration): boolean =>
+  UNTURNED.some((name) => {
+    const value = style.getPropertyValue(name);
+
+    return (
+      value !== "none" &&
+      !(name === "transform" && value.startsWith(SHIFT_ONLY))
+    );
+  });
 
 const takesClicks = (style: CSSStyleDeclaration): boolean =>
   style.content !== "none" &&
@@ -2285,7 +2309,7 @@ const pseudoAreas = (el: Element): (Box | null)[] =>
       return [];
     }
 
-    if (UNTURNED.some((name) => style.getPropertyValue(name) !== "none")) {
+    if (isTurned(style)) {
       return cutsOwnPseudos(el) ? [] : [null];
     }
 
@@ -2355,14 +2379,32 @@ const stillSmall = (t: Entry, limit: number, ctx: RuleContext): Box | null => {
 
 const spreadOf = (el: Element, limit: number): Box | null =>
   pseudoAreas(el).find(
-    (area) =>
-      area !== null &&
-      Math.min(area.w, area.h) >= limit - ROUND &&
-      holdsArea(area, areaOf(el))
+    (area) => area !== null && Math.min(area.w, area.h) >= limit - ROUND
   ) ?? null;
 
 const spreadsOver = (el: Element, limit: number): boolean =>
   spreadOf(el, limit) !== null;
+
+const sharesSpace = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+const underPseudo = (el: Element): boolean => {
+  const own = areaOf(el);
+
+  for (
+    let node = parentOf(el);
+    node !== null && node !== DOC.body(document);
+    node = parentOf(node)
+  ) {
+    if (
+      pseudoAreas(node).some((area) => area === null || sharesSpace(area, own))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const spreadsAbove = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
   if (
@@ -2377,7 +2419,8 @@ const spreadsAbove = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
 
   return (
     area !== null &&
-    !mightBeHidden(t.el, new DOMRect(area.x, area.y, area.w, area.h), ctx)
+    !mightBeHidden(t.el, new DOMRect(area.x, area.y, area.w, area.h), ctx) &&
+    !underPseudo(t.el)
   );
 };
 

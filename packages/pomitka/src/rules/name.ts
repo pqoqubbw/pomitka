@@ -30,6 +30,7 @@ import {
   hasAttrOf,
   matchesOf,
   parentOf,
+  insideClobbered,
 } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
 import { FIELD_TAGS } from "../core/keywords";
@@ -572,6 +573,7 @@ const drawnByStyles = (el: Element): boolean => {
     around !== null &&
     !isInvisible(around) &&
     getComputedStyle(el).pointerEvents !== "none" &&
+    !insideClobbered(el) &&
     around.querySelector(TICKED_ROLES) === null
   );
 };

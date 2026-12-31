@@ -413,7 +413,12 @@ const kindOf = (
   const below = extent.bottom - floor;
   const beside = extent.right - edge;
 
-  if (extent.left > edge - SLACK && CLIPS.has(style.overflowX)) {
+  if (
+    extent.left > edge - SLACK &&
+    CLIPS.has(style.overflowX) &&
+    leadingNumber(style.textIndent) > 0 &&
+    style.backgroundImage !== "none"
+  ) {
     return null;
   }
 
@@ -690,45 +695,75 @@ const isTeaser = (el: Element): boolean => {
   return false;
 };
 
-const PHOTO = "img, picture, svg";
+const PHOTO_HEIGHT = 80;
 
 const NAME_LENGTH = 100;
 
 const NAME_DEPTH = 4;
 
-const SHELLS = "body, main";
+const NAME_SHELLS = "body, main";
 
 const pageOf = ({ hash, href }: HTMLAnchorElement): string =>
   href.slice(0, href.length - hash.length);
 
-const namesPhotoLink = (el: Element): boolean => {
+const headsText = (photo: Element, text: DOMRect): boolean => {
+  const box = photo.getBoundingClientRect();
+
+  return (
+    box.height >= PHOTO_HEIGHT &&
+    box.bottom <= text.top + SLACK &&
+    box.left <= text.left + SLACK &&
+    box.right >= text.right - SLACK
+  );
+};
+
+const newPhotos = (): Map<Element, readonly Element[] | null> => new Map();
+
+const photosIn = (
+  around: Element,
+  ctx: RuleContext
+): readonly Element[] | null => {
+  const known = ctx.pass(`${RULE_ID}:photos`, newPhotos);
+  let photos = known.get(around);
+
+  if (photos === undefined) {
+    const links = [...around.querySelectorAll<HTMLAnchorElement>(LINKS)];
+    const [first] = links;
+
+    photos =
+      first === undefined ||
+      (leadsAway(first) &&
+        links.every((link) => pageOf(link) === pageOf(first)))
+        ? [...around.querySelectorAll("a img")]
+        : null;
+
+    known.set(around, photos);
+  }
+
+  return photos;
+};
+
+const namesPhotoLink = (el: Element, ctx: RuleContext): boolean => {
   if (textOf(el, NAME_LENGTH + 1).length > NAME_LENGTH) {
     return false;
   }
 
+  const box = el.getBoundingClientRect();
   let around = parentOf(el);
 
   for (
     let depth = 0;
-    around !== null && !around.matches(SHELLS) && depth < NAME_DEPTH;
+    around !== null && !around.matches(NAME_SHELLS) && depth < NAME_DEPTH;
     depth += 1
   ) {
-    const links = [...around.querySelectorAll<HTMLAnchorElement>(LINKS)].filter(
-      isRendered
-    );
-    const [first] = links;
+    const photos = photosIn(around, ctx);
 
-    if (first !== undefined) {
-      if (
-        !leadsAway(first) ||
-        links.some((link) => pageOf(link) !== pageOf(first))
-      ) {
-        return false;
-      }
+    if (photos === null) {
+      return false;
+    }
 
-      if (links.some((link) => link.querySelector(PHOTO) !== null)) {
-        return true;
-      }
+    if (photos.some((photo) => headsText(photo, box))) {
+      return true;
     }
 
     around = parentOf(around);
@@ -758,7 +793,7 @@ const reachable = (
     (around !== null && around.querySelector(TOGGLES) !== null) ||
     underLink(el, ctx) ||
     isTeaser(el) ||
-    namesPhotoLink(el)
+    namesPhotoLink(el, ctx)
   );
 };
 

@@ -2315,10 +2315,17 @@ const MEDIA: readonly EdgeCase[] = [
     why: "looks disabled",
   },
   {
-    expect: { "#t": "certain", "#u": "review", "#v": "review", "#w": "review" },
-    html: '<style>span{color:#bbb;font:14px sans-serif}a{color:#111}</style><ul style="background:#fff"><li class="card-zoom-disabled"><span id="t">Chairs</span><a href="#c">Chair</a></li><li class="card-disabled"><span id="u">Tables</span><a href="#d" style="pointer-events:none">Table</a></li><li class="disabled"><span id="v">Lamps</span><a href="#e">Lamp</a></li><li class="page-disabled"><a href="#f"><span id="w">Next</span></a></li></ul>',
+    expect: {
+      "#button": "review",
+      "#pager": "certain",
+      "#size": "review",
+      "#step": "review",
+      "#zoom": "certain",
+      "#zoom-link": "certain",
+    },
+    html: '<style>ul{background:#fff}span{color:#bbb;font:14px sans-serif}</style><ul><li class="ast-magnify-disabled"><span id="zoom">Chairs</span> <a href="/chair"><span id="zoom-link">Chair</span></a></li><li class="swiper swiper-navigation-disabled"><span id="pager">Lamps</span></li><li class="size-disabled"><span id="size">XL</span> <a href="/notify" style="color:#111">Notify me</a></li><li class="steps-item-disabled"><span id="step">Payment</span> <a href="/help" style="color:#111">Help</a></li><li><button type="button" class="map-zoom-disabled" style="background:#fff"><span id="button">Zoom in</span></button></li></ul>',
     name: "card whose class turns off one of its features (sersimo.ro)",
-    why: "t sits in a card with a working link, so only the zoom is off; u, v and w may be off themselves",
+    why: "a card without a photo zoom is still active; a size, a step or a zoom button that is off is exempt",
   },
   {
     expect: { "#t": "review" },

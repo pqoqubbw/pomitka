@@ -301,6 +301,12 @@ const ALT_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none" },
+    html: `<img id="a" src="/gallery/50%-off.jpeg" alt="2c4dcdc1-2e96-4798-8ce5-d20414fcb97f" width="20" height="20">`,
+    name: "random id as alt with a stray percent sign in the file name",
+    why: "the file name cannot be decoded and differs from the alt",
+  },
+  {
+    expect: { "#a": "none" },
     html: `<img id="a" src="/img/94251e110d24a4c2b6e6ce76e7203374" alt="94251e110d24a4c2b6e6ce76e7203374" aria-label="Nyhavn" width="20" height="20">`,
     name: "hash alt overridden by aria-label",
     why: "ACT 9eb3f6 inapplicable example 4: alt is not the name",

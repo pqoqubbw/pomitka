@@ -418,8 +418,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` fails a small button that cuts off its own rotated or scaled `::before` or `::after`. It used to ask whether that part makes the button larger, 97 times on woah.org.
 - `name` fails an unnamed checkbox or radio button at `opacity: 0` whose visible box is only drawn by CSS (skapiec.pl). It used to ask.
 - `alt-text` fails a file name made of a random id, such as `2c4dcdc1-2e96-4798-8ce5-d20414fcb97f.jpeg`.
-- `clipped-text` no longer asks about a cut product name under a photo that links to the product, or about a word moved out of its box to show a logo instead.
-- Contrast no longer takes text for disabled because a class such as `ast-magnify-disabled` turns off one feature of its card (sersimo.ro). When the card has a working link, pale text in it fails.
+- `clipped-text` no longer asks about a cut product name under a photo that links to the product, or about a word moved out of its box by `text-indent` to show a background picture instead.
+- Contrast no longer takes a card for disabled because a class such as `ast-magnify-disabled` or `swiper-navigation-disabled` turns off one of its features. Pale text in it now fails (sersimo.ro).
+- `target` measures a `::before` or `::after` centered with `transform: translate(-50%, -50%)`, a common way to enlarge a small button, instead of asking about it.
 
 ## 0.0.4 (2026-12-26)
 

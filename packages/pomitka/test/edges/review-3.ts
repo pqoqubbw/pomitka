@@ -262,8 +262,8 @@ const FIXED =
 const excerpt = (id: string): string =>
   `<div><p id="${id}" style="width:240px;height:40px;margin:0;overflow:hidden;font:14px/20px sans-serif">${LONG} ${LONG} ${LONG}</p></div>`;
 
-const photoLink = (href: string): string =>
-  `<a href="${href}"><img src="${PIXEL}" alt="" width="20" height="20"></a>`;
+const photoLink = (href: string, size = 90): string =>
+  `<a href="${href}" style="display: block; font-size: 0"><img src="${PIXEL}" alt="" width="${size}" height="${size}"></a>`;
 
 const LONG_NAME = "Coat with a warm hood and two deep pockets ".repeat(4);
 
@@ -320,32 +320,52 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: {
+      "#icon": "review",
       "#item": "none",
       "#long": "review",
       "#plain": "review",
       "#same": "review",
       "#shared": "review",
+      "#titled": "none",
+      "#wide": "review",
     },
     html: [
-      ["item", photoLink("/coat"), "Coat"],
-      ["long", photoLink("/coat"), LONG_NAME],
-      ["plain", '<a href="/authors">Staff</a>', "Coat"],
-      ["same", photoLink("#coat"), "Coat"],
-      ["shared", `${photoLink("/coat")}${photoLink("/hat")}`, "Coat"],
+      ["item", photoLink("/coat"), "Coat", 90],
+      [
+        "titled",
+        `${photoLink("/coat")}</div><div><a href="/coat">Buy</a>`,
+        "Coat",
+        90,
+      ],
+      ["long", photoLink("/coat"), LONG_NAME, 90],
+      ["plain", '<a href="/authors">Staff</a>', "Coat", 90],
+      ["same", photoLink("#coat"), "Coat", 90],
+      ["shared", `${photoLink("/coat")}${photoLink("/hat")}`, "Coat", 90],
+      ["icon", photoLink("/help", 20), "Refund", 20],
+      ["wide", photoLink("/dashboard"), "Your card was declined", 140],
     ]
       .map(
-        ([id, links, name]) =>
-          `<ul><li><div>${links}</div><div><p id="${id}" style="width: 60px; height: 16px; font: 14px/16px sans-serif; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1">${name} with a warm hood</p></div></li></ul>`
+        ([id, links, name, width]) =>
+          `<ul><li><div>${links}</div><header><p id="${id}" style="width: ${width}px; height: 16px; margin: 0; font: 14px/16px sans-serif; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1">${name} with a warm hood and pockets</p></header></li></ul>`
       )
       .join(""),
-    name: "cut product name beside the photo that links to the product (mac-house.co.jp)",
-    why: "the linked page shows the name; a long text, a link without a photo, a link to the same page and two products do not prove it",
+    name: "cut product name under the photo that links to the product (mac-house.co.jp)",
+    why: "the linked page shows the name; a long text, a link without a photo, a link to the same page, two products, an icon and a logo above a wider text do not prove it",
   },
   {
-    expect: { "#logo": "none", "#word": "review" },
-    html: `<span id="logo" style="display: block; width: 120px; height: 30px; font: 20px/30px sans-serif; overflow: hidden; white-space: nowrap; text-indent: 100%; background: url(&quot;${PIXEL}&quot;)">Clarks</span><span id="word" style="display: block; width: 120px; height: 30px; font: 20px/30px sans-serif; overflow: hidden; white-space: nowrap; text-indent: 80%">Clarks</span>`,
+    expect: { "#bare": "review", "#logo": "none", "#word": "review" },
+    html: [
+      ["logo", `text-indent: 100%; background: url(&quot;${PIXEL}&quot;)`],
+      ["bare", "text-indent: 100%"],
+      ["word", `text-indent: 80%; background: url(&quot;${PIXEL}&quot;)`],
+    ]
+      .map(
+        ([id, css]) =>
+          `<span id="${id}" style="display: block; width: 120px; height: 30px; font: 20px/30px sans-serif; overflow: hidden; white-space: nowrap; ${css}">Clarks</span>`
+      )
+      .join(""),
     name: "word pushed out of its box in favor of a picture (clarks.co.jp)",
-    why: "nobody sees a part of the word, the picture shows it",
+    why: "the picture shows the word; without a picture or with a part of the word in sight, the text is cut",
   },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review", "#d": "review" },
