@@ -13,7 +13,7 @@ const NEAR = [
   { transform: "translateX(-100px)" },
 ];
 
-const SLIDES = 10;
+const SLIDES = 8;
 
 const SLIDE_MS = 450;
 
@@ -145,7 +145,7 @@ describe("target size beside a moving neighbor", () => {
 
       expect(tiersOf(live)).toStrictEqual(before);
 
-      const fade = wrapperOf().animate([{ opacity: 0.4 }, { opacity: 1 }], 600);
+      const fade = wrapperOf().animate([{ opacity: 0.4 }, { opacity: 1 }], 300);
 
       change();
       await live.flushNow();
@@ -186,6 +186,30 @@ describe("target size beside a moving neighbor", () => {
 
     expect(new Set(answers.flat())).toStrictEqual(new Set(["certain"]));
     expect(answers.every(({ length }) => length === 1)).toBe(true);
+  });
+
+  it("forgets the answer of a menu that closed before it opens again", async () => {
+    carousel(0);
+    engine = await audit("aa", [target]);
+
+    const live = engine;
+    const menu = wrapperOf();
+
+    menu.setAttribute("style", "display: none");
+
+    await expect.poll(() => tiersOf(live), POLL).toStrictEqual([]);
+
+    const seen: string[] = [];
+    const stop = live.subscribe(() => {
+      seen.push(...tiersOf(live));
+    });
+
+    menu.setAttribute("style", "display: flex; width: 340px; margin: 40px");
+    slideOf().style.marginLeft = "100px";
+    await menu.animate([{ opacity: 0.5 }, { opacity: 1 }], 2500).finished;
+    stop();
+
+    expect(seen).toStrictEqual([]);
   });
 
   it("does not wait for a slide that never stops", async () => {

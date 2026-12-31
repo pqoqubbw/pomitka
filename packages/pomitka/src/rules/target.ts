@@ -3806,9 +3806,6 @@ type Answers = WeakMap<Element, Told>;
 
 const ANSWERS = new WeakMap<RuleContext, Answers>();
 
-const answersIn = (ctx: RuleContext): Answers =>
-  ANSWERS.get(ctx) ?? new WeakMap();
-
 const GLIDE_MS = 3000;
 
 const GLIDE_SLACK_MS = 50;
@@ -4208,6 +4205,22 @@ const scan = function* scan(
   return true;
 };
 
+const answersFor = (
+  { reread }: Damage,
+  { byEl }: State,
+  ctx: RuleContext
+): Answers => {
+  const answers = ANSWERS.get(ctx) ?? new WeakMap<Element, Told>();
+
+  for (const el of reread) {
+    if (!byEl.has(el)) {
+      answers.delete(el);
+    }
+  }
+
+  return answers;
+};
+
 const region = function* region(
   changed: readonly Element[],
   removed: readonly Node[],
@@ -4263,10 +4276,11 @@ const region = function* region(
 
   state.memo = null;
 
+  const answers = answersFor(damage, state, ctx);
+
   yield* refresh(state, damage, judged, reading, ctx);
 
   const indexFor = indexer(state.indexes, () => state.byEl.values());
-  const answers = answersIn(ctx);
   const findings: Finding[] = [];
   const owners = new Set(damage.reread);
   const kept = new Map<Element, Element>();
