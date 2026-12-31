@@ -72,6 +72,8 @@ import {
   staysAside,
   sweptPseudo,
   unseen,
+  wakers,
+  wakes,
   GRADIENT_LAYER,
   SHADOW_SPLIT,
   visibleShadow,
@@ -1402,8 +1404,19 @@ const stirsIn = (el: Element): Animation[] =>
       );
     });
 
+const UNCLIPPING = ["clip", "clipPath"] as const;
+
+const staysHidden = (el: Element, names: readonly string[]): boolean =>
+  !wakes(
+    stirsIn(el).map(({ effect }) =>
+      effect instanceof KeyframeEffect ? effect.getKeyframes() : []
+    ),
+    names
+  );
+
 const ghost = (el: Element, style: CSSStyleDeclaration): boolean =>
-  (unseen(style) || clippedAway(style)) && stirsIn(el).length === 0;
+  (unseen(style) && staysHidden(el, wakers(style))) ||
+  (clippedAway(style) && staysHidden(el, UNCLIPPING));
 
 const newStirred = (): Map<Element, boolean> => new Map();
 

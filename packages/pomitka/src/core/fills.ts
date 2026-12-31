@@ -5620,13 +5620,29 @@ const slidesBy = (
 
 const FADING = ["opacity", "visibility"] as const;
 
+const SIZING = ["scale", "transform"] as const;
+
+const wakers = (style: CSSStyleDeclaration): readonly string[] =>
+  vanishes(style) || style.visibility === "hidden" ? FADING : SIZING;
+
+const wakes = (
+  motions: readonly (readonly object[])[],
+  names: readonly string[]
+): boolean =>
+  motions
+    .flat()
+    .some((keys) =>
+      Object.keys(keys).some(
+        (name) => name.startsWith("--") || names.includes(name)
+      )
+    );
+
 const dormant = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
 ): boolean =>
-  unseen(style) &&
-  !moves(motionsOf(host, style, pseudo), [...FADING, "scale", "transform"]);
+  unseen(style) && !wakes(motionsOf(host, style, pseudo), wakers(style));
 
 const placesFor = (
   host: Element,
@@ -6934,6 +6950,11 @@ const guess = (painted: Painted, item: Maybe): void => {
   painted.maybe.push({ ...item, front: frontOf(painted, item) });
 };
 
+const SHUT = 0.98;
+
+const shuts = (hull: readonly Rgba[]): boolean =>
+  hull.length > 0 && hull.every((color) => color.a >= SHUT);
+
 const hullPlaced = (
   painted: Painted,
   fill: Fill,
@@ -6951,7 +6972,7 @@ const hullPlaced = (
         )
       : null;
 
-  if (hull === null) {
+  if (hull === null || (above && !fill.masked && shuts(hull))) {
     return false;
   }
 
@@ -7713,6 +7734,8 @@ export {
   swollen,
   tornOf,
   unseen,
+  wakers,
+  wakes,
   vanishes,
   haloBands,
   castBands,

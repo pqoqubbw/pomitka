@@ -1838,4 +1838,36 @@ describe("contrast of text beside decoration that never reaches it", () => {
       )
     ).resolves.toStrictEqual({ stuck: "review" });
   });
+
+  it("skips a page loader that keeps spinning after it is hidden (frigelar.com.br)", async () => {
+    await expect(
+      verdicts(
+        `@keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes blink { to { opacity: 1; } }
+        .page { position: relative; width: 300px; height: 90px; }
+        .page::after { content: ""; position: absolute; inset: 0; z-index: 99; margin: auto; width: 60px; height: 60px; border: 4px solid #155dfc; border-radius: 50%; opacity: 0; visibility: hidden; animation: spin 1s linear infinite; }
+        .shown::after { visibility: visible; animation: blink 1s linear infinite; }
+        .bar { position: fixed; top: 0; left: 0; z-index: 10; margin: 0; width: 300px; line-height: 60px; text-align: center; }`,
+        `<div class="page"><p id="pinned" class="bar" style="background: #fff; color: #333">Contact us</p></div>
+        <div class="page paper"><p id="spun" style="color: #ccc; padding-top: 36px; text-align: center">Contact us</p></div>
+        <div class="page paper shown"><p id="blinks" style="color: #ccc; padding-top: 36px; text-align: center">Contact us</p></div>`
+      )
+    ).resolves.toStrictEqual({
+      blinks: "review",
+      pinned: "pass",
+      spun: FAILS,
+    });
+  });
+
+  it("asks about text under the solid end of a fade, where nobody sees it (finanzero.com.br)", async () => {
+    await expect(
+      verdicts(
+        `.card { position: relative; width: 300px; height: 160px; background: #f6f6f6; }
+        .card::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, #fff 50%, rgba(255, 255, 255, 0) 100%); }
+        .card > p { position: absolute; margin: 0; color: #05bcb4; }`,
+        `<div class="card"><p id="gone" style="top: 110px">Read the story</p></div>
+        <div class="card"><p id="faded" style="top: 20px">Read the story</p></div>`
+      )
+    ).resolves.toStrictEqual({ faded: "certain", gone: "review" });
+  });
 });
