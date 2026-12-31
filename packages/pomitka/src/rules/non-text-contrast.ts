@@ -3078,7 +3078,9 @@ const logoLike = (control: Element, graphic: Element): boolean => {
     return true;
   }
 
-  for (let at = flatParentOf(graphic); at && at !== control;) {
+  let at = graphic === control ? null : flatParentOf(graphic);
+
+  while (at !== null && at !== control) {
     if (namesLogo(at) || namesBrand(at, BRAND_SLOT)) {
       return true;
     }

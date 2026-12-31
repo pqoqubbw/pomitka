@@ -90,8 +90,12 @@ describe("a small button on top of a photo link", () => {
       `<style>.hood::before { content: ""; position: absolute; inset: -8px }</style>${badge("left: 0; top: 0; width: 60px; height: 20px")}<div class="hood" style="${AT}">${heart("target:review", "display: block; position: relative")}</div>`,
     ],
     [
-      "asks when the link lets the clicks through",
-      `<style>section > a { pointer-events: none }</style>${badge("left: 0; top: 0; width: 60px; height: 20px")}${heart("target:review", AT)}`,
+      "passes when the link lets the clicks through (retext.ai)",
+      `<style>section > a { pointer-events: none }</style>${badge("left: 0; top: 0; width: 60px; height: 20px")}${heart("", AT)}`,
+    ],
+    [
+      "asks when only a pseudo-element of the link takes the clicks",
+      `<style>section > a { pointer-events: none } section > a::after { content: ""; position: absolute; inset: 0; pointer-events: auto }</style>${heart("target:review", AT)}`,
     ],
     [
       "asks when a raised pseudo-element of the link may lie over the wrapper",

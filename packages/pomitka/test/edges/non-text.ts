@@ -1364,6 +1364,18 @@ const ICONS: readonly EdgeCase[] = [
     why: "a logout icon and an icon in the brand color are no logos: #eee on white",
   },
   {
+    expect: { "#a": "certain", "#b": "none" },
+    html: page(
+      `<style>.glyph::before{content:"\\e801";font:20px/20px "ftwp-icon"}</style>
+      <div class="wp-custom-logo">
+        <button id="a" class="glyph" aria-label="Expand" style="${ICON_BUTTON}color:#999"></button>
+        <button id="b" class="glyph site-logo" aria-label="Acme" style="${ICON_BUTTON}color:#999"></button>
+      </div>`
+    ),
+    name: "icon a button draws in ::before on a page whose body names a logo (apecollector.io)",
+    why: "WordPress puts wp-custom-logo on the body, which says nothing about the icons on the page",
+  },
+  {
     expect: {
       "#t": "review",
       "#low": "certain",

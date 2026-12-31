@@ -38,7 +38,7 @@ import { reachOfPseudo } from "../core/fills";
 import { glidesFor } from "../core/glide";
 import { escapeOf, holds } from "../core/holds";
 import { hoverPoints } from "../core/hover";
-import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
+import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS, PSEUDOS } from "../core/keywords";
 import { recheckLater, remeasureLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
@@ -1501,6 +1501,15 @@ const clearPair = (
 
 type Meeting = { taps: Taps; together: number };
 
+const takesPointer = (el: Element, pseudo?: string): boolean =>
+  getComputedStyle(el, pseudo).pointerEvents !== "none";
+
+const untouchable = ({ el }: Entry): boolean =>
+  !takesPointer(el) &&
+  takesPointer(DOC.body(document)) &&
+  !PSEUDOS.some((pseudo) => takesPointer(el, pseudo)) &&
+  ![...el.querySelectorAll("*")].some((part) => takesPointer(part));
+
 const meetingOf = (
   t: Entry,
   other: Entry,
@@ -1508,7 +1517,7 @@ const meetingOf = (
   ctx: RuleContext
 ): Meeting => {
   const taps =
-    (live(other) || peeksOut(other)) && !adrift(t, other)
+    (live(other) || peeksOut(other)) && !untouchable(other) && !adrift(t, other)
       ? tapsBeside(t, other, ctx)
       : "none";
 
