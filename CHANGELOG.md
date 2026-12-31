@@ -411,6 +411,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` keeps its verdict for a marquee item that is half out of its strip while a sticky header sits below the strip. On sbcollection.co.in the items changed between a failure and a question as they moved.
 - `non-text-contrast` checks an icon that a control draws in its own `::before` on pages whose `<body>` has a class such as `wp-custom-logo`. WordPress adds that class to every site with a logo, and the rule took all such icons for logos and stayed silent (apecollector.io).
 - `target` no longer counts a neighbor with `pointer-events: none`, such as the column titles in the footer of retext.ai, which fold a list only on phones. The links below them failed.
+- `target` asks about a low link inside a taller element with a role such as `menuitem` only when that element can take a click or focus. It asked 27 times about the footer of endava.com, where each link sits in an `<li role="menuitem">` that does nothing.
 
 ## 0.0.4 (2026-12-26)
 

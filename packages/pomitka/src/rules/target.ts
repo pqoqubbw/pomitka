@@ -1438,19 +1438,20 @@ const inPanelOf = (el: Element, tab: Element): boolean => {
   );
 };
 
-const around = (t: Entry, other: Entry): boolean =>
+const around = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
   other.el.contains(t.el) &&
   !inPanelOf(t.el, other.el) &&
   (!matchesOf(t.el, TOGGLES) || matchesOf(other.el, GOES)) &&
   Math.max(other.w - t.w, other.h - t.h) >= AA_SIZE * 2 &&
   matchesOf(other.el, PRESSED) &&
+  !mayIgnoreClicks(other.el, ctx) &&
   !sameDestination(t, other) &&
   getComputedStyle(t.el).pointerEvents !== "none";
 
-const unrelated = (t: Entry, other: Entry): boolean =>
+const unrelated = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
   !other.el.isConnected ||
   frameIn(other) !== frameIn(t) ||
-  (other.el.contains(t.el) && !around(t, other)) ||
+  (other.el.contains(t.el) && !around(t, other, ctx)) ||
   t.el.contains(other.el);
 
 const unlaid = (t: Entry, other: Entry): boolean => {
@@ -1548,7 +1549,7 @@ const conflictOf = (
     )) {
       const reach = seen.has(other) ? 0 : reachOf(t, other);
 
-      if (reach === 0 || unrelated(t, other)) {
+      if (reach === 0 || unrelated(t, other, ctx)) {
         continue;
       }
 
