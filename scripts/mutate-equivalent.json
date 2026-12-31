@@ -284,8 +284,8 @@
   {
     "file": "target",
     "kind": "guard",
-    "source": "if (twins === undefined && index.names.size === 0) { return false; }",
-    "reason": "Without a link to the same address, a lookup in an empty map of names finds nothing, so the function returns false either way. The guard only saves computing the name."
+    "source": "if (twins === undefined && index.names.size === 0) { return null; }",
+    "reason": "Without a link to the same address, a lookup in an empty map of names finds nothing, so the function returns null either way. The guard only saves computing the name."
   },
   {
     "file": "target",
