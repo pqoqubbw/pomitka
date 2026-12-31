@@ -20,6 +20,9 @@ const columnOf = (room: number, list: string): string => `
   <nav>${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="" ')}</nav>
   <main style="display: flex; height: 4000px; align-items: flex-start"><div style="width: 300px; height: ${room}px"><aside><p style="margin: 0; height: 1500px">Popular recipes</p><div style="${list}">${DRAWER_LINKS.replaceAll(/ style="[^"]*"/gu, "")}</div></aside></div></main>`;
 
+const swatch = (name: string, tier: string): string =>
+  `<button type="button" aria-label="${name}" data-expect="target:${tier}" style="display: block; width: 16px; height: 16px; padding: 0; border: 0; background: #d6d0c4"></button>`;
+
 const productCard = (name: string): string =>
   `<div style="flex: none; width: 200px"><a href="/${name}" style="display: block; height: 150px">${name}</a><a href="/${name}" style="display: block; width: 60px; height: 12px; margin-top: 30px; font: 12px/12px sans-serif">${name}</a><a href="/save/${name}" data-expect="target:certain" style="display: block; width: 60px; height: 12px; margin-top: 4px; font: 12px/12px sans-serif">Save</a></div>`;
 
@@ -1513,6 +1516,24 @@ describe("targets", () => {
         <a data-expect="target:review" href="/two" aria-label="Two" style="display: inline-block; width: 16px; height: 14px; background: #222"></a>
       </div>
       <div style="margin-top: -14px; background: #fff; font: 16px/20px sans-serif">Read the latest news from our team</div>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("compares paint order inside a reordered flex column, so a photo under small swatches covers nothing (baby-dump.nl)", async () => {
+    document.body.innerHTML = `
+      <div style="display: flex">
+        <div style="order: 1; position: relative; width: 200px; height: 80px">
+          <div style="position: relative; z-index: 1; width: 200px; height: 80px; background: #eee"></div>
+          <div style="position: absolute; z-index: 10; top: 0; left: 0">${swatch("Sand", "certain")}${swatch("Mint", "certain")}</div>
+        </div>
+      </div>
+      <div style="display: flex; margin-top: 20px">
+        <div style="order: 2; width: 200px; height: 40px; margin-left: -200px; background: #eee"></div>
+        <div style="order: 1; width: 200px">${swatch("Rose", "review")}${swatch("Plum", "review")}</div>
+      </div>`;
 
     engine = await audit("aa", [target]);
 
