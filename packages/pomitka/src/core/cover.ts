@@ -67,6 +67,7 @@ import { indexed, times } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   beforeEither,
+  boxedApart,
   foreAbove,
   CLEAR,
   commonOf,
@@ -3666,6 +3667,7 @@ const below = (painter: Painter, query: Query): boolean =>
     query.mixed !== true &&
     (painter.plain ??= plainOf(painter.style))) ||
     (query.self !== undefined &&
+      (query.mixed !== true || boxedApart(painter.el, query.self.el)) &&
       (!painter.fore || foresUnder(painter.el, query.self.el)) &&
       (painter.order < query.after
         ? !paintsAbove(painter.el, query.self.el)

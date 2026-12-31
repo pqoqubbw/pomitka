@@ -1540,6 +1540,27 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("asks when display: contents or a slot stands between a reordered row and its items", async () => {
+    document.body.innerHTML = `
+      <div style="display: flex">
+        <div style="display: contents"><div style="order: 2; width: 200px; height: 40px; margin-left: -200px; background: #eee"></div></div>
+        <div style="order: 1; width: 200px">${swatch("Rose", "review")}${swatch("Plum", "review")}</div>
+      </div>
+      <div id="host" style="display: flex; margin-top: 20px">
+        <div style="order: 2; width: 200px; height: 40px; margin-left: -200px; background: #eee"></div>
+        <div style="order: 1; width: 200px">${swatch("Sand", "review")}${swatch("Mint", "review")}</div>
+      </div>`;
+
+    document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" })
+      .append(document.createElement("slot"));
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("asks about small links under a block that follows them and covers them whole", async () => {
     document.body.innerHTML = `
       <div style="padding-top: 20px">

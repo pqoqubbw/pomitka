@@ -2255,6 +2255,8 @@ const topsLines = (
   FLEX.test(hostStyle.display) &&
   hostStyle.flexDirection === "row" &&
   hostStyle.flexWrap === "wrap" &&
+  hostStyle.writingMode === "horizontal-tb" &&
+  host.clientWidth > 0 &&
   !mixedRow(host, style) &&
   fillsFlexLine(host, hostStyle, style);
 
