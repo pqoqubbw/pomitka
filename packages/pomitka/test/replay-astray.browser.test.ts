@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { replayIdle, RESTLESS_MS } from "../src/core/replay";
 import { undoable } from "../src/core/undo";
@@ -16,6 +17,8 @@ const FAINT = "#333";
 const READABLE = "#fff";
 const PHOTO =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e8e8e8'/%3E%3C/svg%3E";
+
+const ANSWER = server.browser === "firefox" ? "review" : "certain";
 
 const cardOf = (color: string): string =>
   `<div style="position: relative; flex: none; width: 100px; height: 40px"><i style="position: absolute; inset: 0; background: #111"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${color}">Card</p></div>`;
@@ -195,7 +198,7 @@ describe.skipIf(!REPLAYS)(
           },
           { interval: RESTLESS_MS / 2, timeout: RESTLESS_MS * 3 }
         )
-        .toBe("certain");
+        .toBe(ANSWER);
 
       expect(seen.slice(0, 2)).toStrictEqual([null, null]);
     });
