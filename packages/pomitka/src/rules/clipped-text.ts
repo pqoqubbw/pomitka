@@ -510,11 +510,11 @@ const CARD_DEPTH = 6;
 
 const PSEUDOS = ["::before", "::after"] as const;
 
-const spansBox = (outer: DOMRect, inner: DOMRect): boolean =>
+const spansMost = (outer: DOMRect, inner: DOMRect): boolean =>
   outer.left <= inner.left + SLACK &&
-  outer.top <= inner.top + SLACK &&
   outer.right >= inner.right - SLACK &&
-  outer.bottom >= inner.bottom - SLACK;
+  Math.min(outer.bottom, inner.bottom) - Math.max(outer.top, inner.top) >
+    inner.height / 2;
 
 const takesClicks = (style: CSSStyleDeclaration): boolean =>
   style.position === "absolute" &&
@@ -526,7 +526,7 @@ const takesClicks = (style: CSSStyleDeclaration): boolean =>
 const spreadsOver = (link: Element, box: DOMRect, ctx: RuleContext): boolean =>
   isRendered(link) &&
   ((takesClicks(styleOf(link)) &&
-    spansBox(link.getBoundingClientRect(), box)) ||
+    spansMost(link.getBoundingClientRect(), box)) ||
     (mayHavePseudos(link, ctx) &&
       PSEUDOS.some((pseudo) => {
         const style = getComputedStyle(link, pseudo);
@@ -534,7 +534,7 @@ const spreadsOver = (link: Element, box: DOMRect, ctx: RuleContext): boolean =>
         return (
           style.content !== "none" &&
           takesClicks(style) &&
-          spansBox(reachOfPseudo(link, "absolute", style), box)
+          spansMost(reachOfPseudo(link, "absolute", style), box)
         );
       })));
 
