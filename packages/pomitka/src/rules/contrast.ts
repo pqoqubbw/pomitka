@@ -17880,6 +17880,10 @@ const LAZY_FILL_NAMES = [
   "data-lazy-background",
 ];
 
+const LAZY_STYLE_NAMES = ["data-lazy-style", "data-style"];
+
+const FILLS_LATER = /(?:^|;)\s*background(?:-image)?\s*:[^;]*url\(/iu;
+
 const LAZY_SOURCE_NAMES = ["data-image-src", "data-lazy-src", "data-src"];
 
 const anyOf = (names: readonly string[]): string =>
@@ -17887,7 +17891,7 @@ const anyOf = (names: readonly string[]): string =>
 
 const LAZY_BOX = '[class*="lazy" i], [uk-img], [data-uk-img], [data-parallax]';
 
-const LAZY_FILLS = `:is(${anyOf(LAZY_FILL_NAMES)}, ${LAZY_BOX}):not(audio, embed, iframe, img, script, source, video)`;
+const LAZY_FILLS = `:is(${anyOf([...LAZY_FILL_NAMES, ...LAZY_STYLE_NAMES])}, ${LAZY_BOX}):not(audio, embed, iframe, img, script, source, video)`;
 
 const PICTURE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
 
@@ -18013,6 +18017,7 @@ const namesFill = (el: Element): boolean =>
   [...LAZY_FILL_NAMES, ...LAZY_SOURCE_NAMES].some((name) =>
     PICTURE_FILE.test(attrOf(el, name) ?? "")
   ) ||
+  LAZY_STYLE_NAMES.some((name) => FILLS_LATER.test(attrOf(el, name) ?? "")) ||
   (matchesOf(el, LAZY_BOX) &&
     (namesBackground(el) ||
       LAZY_SOURCE_NAMES.some((name) =>

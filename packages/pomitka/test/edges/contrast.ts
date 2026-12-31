@@ -1287,6 +1287,12 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#ababab"><div style="position:absolute;inset:0"><div data-lazy-style="background-image: url('/a.jpg');" style="height:200px"></div></div><h2 id="t" style="position:relative;z-index:5;margin:0;font:600 16px Arial;color:#fff">Tiara Beach</h2></div>`,
+    name: "tile whose photo waits in data-lazy-style (eximtours.cz)",
+    why: "the style the page applies on scroll names a picture",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<div style="background:#fff"><div class="shop_lazy" data-background-img-lazy="https://shop.test/img/footer.jpg" style="width:600px;height:200px"><div id="t" style="font:30px Arial;color:#fefefe">Shop news</div></div></div>`,
     name: "parfumdo.com title in a lazy box that names its background in its own attribute",
     why: "a script puts the photo from the data attribute behind the title",
