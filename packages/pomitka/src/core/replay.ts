@@ -73,7 +73,6 @@ import {
   sweptPseudo,
   unseen,
   wakers,
-  wakes,
   GRADIENT_LAYER,
   SHADOW_SPLIT,
   visibleShadow,
@@ -151,7 +150,7 @@ import {
   whenStill,
 } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
-import { everlasting, keysIn, pulsesOf } from "./pulse";
+import { everlasting, keysIn, pulsesOf, wakes } from "./pulse";
 import { reelIn } from "./reel";
 import { atRest, wakeAtRest } from "./rest";
 import { RIM, rimWeight } from "./rim";
@@ -1404,19 +1403,17 @@ const stirsIn = (el: Element): Animation[] =>
       );
     });
 
-const UNCLIPPING = ["clip", "clipPath"] as const;
+const UNCLIPPING = ["clip", "clipPath", "position"] as const;
 
-const staysHidden = (el: Element, names: readonly string[]): boolean =>
-  !wakes(
-    stirsIn(el).map(({ effect }) =>
-      effect instanceof KeyframeEffect ? effect.getKeyframes() : []
-    ),
-    names
-  );
+const staysHidden = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  names: readonly string[]
+): boolean => !wakes(el, style, keysIn(stirsIn(el)), names);
 
 const ghost = (el: Element, style: CSSStyleDeclaration): boolean =>
-  (unseen(style) && staysHidden(el, wakers(style))) ||
-  (clippedAway(style) && staysHidden(el, UNCLIPPING));
+  (unseen(style) && staysHidden(el, style, wakers(style))) ||
+  (clippedAway(style) && staysHidden(el, style, UNCLIPPING));
 
 const newStirred = (): Map<Element, boolean> => new Map();
 

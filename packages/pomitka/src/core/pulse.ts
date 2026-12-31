@@ -34,6 +34,13 @@ const LEGACY = /^(?:#|rgba?\(|hsla?\(|[a-z]+$)/iu;
 
 const STEPS = 24;
 
+const TIMING: ReadonlySet<string> = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+]);
+
 const EXTREMES: readonly Rgba[] = [
   { a: 1, b: 0, g: 0, r: 0 },
   { a: 1, b: 1, g: 1, r: 1 },
@@ -166,9 +173,11 @@ const animatesForever = (node: Element, names: RegExp): boolean =>
   );
 
 const camel = (name: string): string =>
-  name.replace(/-(?<letter>[a-z])/gu, (_, letter: string) =>
-    letter.toUpperCase()
-  );
+  name.startsWith("--")
+    ? name
+    : name.replace(/-(?<letter>[a-z])/gu, (_, letter: string) =>
+        letter.toUpperCase()
+      );
 
 const offsetsOf = (key: string): number[] =>
   key.split(",").map((part) => leadingNumber(part.trim()) / 100);
@@ -206,6 +215,25 @@ const keysWritten = (host: Element, style: CSSStyleDeclaration): Keys[][] => {
       : []
   );
 };
+
+const namesIn = (frames: readonly Keys[]): string[] =>
+  frames.flatMap(Object.keys).filter((name) => !TIMING.has(name));
+
+const wakes = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  motions: readonly (readonly Keys[])[],
+  names: readonly string[]
+): boolean =>
+  motions.some((frames) => {
+    const moved = namesIn(frames);
+
+    return moved.length === 0 || moved.some((name) => names.includes(name));
+  }) ||
+  (motions.length > 0 &&
+    argsOfList(style.animationName).some((name) =>
+      namesIn(framesNamed(host, name)).some((prop) => prop.startsWith("--"))
+    ));
 
 const pulsesOf = (
   style: CSSStyleDeclaration,
@@ -376,4 +404,5 @@ export {
   peaksOf,
   pulsesOf,
   shadowsOf,
+  wakes,
 };

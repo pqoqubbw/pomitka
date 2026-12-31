@@ -1870,4 +1870,41 @@ describe("contrast of text beside decoration that never reaches it", () => {
       )
     ).resolves.toStrictEqual({ faded: "certain", gone: "review" });
   });
+
+  it("keeps a failure that scrolls out from under the solid end of a fade", async () => {
+    await expect(
+      verdicts(
+        `.shell { position: relative; width: 300px; background: #f6f6f6; }
+        .shell::after, .held::after { content: ""; position: absolute; inset: auto 0 0; height: 60px; background: linear-gradient(to top, #fff 60%, transparent); }
+        .list { height: 140px; overflow: auto; }
+        .held::after { position: fixed; }
+        p { margin: 0; color: #05bcb4; line-height: 24px; }`,
+        `<div class="shell"><div class="list">${"<p>Read the story</p>".repeat(5)}<p id="inside">Read the story</p>${"<p>Read the story</p>".repeat(6)}</div></div>
+        <div class="held" style="background: #f6f6f6"><p id="under">Read the story</p></div>`
+      )
+    ).resolves.toStrictEqual({ inside: "certain", under: "certain" });
+  });
+
+  it("asks about a hidden loader that a custom property or a new position can show", async () => {
+    await expect(
+      verdicts(
+        `@property --shown { syntax: "<number>"; inherits: true; initial-value: 0; }
+        @keyframes show { to { --shown: 1; } }
+        @keyframes turn { to { --shown: 1; transform: rotate(360deg); } }
+        @keyframes place { to { position: relative; } }
+        .page { position: relative; width: 300px; }
+        .page::after { content: ""; position: absolute; inset: 0; z-index: 9; background: #155dfc; opacity: var(--shown); animation: show 60s steps(2, jump-none) infinite; }
+        .turns::after { animation-name: turn; }
+        .cut::after { height: 40px; opacity: 1; clip: rect(0, 0, 0, 0); animation-name: place; }
+        p { color: #333; }`,
+        `<div class="page paper"><p id="variable">Contact us</p></div>
+        <div class="page paper turns"><p id="mixed">Contact us</p></div>
+        <div class="page paper cut"><p id="placed">Contact us</p></div>`
+      )
+    ).resolves.toStrictEqual({
+      mixed: "review",
+      placed: "review",
+      variable: "review",
+    });
+  });
 });

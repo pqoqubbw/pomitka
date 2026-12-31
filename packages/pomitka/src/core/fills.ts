@@ -64,6 +64,7 @@ import {
   frameOf,
   keysIn,
   keysWritten,
+  wakes,
   peaksOf,
   pulsesOf,
   shadowsOf,
@@ -5625,24 +5626,13 @@ const SIZING = ["scale", "transform"] as const;
 const wakers = (style: CSSStyleDeclaration): readonly string[] =>
   vanishes(style) || style.visibility === "hidden" ? FADING : SIZING;
 
-const wakes = (
-  motions: readonly (readonly object[])[],
-  names: readonly string[]
-): boolean =>
-  motions
-    .flat()
-    .some((keys) =>
-      Object.keys(keys).some(
-        (name) => name.startsWith("--") || names.includes(name)
-      )
-    );
-
 const dormant = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
 ): boolean =>
-  unseen(style) && !wakes(motionsOf(host, style, pseudo), wakers(style));
+  unseen(style) &&
+  !wakes(host, style, motionsOf(host, style, pseudo), wakers(style));
 
 const placesFor = (
   host: Element,
@@ -6958,7 +6948,12 @@ const shuts = (hull: readonly Rgba[]): boolean =>
 const hullPlaced = (
   painted: Painted,
   fill: Fill,
-  { above, only, slot }: { above: boolean; only: boolean; slot: number },
+  {
+    above,
+    only,
+    rides,
+    slot,
+  }: { above: boolean; only: boolean; rides: boolean; slot: number },
   text: DOMRect
 ): boolean => {
   const hull =
@@ -6972,7 +6967,7 @@ const hullPlaced = (
         )
       : null;
 
-  if (hull === null || (above && !fill.masked && shuts(hull))) {
+  if (hull === null || (above && rides && !fill.masked && shuts(hull))) {
     return false;
   }
 
@@ -7120,7 +7115,12 @@ const place = (
   painted: Painted,
   fill: Fill,
   slot: number | null,
-  { at, text, whole }: { at: number; text: DOMRect; whole: boolean }
+  {
+    at,
+    rides,
+    text,
+    whole,
+  }: { at: number; rides: boolean; text: DOMRect; whole: boolean }
 ): boolean => {
   const { color, mark } = fill;
 
@@ -7154,7 +7154,12 @@ const place = (
     return hullPlaced(
       painted,
       fill,
-      { above: slot === null, only: whole && slot !== null, slot: slot ?? at },
+      {
+        above: slot === null,
+        only: whole && slot !== null,
+        rides,
+        slot: slot ?? at,
+      },
       text
     );
   }
@@ -7643,6 +7648,7 @@ const fillsUnder = (
       }) &&
       !place(painted, fill, slot, {
         at,
+        rides: !fill.pinned && ridesHost(steps, at),
         text: seen,
         whole: fillsWhole(fill, seen),
       })
@@ -7735,7 +7741,6 @@ export {
   tornOf,
   unseen,
   wakers,
-  wakes,
   vanishes,
   haloBands,
   castBands,
