@@ -3229,6 +3229,22 @@ const besideNext = (
   return alone === null ? null : [alone];
 };
 
+const besideWords = (
+  host: Element,
+  around: Omit<Around, "near">
+): DOMRect[] | null => {
+  const { box, last, style } = around;
+  const near = FLOW_SIDES.every(
+    (side) => side === "marginTop" || px(style[side]) >= 0
+  )
+    ? nextKid(host, box, last)
+    : null;
+  const place =
+    near === null || near === "none" ? null : byWords({ ...around, near });
+
+  return place === null ? null : [place];
+};
+
 const seatsOf = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
@@ -3269,7 +3285,7 @@ const seatsOf = (
 
   return pushesOut(style) || (pulled && style.display === "block")
     ? besideNext(host, around)
-    : null;
+    : besideWords(host, around);
 };
 
 const floatSeats = (
