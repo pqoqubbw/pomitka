@@ -279,5 +279,26 @@ describe.skipIf(!REPLAYS)(
         })
         .toBe("review");
     });
+
+    it("keeps its answer when a moving scene returns to the last state it was drawn in", async () => {
+      document.body.innerHTML = SCRIMMED;
+
+      await document.querySelector("img")?.decode();
+
+      const check = checkerOf();
+
+      for (const alpha of [DARK_SCRIM, 1, 2, 3]) {
+        check(alpha);
+        // eslint-disable-next-line no-await-in-loop
+        await replayIdle();
+      }
+
+      expect([4, 3, 4, 3].map(check)).toStrictEqual([
+        "review",
+        "review",
+        "review",
+        "review",
+      ]);
+    });
   }
 );

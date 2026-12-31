@@ -13488,7 +13488,7 @@ const outrun = (done: Done | undefined): boolean =>
   performance.now() - done.still < RESTLESS_MS;
 
 const unsteady = (done: Done): boolean =>
-  done.tries > RESTLESS_TRIES + 1 &&
+  done.tries > RESTLESS_TRIES + Number(done.last === done.key) &&
   performance.now() - done.still < RESTLESS_MS;
 
 const SCENE: {
@@ -13542,7 +13542,12 @@ const outcomeOf = (
     match.rested ||= plan.rested;
 
     if (unsteady(match)) {
-      nudge(el, ctx);
+      nudgeAfter(
+        el,
+        ctx,
+        RESTLESS_MS - (performance.now() - match.still),
+        NUDGED
+      );
 
       return swung(match);
     }
