@@ -24,7 +24,7 @@ const OUTERS = [
   ["", 20],
   ["transform: scale(2); transform-origin: 100% 100%", 10],
   ["zoom: 1.5", 13],
-  ["overflow: hidden", 20],
+  ["overflow: hidden; border: 6px solid transparent; pointer-events: none", 20],
   ["padding: 12px", 20],
   ["clip-path: inset(3px)", 20],
 ] as const;
@@ -65,34 +65,27 @@ const circlesMeet = (button: Element, link: Element | null): boolean => {
   return Math.hypot(x - left, y - top) < 24;
 };
 
-const COARSE = 1.5;
+const REACH = 11.9;
 
-const FINE = 0.25;
+const GRID = Array.from({ length: 11 }, (_, index) => index * 2 - 10);
 
-const tapsOf = (
-  button: Element,
-  link: Element | null,
-  step: number
-): number => {
+const POINTS = [
+  ...GRID.flatMap((across) => GRID.map((down) => [across, down] as const)),
+  ...Array.from({ length: 64 }, (_, index) => {
+    const turn = (index * Math.PI) / 32;
+
+    return [Math.cos(turn) * REACH, Math.sin(turn) * REACH] as const;
+  }),
+].filter(([across, down]) => Math.hypot(across, down) <= REACH + 0.01);
+
+const tapsOf = (button: Element, link: Element | null): number => {
   button.scrollIntoView({ block: "center" });
 
-  const { height, left, top, width } = button.getBoundingClientRect();
-  let taps = 0;
+  const [x, y] = middleOf(button);
 
-  for (let across = -11.5; across < 12; across += step) {
-    for (let down = -11.5; down < 12; down += step) {
-      const hit =
-        Math.hypot(across, down) < 11.5 &&
-        document.elementFromPoint(
-          left + width / 2 + across,
-          top + height / 2 + down
-        ) === link;
-
-      taps += hit ? 1 : 0;
-    }
-  }
-
-  return taps;
+  return POINTS.filter(
+    ([across, down]) => document.elementFromPoint(x + across, y + down) === link
+  ).length;
 };
 
 describe("the space around a small button in a wrapper", () => {
@@ -126,9 +119,7 @@ describe("the space around a small button in a wrapper", () => {
           }
 
           const tier = tiers.get(button) ?? "silent";
-          const taps =
-            tapsOf(button, link, COARSE) ||
-            (tier === "certain" ? tapsOf(button, link, FINE) : 0);
+          const taps = tapsOf(button, link);
 
           return (tier === "certain" && taps === 0) ||
             (tier === "silent" && taps > 0)

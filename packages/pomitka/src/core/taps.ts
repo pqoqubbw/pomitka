@@ -1,6 +1,7 @@
 import type { RuleContext } from "../types";
 import { flatParentOf } from "./el";
-import { clearOfCorner, cornersOf, gapsTo, reachOfPseudo } from "./fills";
+import { clearOfCorner, cornersOf, reachOfPseudo } from "./fills";
+import { pixelsOf } from "./number";
 import { paintsOver } from "./order";
 import { mayHavePseudos } from "./pseudo";
 import { linearOf, steadyBox } from "./tilt";
@@ -9,8 +10,9 @@ type Spot = { x: number; y: number };
 
 type Taps = "free" | "none" | "unsure";
 
-type Shape = {
-  box: DOMRect;
+type Side = { bottom: number; left: number; right: number; top: number };
+
+type Shape = Side & {
   corners: ReturnType<typeof cornersOf>;
   sure: boolean;
 };
@@ -28,6 +30,13 @@ const SCROLLS = /auto|scroll/u;
 const cuts = ({ clipPath, overflow }: CSSStyleDeclaration): boolean =>
   overflow !== "visible" || clipPath !== "none";
 
+const sidesOf = ({ bottom, left, right, top }: DOMRect): Side => ({
+  bottom,
+  left,
+  right,
+  top,
+});
+
 const shapesOf = (el: Element, style: CSSStyleDeclaration): Shape[] => {
   const inline = style.display === "inline";
   const boxes = inline
@@ -36,17 +45,17 @@ const shapesOf = (el: Element, style: CSSStyleDeclaration): Shape[] => {
   const flat = steadyBox(el) && style.clipPath === "none";
 
   if (style.borderRadius === "0px") {
-    return boxes.map((box) => ({ box, corners: [], sure: flat }));
+    return boxes.map((box) => ({ ...sidesOf(box), corners: [], sure: flat }));
   }
 
   const [sx, b, c, sy] = linearOf(el) ?? [0, 0, 0, 0];
 
   if (inline || !flat || b !== 0 || c !== 0 || sx <= 0 || sy <= 0) {
-    return boxes.map((box) => ({ box, corners: [], sure: false }));
+    return boxes.map((box) => ({ ...sidesOf(box), corners: [], sure: false }));
   }
 
   return boxes.map((box) => ({
-    box,
+    ...sidesOf(box),
     corners: cornersOf(style, box.width / sx, box.height / sy).map(
       ([rx, ry]) => [rx * sx, ry * sy] as const
     ),
@@ -54,58 +63,111 @@ const shapesOf = (el: Element, style: CSSStyleDeclaration): Shape[] => {
   }));
 };
 
-const inBox = (box: DOMRect, { x, y }: Spot): boolean =>
-  x >= box.left - SLACK &&
-  x <= box.right + SLACK &&
-  y >= box.top - SLACK &&
-  y <= box.bottom + SLACK;
+const inBox = (
+  { bottom, left, right, top }: Side,
+  { x, y }: Spot,
+  slack = SLACK
+): boolean =>
+  x >= left - slack &&
+  x <= right + slack &&
+  y >= top - slack &&
+  y <= bottom + slack;
 
-const inShape = ({ box, corners }: Shape, spot: Spot): boolean => {
-  if (!inBox(box, spot) || corners.length === 0) {
-    return inBox(box, spot);
+const inShape = (shape: Shape, spot: Spot): boolean => {
+  if (!inBox(shape, spot)) {
+    return false;
   }
 
-  const gaps = gapsTo(box, new DOMRect(spot.x, spot.y, 0, 0));
+  const [first, second, third, fourth] = shape.corners;
+  const left = spot.x - shape.left;
+  const right = shape.right - spot.x;
+  const top = spot.y - shape.top;
+  const bottom = shape.bottom - spot.y;
 
-  return corners.every((corner, index) => {
-    const [x, y] = gaps[index] ?? [0, 0];
-
-    return clearOfCorner(corner, x, y);
-  });
+  return (
+    (first === undefined || clearOfCorner(first, left, top)) &&
+    (second === undefined || clearOfCorner(second, right, top)) &&
+    (third === undefined || clearOfCorner(third, right, bottom)) &&
+    (fourth === undefined || clearOfCorner(fourth, left, bottom))
+  );
 };
 
-const spotsIn = ({ x, y }: Spot, reach: number, box: DOMRect): Spot[] => {
+const innerOf = (el: Element, style: CSSStyleDeclaration): Shape[] => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = [
+    "top",
+    "right",
+    "bottom",
+    "left",
+  ].map((side) => pixelsOf(style.getPropertyValue(`border-${side}-width`)));
+  const shapes = shapesOf(el, style);
+
+  if (top + right + bottom + left === 0) {
+    return shapes;
+  }
+
+  const linear = linearOf(el);
+  const sx = linear?.[0] ?? Infinity;
+  const sy = linear?.[3] ?? Infinity;
+
+  return shapes.map((shape) => ({
+    ...shape,
+    bottom: shape.bottom - bottom * sy,
+    left: shape.left + left * sx,
+    right: shape.right - right * sx,
+    top: shape.top + top * sy,
+  }));
+};
+
+const RIM = 32;
+
+type Disc = { points: readonly Spot[]; reach: number };
+
+const discOf = (reach: number): Disc => {
+  const points: Spot[] = [];
+  const edge = reach - SLACK * 2;
+
+  for (let across = 0.5 - reach; across < reach; across += 1) {
+    for (let down = 0.5 - reach; down < reach; down += 1) {
+      if (Math.hypot(across, down) < edge) {
+        points.push({ x: across, y: down });
+      }
+    }
+  }
+
+  for (let step = 0; step < RIM; step += 1) {
+    const turn = (step * 2 * Math.PI) / RIM;
+
+    points.push({ x: Math.cos(turn) * edge, y: Math.sin(turn) * edge });
+  }
+
+  return { points, reach };
+};
+
+const spotsIn = (
+  { x, y }: Spot,
+  { points, reach }: Disc,
+  box: DOMRect
+): Spot[] => {
+  const sides = sidesOf(box);
   const near = {
-    x: Math.min(Math.max(x, box.left), box.right),
-    y: Math.min(Math.max(y, box.top), box.bottom),
+    x: Math.min(Math.max(x, sides.left), sides.right),
+    y: Math.min(Math.max(y, sides.top), sides.bottom),
   };
 
   if (Math.hypot(near.x - x, near.y - y) >= reach - SLACK) {
     return [];
   }
 
-  const spots = [near];
+  const spots = points
+    .map((point) => ({ x: x + point.x, y: y + point.y }))
+    .filter((spot) => inBox(sides, spot, 0));
 
-  for (let across = 0.5 - reach; across < reach; across += 1) {
-    for (let down = 0.5 - reach; down < reach; down += 1) {
-      const spot = { x: x + across, y: y + down };
-
-      if (
-        Math.hypot(across, down) < reach - SLACK &&
-        spot.x > box.left &&
-        spot.x < box.right &&
-        spot.y > box.top &&
-        spot.y < box.bottom
-      ) {
-        spots.push(spot);
-      }
-    }
-  }
+  spots.push(near);
 
   return spots;
 };
 
-type Neighbor = { spots: readonly Spot[]; vague: boolean };
+type Neighbor = { scrolls: boolean; spots: readonly Spot[]; vague: boolean };
 
 const shownOf = (
   other: Element,
@@ -114,6 +176,7 @@ const shownOf = (
 ): Neighbor => {
   let spots = all;
   let vague = getComputedStyle(other).pointerEvents === "none";
+  let scrolls = false;
 
   for (
     let at: Element | null = other;
@@ -121,12 +184,12 @@ const shownOf = (
     at = flatParentOf(at)
   ) {
     const style = getComputedStyle(at);
+    const moves = at !== other && SCROLLS.test(style.overflow);
     const shaped = style.borderRadius !== "0px" || style.clipPath !== "none";
 
-    if (
-      shaped &&
-      (at === other || (cuts(style) && !SCROLLS.test(style.overflow)))
-    ) {
+    scrolls ||= moves;
+
+    if (shaped && !moves && (at === other || cuts(style))) {
       const shapes = shapesOf(at, style);
 
       vague ||= shapes.some(({ sure }) => !sure);
@@ -137,7 +200,7 @@ const shownOf = (
     }
   }
 
-  return { spots, vague };
+  return { scrolls, spots, vague };
 };
 
 const PSEUDOS = ["::before", "::after"] as const;
@@ -165,8 +228,8 @@ const takes = (
   paintsOver(at, other);
 
 type Layer = {
-  cut: boolean;
   hoods: readonly DOMRect[];
+  port: readonly Shape[] | null;
   scrolls: boolean;
   shapes: readonly Shape[];
   taking: boolean;
@@ -176,10 +239,10 @@ const layerOf = (at: Element, other: Element, ctx: RuleContext): Layer => {
   const style = getComputedStyle(at);
 
   return {
-    cut: cuts(style),
     hoods: takingPseudos(at, ctx)
       .filter(({ position }) => position === "absolute")
       .map((pseudo) => reachOfPseudo(at, "absolute", pseudo)),
+    port: cuts(style) ? innerOf(at, style) : null,
     scrolls: SCROLLS.test(style.overflow),
     shapes: shapesOf(at, style),
     taking: takes(at, style, other),
@@ -191,7 +254,9 @@ const layersOf = (
   other: Element,
   ctx: RuleContext
 ): Layer[] => {
-  const layers: Layer[] = [];
+  const layers: Layer[] = [
+    { ...layerOf(target, other, ctx), hoods: [], port: null, scrolls: false },
+  ];
 
   for (
     let at = flatParentOf(target);
@@ -204,21 +269,29 @@ const layersOf = (
   return layers;
 };
 
-const raised = (
-  level: number,
-  { cut, hoods, shapes, taking }: Layer,
-  spot: Spot
-): number => {
-  const inside = shapes.filter((shape) => inShape(shape, spot));
-  const held = inside.some(({ sure }) => sure);
-  const own = held ? TAKEN : DOUBTED;
+const heldBy = (shapes: readonly Shape[], spot: Spot): boolean =>
+  shapes.some((shape) => shape.sure && inShape(shape, spot));
 
-  return Math.max(
-    cut && !held ? Math.min(level, DOUBTED) : level,
-    taking && inside.length > 0 ? own : OPEN,
-    hoods.some((hood) => inBox(hood, spot)) ? DOUBTED : OPEN
-  );
+const ownLevel = ({ shapes, taking }: Layer, spot: Spot): number => {
+  if (!taking) {
+    return OPEN;
+  }
+
+  if (heldBy(shapes, spot)) {
+    return TAKEN;
+  }
+
+  return shapes.some((shape) => inShape(shape, spot)) ? DOUBTED : OPEN;
 };
+
+const raised = (level: number, layer: Layer, spot: Spot): number =>
+  Math.max(
+    level === TAKEN && layer.port !== null && !heldBy(layer.port, spot)
+      ? DOUBTED
+      : level,
+    ownLevel(layer, spot),
+    layer.hoods.some((hood) => inBox(hood, spot)) ? DOUBTED : OPEN
+  );
 
 const levelAt = (spot: Spot, layers: readonly Layer[]): number => {
   let level = OPEN;
@@ -230,6 +303,21 @@ const levelAt = (spot: Spot, layers: readonly Layer[]): number => {
   return level;
 };
 
+const loose = (
+  other: Element,
+  spots: readonly Spot[],
+  ctx: RuleContext
+): boolean =>
+  takingPseudos(other, ctx).some((pseudo) => {
+    if (pseudo.position !== "absolute") {
+      return true;
+    }
+
+    const reach = reachOfPseudo(other, "absolute", pseudo);
+
+    return spots.some((spot) => inBox(reach, spot));
+  });
+
 const tapsOn = (
   target: Element,
   other: Element,
@@ -240,7 +328,7 @@ const tapsOn = (
     return "free";
   }
 
-  const { spots, vague } = shownOf(other, target, all);
+  const { scrolls, spots, vague } = shownOf(other, target, all);
   const layers = layersOf(target, other, ctx);
 
   if (spots.some((spot) => levelAt(spot, layers) === OPEN)) {
@@ -249,11 +337,12 @@ const tapsOn = (
 
   return spots.length > 0 &&
     spots.every((spot) => levelAt(spot, layers) === TAKEN) &&
-    !layers.some(({ scrolls }) => scrolls) &&
-    takingPseudos(other, ctx).length === 0
+    !scrolls &&
+    !layers.some((layer) => layer.scrolls) &&
+    !loose(other, spots, ctx)
     ? "none"
     : "unsure";
 };
 
 export type { Spot, Taps };
-export { spotsIn, tapsOn };
+export { discOf, spotsIn, tapsOn };

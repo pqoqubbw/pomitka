@@ -42,7 +42,7 @@ import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { mayResize, skippedIn } from "../core/skipped";
-import { spotsIn, tapsOn } from "../core/taps";
+import { discOf, spotsIn, tapsOn } from "../core/taps";
 import type { Spot, Taps } from "../core/taps";
 import type {
   CardCopy,
@@ -108,7 +108,7 @@ type Reason = { rank: number; text: string };
 
 type Soft = Reason | null;
 
-type Hit = { other: Entry; reason: Soft; scrolls?: boolean };
+type Hit = { other: Entry; reason: Soft; scrolls?: boolean; taps: Taps };
 
 type Memo = {
   cover: object;
@@ -1428,6 +1428,8 @@ const unlaid = (t: Entry, other: Entry): boolean => {
 const adrift = (t: Entry, other: Entry): boolean =>
   unlaid(t, other) || unlaid(other, t);
 
+const NEARBY = discOf(AA_SIZE / 2);
+
 const tapsBeside = (t: Entry, other: Entry, ctx: RuleContext): Taps => {
   const small = under(other, AA_SIZE) ? centersOf(other) : [];
 
@@ -1440,7 +1442,7 @@ const tapsBeside = (t: Entry, other: Entry, ctx: RuleContext): Taps => {
 
   const spots = liveBoxesOf(t).flatMap(({ height, left, top, width }) =>
     liveBoxesOf(other).flatMap((box) =>
-      spotsIn({ x: left + width / 2, y: top + height / 2 }, AA_SIZE / 2, box)
+      spotsIn({ x: left + width / 2, y: top + height / 2 }, NEARBY, box)
     )
   );
   const taps = tapsOn(t.el, other.el, spots, ctx);
@@ -1450,20 +1452,29 @@ const tapsBeside = (t: Entry, other: Entry, ctx: RuleContext): Taps => {
     : taps;
 };
 
-const clearPair = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
-  tapsBeside(t, other, ctx) === "free" &&
-  clearBeside(t, other, ctx) &&
-  openBeside(t, other, ctx);
+const clearPair = (
+  t: Entry,
+  { other, taps }: Pick<Hit, "other" | "taps">,
+  ctx: RuleContext
+): boolean =>
+  taps === "free" && clearBeside(t, other, ctx) && openBeside(t, other, ctx);
 
-const togetherIn = (
+type Meeting = { taps: Taps; together: number };
+
+const meetingOf = (
   t: Entry,
   other: Entry,
   live: Live,
   ctx: RuleContext
-): number =>
-  live(other) && !adrift(t, other) && tapsBeside(t, other, ctx) !== "none"
-    ? togetherAt(t, other)
-    : NEVER_TOGETHER;
+): Meeting => {
+  const taps =
+    live(other) && !adrift(t, other) ? tapsBeside(t, other, ctx) : "none";
+
+  return {
+    taps,
+    together: taps === "none" ? NEVER_TOGETHER : togetherAt(t, other),
+  };
+};
 
 const laidSince = ({ el, section }: Entry): boolean =>
   section !== undefined && skippedIn(el) !== section;
@@ -1492,7 +1503,7 @@ const conflictOf = (
 
       seen.add(other);
 
-      const together = togetherIn(t, other, live, ctx);
+      const { taps, together } = meetingOf(t, other, live, ctx);
 
       if (together !== NEVER_TOGETHER) {
         const reason = softOf(t, other, reach, ctx);
@@ -1500,14 +1511,14 @@ const conflictOf = (
         if (reason !== null) {
           soft =
             soft === null || reason.rank > (soft.reason?.rank ?? 0)
-              ? { other, reason }
+              ? { other, reason, taps }
               : soft;
         } else if (together === MAYBE_TOGETHER) {
-          unsure ??= { other, reason, scrolls: true };
-        } else if (clearPair(t, other, ctx)) {
-          return { other, reason };
+          unsure ??= { other, reason, scrolls: true, taps };
+        } else if (clearPair(t, { other, taps }, ctx)) {
+          return { other, reason, taps };
         } else {
-          unsure ??= { other, reason };
+          unsure ??= { other, reason, taps };
         }
       }
     }
@@ -3052,7 +3063,7 @@ const conflictReason = (
     return PICTURE_REASON;
   }
 
-  if (!clearPair(t, conflict.other, ctx)) {
+  if (!clearPair(t, conflict, ctx)) {
     return NEIGHBOR_REASON;
   }
 

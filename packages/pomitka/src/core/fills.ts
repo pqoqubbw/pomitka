@@ -7679,7 +7679,6 @@ export type {
 export {
   cornersOf,
   clearOfCorner,
-  gapsTo,
   topRims,
   TABLES,
   filledBox,

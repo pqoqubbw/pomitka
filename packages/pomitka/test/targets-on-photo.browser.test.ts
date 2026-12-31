@@ -106,6 +106,14 @@ describe("a small button on top of a photo link", () => {
       `<style>section > a { width: 100px; height: 100px !important; border-radius: 50% }</style>${heart("target:certain", "position: absolute; left: 0; top: 75px")}`,
     ],
     [
+      "fails when a wrapper leaves half a pixel of the circle on each side",
+      `<div style="${AT}; padding: 2px">${heart("target:certain", "display: block; width: 19px; height: 19px")}</div>`,
+    ],
+    [
+      "passes when the button itself covers the only corner it reaches",
+      `<style>section > a { width: 100px; height: 100px !important }</style>${heart("", "position: absolute; left: 97px; top: 97px")}`,
+    ],
+    [
       "fails when the wrapper only has an underline moved into place",
       `<style>.line::after { content: ""; position: absolute; left: 50%; bottom: -2px; width: 10px; height: 2px; transform: translateX(-50%) }</style><div class="line" style="${AT}">${heart("target:certain", "display: block")}</div>`,
     ],
@@ -136,6 +144,17 @@ describe("a small button on top of a photo link", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([0, 30])(
+    "asks beside a photo in a panel that is scrolled by %i pixels",
+    async (top) => {
+      document.body.innerHTML = `<section style="position: relative; width: 200px; height: 200px"><div style="height: 200px; overflow: auto"><div style="height: 600px; padding-top: 20px"><a href="/chair" aria-label="Chair" style="display: block; height: 60px"></a></div></div><div style="position: absolute; right: 20px; top: 36px; padding: 12px 12px 0">${heart("target:review", "display: block")}</div></section>`;
+      document.querySelector("section > div")?.scrollTo({ top });
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 
   it.each([0, 45, 60])(
     "fails in a round panel that is scrolled by %i pixels",
