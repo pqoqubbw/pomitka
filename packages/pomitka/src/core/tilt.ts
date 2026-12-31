@@ -122,6 +122,9 @@ const linearOf = (el: Element): Linear | null => {
   return linear;
 };
 
+const unturned = (el: Element): boolean =>
+  linearOf(el)?.every((value, index) => value === IDENTITY[index]) === true;
+
 const AXIAL = /^matrix\((?!-)[^,]+, 0, 0, (?!-)[^,]+, [^,]+, [^,]+\)$/u;
 
 const leans = (s: CSSStyleDeclaration): boolean =>
@@ -363,4 +366,5 @@ export {
   textFrame,
   times,
   turnOf,
+  unturned,
 };

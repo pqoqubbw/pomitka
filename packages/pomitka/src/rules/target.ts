@@ -38,10 +38,12 @@ import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { recheckLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
+import { paintsOver } from "../core/order";
 import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { mayResize, skippedIn } from "../core/skipped";
+import { steadyBox } from "../core/tilt";
 import type {
   CardCopy,
   Data,
@@ -911,8 +913,106 @@ const clearBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
   clearOf(t, ctx) ||
   !mightBeHidden(t.el, t.el.getBoundingClientRect(), ctx, [other.el]);
 
+const partBeside = (t: Entry, other: Entry): DOMRect | null => {
+  if (t.lines !== undefined || other.lines !== undefined) {
+    return null;
+  }
+
+  const own = rectOf(t);
+  const all = rectOf(other);
+  const x = own.left + own.width / 2;
+  const y = own.top + own.height / 2;
+  const reach = AA_SIZE / 2;
+  const left = Math.max(all.left, x - reach);
+  const top = Math.max(all.top, y - reach);
+  const width = Math.min(all.right, x + reach) - left;
+  const height = Math.min(all.bottom, y + reach) - top;
+
+  return width > ROUND && height > ROUND
+    ? new DOMRect(left, top, width, height)
+    : null;
+};
+
+type Shield = "maybe" | "no" | "yes";
+
+const IN_FLOW: ReadonlySet<string> = new Set(["relative", "static"]);
+
+const hasLooseBox = (el: Element, ctx: RuleContext): boolean =>
+  mayHavePseudos(el, ctx) &&
+  ["::before", "::after"].some((pseudo) => {
+    const { content, position } = getComputedStyle(el, pseudo);
+
+    return content !== "none" && content !== "normal" && !IN_FLOW.has(position);
+  });
+
+const shieldOf = (at: Element, part: DOMRect, t: Entry): Shield => {
+  const box = at.getBoundingClientRect();
+
+  if (
+    box.left > part.left + ROUND ||
+    box.top > part.top + ROUND ||
+    box.right < part.right - ROUND ||
+    box.bottom < part.bottom - ROUND
+  ) {
+    return "no";
+  }
+
+  const own = rectOf(t);
+  const style = getComputedStyle(at);
+  const off = Math.hypot(
+    own.left + own.width / 2 - box.left - box.width / 2,
+    own.top + own.height / 2 - box.top - box.height / 2
+  );
+  const square =
+    leadingNumber(style.borderRadius) === 0 ||
+    off + AA_SIZE / 2 <= Math.min(box.width, box.height) / 2 + ROUND;
+
+  return square && style.clipPath === "none" && steadyBox(at) ? "yes" : "maybe";
+};
+
+const shieldedBy = (t: Entry, other: Entry, ctx: RuleContext): Shield => {
+  const part = under(other, AA_SIZE) ? null : partBeside(t, other);
+
+  if (part === null) {
+    return "no";
+  }
+
+  let shield: Shield = "no";
+
+  for (
+    let at = flatParentOf(t.el);
+    at !== null && shield !== "yes" && !at.contains(other.el);
+    at = flatParentOf(at)
+  ) {
+    const { display, pointerEvents } = getComputedStyle(at);
+
+    if (
+      pointerEvents !== "none" &&
+      display !== "contents" &&
+      display !== "inline" &&
+      paintsOver(at, other.el)
+    ) {
+      const own = shieldOf(at, part, t);
+
+      shield = own === "no" ? shield : own;
+    }
+  }
+
+  return shield === "yes" && hasLooseBox(other.el, ctx) ? "maybe" : shield;
+};
+
+const openBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
+  const part = clearOf(other, ctx) ? null : partBeside(t, other);
+
+  return part === null
+    ? clearBeside(other, t, ctx)
+    : !mightBeHidden(other.el, part, ctx, [t.el]);
+};
+
 const clearPair = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
-  clearBeside(t, other, ctx) && clearBeside(other, t, ctx);
+  shieldedBy(t, other, ctx) === "no" &&
+  clearBeside(t, other, ctx) &&
+  openBeside(t, other, ctx);
 
 const NO_ENTRIES: readonly Entry[] = [];
 
@@ -1424,7 +1524,7 @@ const conflictOf = (
       seen.add(other);
 
       const together =
-        live(other) && !adrift(t, other)
+        live(other) && !adrift(t, other) && shieldedBy(t, other, ctx) !== "yes"
           ? togetherAt(t, other)
           : NEVER_TOGETHER;
 
