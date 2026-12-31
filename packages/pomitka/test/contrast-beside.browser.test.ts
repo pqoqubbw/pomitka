@@ -1988,7 +1988,7 @@ describe("contrast of text beside decoration that never reaches it", () => {
     await expect(
       verdicts(
         `.page { position: relative; width: 300px; margin-bottom: 40px; }
-        .page p { position: relative; z-index: 3; margin: 0; font: 16px/20px Arial; color: #222; }
+        .page p { position: relative; z-index: 3; margin: 0; padding-top: 4px; font: 16px/20px Arial; color: #222; }
         button { display: block; width: 30px; height: 20px; padding: 0; border: 0; background: none; font: 14px/20px Arial; }
         button::before { content: ""; position: absolute; inset: -30px; pointer-events: none; }
         button::after { content: ""; display: block; width: 30px; height: 16px; background: #111; }

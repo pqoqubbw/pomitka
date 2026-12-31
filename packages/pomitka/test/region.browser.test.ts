@@ -189,7 +189,7 @@ describe("target in the changed area", () => {
     const box = document.createElement("div");
 
     box.style.cssText = "font:12px/14px sans-serif;width:300px";
-    box.innerHTML = `<span>Sold on the map</span><br><a id="one" href="/one" data-pomitka-ignore>one coats</a><br><a id="two" href="/two">two coats</a><br><button id="map" aria-label="Map" style="width:10px;height:10px;padding:0;border:0;background:#888"></button><br><a id="six" href="/six">six coats</a>`;
+    box.innerHTML = `<span>Sold on the map</span><br><a id="one" href="/one" data-pomitka-ignore>one coats</a><br><a id="two" href="/two">two coats</a><br><button id="map" aria-label="Map" style="width:10px;height:10px;padding:0;border:0;background:#888"></button><br><a id="six" href="/six">six</a>`;
     document.body.append(box);
 
     const instance = make();
