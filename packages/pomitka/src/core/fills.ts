@@ -2542,6 +2542,8 @@ const PSEUDO_SPARE: ReadonlySet<string> = new Set([
   "unicode-bidi",
 ]);
 
+const CLEARED_SPARE: ReadonlySet<string> = new Set([...PSEUDO_SPARE, "clear"]);
+
 const MOVED_SPARE: ReadonlySet<string> = new Set([
   ...PSEUDO_SPARE,
   "perspective",
@@ -2747,7 +2749,7 @@ const staysPainted = (
     .flat()
     .every((keys) => Object.keys(keys).every((name) => IN_PLACE.test(name)));
 
-const settled = (
+const keepsLook = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
   style: CSSStyleDeclaration,
@@ -2755,11 +2757,17 @@ const settled = (
 ): boolean =>
   (offAnchor(style) !== null || sticksLater(host, style)) &&
   staysPainted(host, pseudo, style) &&
-  seatsKnown(style, PSEUDO_SPARE) &&
-  style.clear === "none" &&
+  seatsKnown(style, CLEARED_SPARE) &&
   (casts || !visibleShadow(style.boxShadow)) &&
   inertFilter(style.filter) &&
   !outlines(style);
+
+const settled = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration,
+  casts: boolean
+): boolean => style.clear === "none" && keepsLook(host, pseudo, style, casts);
 
 const keepsPlace = (
   host: Element,
@@ -3282,6 +3290,52 @@ const floatSeats = (
   return rect === null ? null : [rect];
 };
 
+const floatsEnd = (host: Element): number => {
+  let end = -Infinity;
+
+  for (const kid of host.children) {
+    const style = getComputedStyle(kid);
+    const by = style.float === "none" ? null : offAnchor(style);
+
+    if (by !== null) {
+      end = Math.max(
+        end,
+        kid.getBoundingClientRect().bottom -
+          by.y +
+          Math.min(0, px(style.marginBottom))
+      );
+    }
+  }
+
+  return end;
+};
+
+const underFloats = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration,
+  casts: boolean
+): DOMRect[] | null => {
+  if (
+    pseudo !== "::after" ||
+    style.clear !== "both" ||
+    style.float !== "none" ||
+    !LEVEL.has(style.display) ||
+    offAnchor(style) === null ||
+    !keepsLook(host, pseudo, style, casts)
+  ) {
+    return null;
+  }
+
+  const box = getComputedStyle(host);
+  const end =
+    STACKS.test(box.display) && readsPlainly(host, box)
+      ? floatsEnd(host)
+      : -Infinity;
+
+  return Number.isFinite(end) ? [spanned(-FAR, end, FAR, FAR)] : null;
+};
+
 const seatRects = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
@@ -3290,7 +3344,8 @@ const seatRects = (
 ): DOMRect[] | null => {
   const seats =
     floatIn(host, style) === "none"
-      ? seatsOf(host, pseudo, style, casts)
+      ? (seatsOf(host, pseudo, style, casts) ??
+        underFloats(host, pseudo, style, casts))
       : floatSeats(host, pseudo, style, casts);
   const by = offAnchor(style);
 

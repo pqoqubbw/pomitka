@@ -606,6 +606,67 @@ describe("contrast with pseudo-element fills", () => {
     ]);
   });
 
+  it("reads a band cut by clip-path: inset() behind a sticky column (ilgiorno.it)", async () => {
+    const band = "position: relative; margin: 0 40px; height: 2400px";
+    const column =
+      "position: sticky; bottom: 0; height: 1500px; font: 16px/24px sans-serif";
+
+    document.body.innerHTML = `
+      <style>
+        .band::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #f7f8f9; box-shadow: 0 0 0 100vmax #f7f8f9; clip-path: inset(0 -100vmax); }
+        .black::before { background: #000; box-shadow: none; }
+        .half::before { background: #000; box-shadow: none; clip-path: inset(0 0 0 200px); }
+        .round::before { background: #000; box-shadow: none; clip-path: inset(0 round 24px); }
+      </style>
+      <div class="band" style="${band}"><div style="${column}"><p id="dark" style="color: #256cb9">Heading</p><p id="faint" style="color: #999">Byline</p></div></div>
+      <div class="band black" style="${band}"><div style="${column}"><p id="on-black" style="color: #256cb9">Heading</p><p id="light" style="color: #ccc">Byline</p></div></div>
+      <div class="band half" style="${band}"><div style="${column}"><p id="beside" style="color: #333">Heading</p></div></div>
+      <div class="band round" style="${band}"><div style="${column}"><p id="rounded" style="color: #ccc">Heading</p></div></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "faint:certain:",
+      "on-black:certain:",
+      "rounded:review:a pseudo-element paints over or under the text",
+    ]);
+  });
+
+  it("a line drawn after floated columns counts only for text below their end (sokszinuvidek.24.hu)", async () => {
+    const column = "float: left; position: relative; width: 200px";
+
+    document.body.innerHTML = `
+      <style>
+        .row { width: 420px; font: 16px/24px sans-serif; }
+        .row::after { content: " "; display: table; clear: both; position: relative; left: 10px; width: 400px; height: 40px; margin-top: -1px; box-sizing: border-box; border-bottom: 1px solid #ddd; background: #000; }
+        .loose::after { clear: none; }
+        .lifted::after { top: -100px; }
+      </style>
+      <div class="row"><div style="${column}"><p id="dark" style="margin: 0; color: #333">First</p><p id="faint" style="margin: 0; color: #999">Second</p></div><div style="${column}; height: 60px"></div></div>
+      <div class="row" style="margin-top: 80px"><div style="${column}; height: 24px"><p style="margin: 0; color: #333">Inside</p><p id="below" style="margin: 0; color: #333">Below the float</p></div></div>
+      <div class="row loose" style="margin-top: 80px"><div style="${column}"><p id="loose" style="margin: 0; color: #333">Beside</p></div></div>
+      <div class="row lifted" style="margin-top: 80px"><div style="${column}"><p id="lifted" style="margin: 0; color: #333">Under it</p></div></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    const why = "review:a pseudo-element paints over or under the text";
+
+    expect(snapshot(engine)).toStrictEqual([
+      `below:${why}`,
+      "faint:certain:",
+      `lifted:${why}`,
+      `loose:${why}`,
+    ]);
+  });
+
   it("skips a hidden or squashed pseudo-element and reads a scaled one where it lands, under a frosted bar", async () => {
     const bar =
       "position: relative; margin: 8px; padding: 10px; background: rgba(255, 255, 255, 0.925); backdrop-filter: blur(16px); font: 500 14px/20px sans-serif;";
