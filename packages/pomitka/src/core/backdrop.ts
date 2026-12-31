@@ -11,6 +11,7 @@ import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
 import { shadesOf } from "./shades";
 import type { Shades } from "./shades";
+import { unposedUp } from "./unposed";
 
 type Layer = {
   image: string;
@@ -25,7 +26,12 @@ type Layer = {
 
 type Span = { from: number; to: number };
 
-type Axis = { origin: number; tile: number; repeat: boolean };
+type Axis = {
+  origin: number;
+  tile: number;
+  repeat: boolean;
+  margin: number;
+};
 
 type Backdrop = Picture | HTMLImageElement | "absent" | "polling" | "sampling";
 
@@ -223,12 +229,13 @@ const kindOf = (pixel: number, axis: Axis): number => {
   }
 
   const end = axis.origin + axis.tile;
+  const { margin } = axis;
 
-  if (pixel - MARGIN >= axis.origin && pixel + 1 + MARGIN <= end) {
+  if (pixel - margin >= axis.origin && pixel + 1 + margin <= end) {
     return SEEN;
   }
 
-  return pixel + 1 + MARGIN <= axis.origin || pixel - MARGIN >= end ? 0 : 1;
+  return pixel + 1 + margin <= axis.origin || pixel - margin >= end ? 0 : 1;
 };
 
 const seenSpan = (from: number, count: number, axis: Axis): Span | null => {
@@ -434,7 +441,7 @@ const seenIn = (
     source === null
       ? null
       : sampled(
-          source,
+          { ...source, whole: across.margin === 0 },
           {
             height: rows.count * down.tile + padY * 2 * tall,
             left: across.origin + cols.first * across.tile - padX * wide,
@@ -570,7 +577,11 @@ const waiting = (url: string): "polling" | null => {
 
 const axesOf = (
   layer: Layer,
-  { area, natural }: { area: Box; natural: readonly [number, number] }
+  {
+    area,
+    natural,
+    still,
+  }: { area: Box; natural: readonly [number, number]; still: () => boolean }
 ): readonly [Axis, Axis] | "absent" | null => {
   const [wide, tall] = natural;
   const tile = tileOf(layer.size, area, wide, tall);
@@ -596,9 +607,18 @@ const axesOf = (
     return null;
   }
 
+  const left = area.left + x;
+  const top = area.top + y;
+  const margin =
+    globalThis.devicePixelRatio === 1 &&
+    [left, top, tile.width, tile.height].every(Number.isInteger) &&
+    still()
+      ? 0
+      : MARGIN;
+
   return [
-    { origin: area.left + x, repeat: repeat[0], tile: tile.width },
-    { origin: area.top + y, repeat: repeat[1], tile: tile.height },
+    { margin, origin: left, repeat: repeat[0], tile: tile.width },
+    { margin, origin: top, repeat: repeat[1], tile: tile.height },
   ];
 };
 
@@ -685,10 +705,13 @@ const sourceOf = (
 ): CanvasImageSource | "sampling" | null =>
   foreign(url) ? copyOf({ referrer: "", url }, bitmap, wake) : image;
 
+type Place = { rect: Box; reach: Box; style: CSSStyleDeclaration };
+
 const placeOf = (
   layer: Layer,
   { naturalHeight, naturalWidth }: HTMLImageElement,
-  { rect, reach, style }: { rect: Box; reach: Box; style: CSSStyleDeclaration }
+  { rect, reach, style }: Place,
+  still: () => boolean
 ): { axes: readonly [Axis, Axis]; region: Box } | "absent" | null => {
   const shifted = {
     height: rect.height,
@@ -717,12 +740,14 @@ const placeOf = (
     return "absent";
   }
 
-  const axes = axesOf(layer, { area, natural: [naturalWidth, naturalHeight] });
+  const axes = axesOf(layer, {
+    area,
+    natural: [naturalWidth, naturalHeight],
+    still,
+  });
 
   return axes === null || axes === "absent" ? axes : { axes, region };
 };
-
-type Place = { rect: Box; reach: Box; style: CSSStyleDeclaration };
 
 type Laid = {
   url: string;
@@ -736,6 +761,7 @@ type Laid = {
 type Unready = Exclude<Backdrop, Picture>;
 
 const laidIn = (
+  el: Element,
   layer: Layer,
   { rect, reach, style }: Place,
   wake?: () => void
@@ -768,7 +794,9 @@ const laidIn = (
     return bitmap === undefined ? "sampling" : null;
   }
 
-  const placed = placeOf(layer, image, { reach, rect, style });
+  const placed = placeOf(layer, image, { reach, rect, style }, () =>
+    unposedUp(el, style)
+  );
 
   if (placed === null || placed === "absent") {
     return placed;
@@ -795,7 +823,12 @@ const laidIn = (
     region.top,
     region.width,
     region.height,
-    ...axes.flatMap((axis) => [axis.origin, axis.tile, axis.repeat]),
+    ...axes.flatMap((axis) => [
+      axis.origin,
+      axis.tile,
+      axis.repeat,
+      axis.margin,
+    ]),
   ].join("|");
 
   return {
@@ -817,7 +850,7 @@ const backdropIn = (
   place: Place,
   wake?: () => void
 ): Backdrop | null => {
-  const put = laidIn(layer, place, wake);
+  const put = laidIn(el, layer, place, wake);
 
   if (!isLaid(put)) {
     return put;
@@ -861,11 +894,12 @@ const NOTHING: Shades = {
 };
 
 const stripIn = (
+  el: Element,
   layer: Layer,
   place: Place,
   wake?: () => void
 ): Shades | Exclude<Unready, "absent"> | null => {
-  const put = laidIn(layer, place, wake);
+  const put = laidIn(el, layer, place, wake);
 
   if (put === "absent") {
     return NOTHING;

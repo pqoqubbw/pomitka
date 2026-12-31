@@ -51,7 +51,9 @@ import {
   blockOf,
   holds,
   inertFilter,
+  haloBounds,
   outOfFlow,
+  pseudoHalos,
   pseudoBox,
   blinks,
   pulsesIn,
@@ -4298,12 +4300,19 @@ const pastText = (
   !scene.chain
     .slice(scene.chain.indexOf(el) + 1)
     .some((below) => drifts(below, getComputedStyle(below))) &&
-  (staysAside(el, host, style, name)
-    ? besideRects(el, name, style)
-    : seatRects(el, name, style)
-  )?.every((rect) =>
-    linesOf(scene.el).every((line) => !meets(grown(rect, REACH), line))
-  ) === true;
+  !outlines(style) &&
+  [
+    ...((staysAside(el, host, style, name)
+      ? besideRects(el, name, style)
+      : seatRects(el, name, style)) ?? [null]),
+    ...(visibleShadow(style.boxShadow)
+      ? pseudoHalos(el).flatMap(haloBounds)
+      : []),
+  ].every(
+    (rect) =>
+      rect !== null &&
+      linesOf(scene.el).every((line) => !meets(grown(rect, REACH), line))
+  );
 
 const LINE_BOXES: ReadonlySet<string> = new Set([
   "block",
@@ -5600,6 +5609,37 @@ const unknownAt = (strength: number): string => {
   return `linear-gradient(${tone},${tone})`;
 };
 
+const RESTS_INSIDE = /^(?:[\d.]+px|-?[\d.]+%|calc\(100% - [\d.]+px\))$/u;
+
+const FITTED = new Set(["auto", "contain", "cover"]);
+
+const slipsOut = (repeat: string, place: string): boolean =>
+  repeat === "space" || !RESTS_INSIDE.test(place);
+
+const unmeasured = (layer: Layer, image: string): Layer => {
+  if (layer.attachment !== "scroll") {
+    return {
+      ...layer,
+      image,
+      repeat: "repeat",
+      size: "auto",
+      x: "0%",
+      y: "0%",
+    };
+  }
+
+  const [wide = "auto", tall = "auto"] = layer.size.split(" ");
+  const [across = "", down = across] = layer.repeat.split(" ");
+  const both = wide === "cover" || wide === "contain";
+
+  return {
+    ...layer,
+    image,
+    x: FITTED.has(wide) && slipsOut(across, layer.x) ? "0%" : layer.x,
+    y: (both || FITTED.has(tall)) && slipsOut(down, layer.y) ? "0%" : layer.y,
+  };
+};
+
 const layersOf = (
   node: Pick<Node, "bare" | "style">,
   facts: Facts,
@@ -5627,7 +5667,7 @@ const layersOf = (
   }
 
   const lists = LAYER_LISTS.map((name) => listOf(style, name));
-  let pictured = false;
+  let placed = false;
   const layers = split(image).map((value, at) => {
     const layer = layerAt(lists, value, at);
 
@@ -5646,15 +5686,16 @@ const layersOf = (
     const shown = lift === null ? null : lift(layer);
 
     if (shown !== null) {
-      pictured = true;
+      placed = true;
 
       return shown;
     }
 
     facts.unknown += 1;
     facts.foreign += 1;
+    placed = true;
 
-    return { ...layer, image: unknownAt(strengthAt(value)) };
+    return unmeasured(layer, unknownAt(strengthAt(value)));
   });
 
   for (const mode of split(style.backgroundBlendMode)) {
@@ -5663,7 +5704,7 @@ const layersOf = (
 
   decl.push(`background-image:${layers.map((layer) => layer.image).join(",")}`);
 
-  if (pictured) {
+  if (placed) {
     decl.push(
       `background-position-x:${layers.map((layer) => layer.x).join(",")}`,
       `background-position-y:${layers.map((layer) => layer.y).join(",")}`,
@@ -8521,6 +8562,7 @@ const stripAt = (
   const rect = el.getBoundingClientRect();
 
   return stripIn(
+    el,
     layer,
     {
       rect,
@@ -12708,7 +12750,7 @@ const twice = ({ height, left, top, width }: Box): Box => ({
 });
 
 const enlarged = (body: string): string =>
-  `<div style="position:absolute;left:0;top:0;width:${100 / FINE}%;height:${100 / FINE}%;transform:scale(${FINE});transform-origin:0 0">${body}</div>`;
+  `<div style="position:absolute;left:0;top:0;width:${100 / FINE}%;height:${100 / FINE}%;transform:scale(${FINE});transform-origin:0 0;image-rendering:pixelated">${body}</div>`;
 
 const finer = (plan: Plan, { height, width }: Box = plan.win): Plan | null =>
   plan.type === null ||

@@ -49,6 +49,7 @@ import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
 import { leadingNumber } from "../core/number";
 import {
+  GAUGES,
   beforeEither,
   paintsAbove,
   paintsBefore,
@@ -2734,6 +2735,53 @@ const insideBorders = (
   );
 };
 
+const borderless = (style: CSSStyleDeclaration): boolean =>
+  SIDES.every(
+    (side) =>
+      leadingNumber(style.getPropertyValue(`border-${side}-width`)) === 0
+  );
+
+const CONTROLS: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
+
+const STILL_OVERFLOW: ReadonlySet<string> = new Set([
+  "clip",
+  "hidden",
+  "visible",
+]);
+
+const paintsNothing = (node: Element, style: CSSStyleDeclaration): boolean =>
+  borderless(style) &&
+  style.borderImageSource === "none" &&
+  (style.display !== "list-item" ||
+    (style.listStyleType === "none" && style.listStyleImage === "none")) &&
+  style.columnRuleStyle === "none" &&
+  STILL_OVERFLOW.has(style.overflowX) &&
+  STILL_OVERFLOW.has(style.overflowY) &&
+  node instanceof HTMLElement &&
+  node.shadowRoot === null &&
+  !CONTROLS.has(tagOf(node));
+
+const paintsAlike = (
+  {
+    el,
+    node,
+    rect,
+    style,
+  }: { el: Element; node: Element; rect: DOMRect; style: CSSStyleDeclaration },
+  bg: { outOfGamut: boolean; rgba: Rgba },
+  back: Rgba,
+  away: boolean
+): boolean => {
+  const clear = bg.rgba.a === 0 && !away;
+
+  return (
+    (clear && paintsNothing(node, style)) ||
+    (insideBorders(node, style, rect) &&
+      (clear ||
+        (!bg.outOfGamut && sameColor(bg.rgba, back) && !paintsAbove(node, el))))
+  );
+};
+
 const sameBackUnder =
   (
     el: Element,
@@ -2767,16 +2815,13 @@ const sameBackUnder =
       spill !== undefined ||
       bg === null ||
       MEDIA.has(tagOf(node)) ||
-      !flatBox(node, style) ||
-      !insideBorders(node, style, rect)
+      GAUGES.has(tagOf(node)) ||
+      !flatBox(node, style)
     ) {
       return false;
     }
 
-    return (
-      (bg.rgba.a === 0 && !away) ||
-      (!bg.outOfGamut && sameColor(bg.rgba, back) && !paintsAbove(node, el))
-    );
+    return paintsAlike({ el, node, rect, style }, bg, back, away);
   };
 
 const SPACES = /\s+/u;

@@ -157,6 +157,114 @@ describe("contrast of text beside decoration that never reaches it", () => {
     });
   });
 
+  it("a band widened by a shadow and cut by its own clip-path counts only for the text on it (colcci.com.br)", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 0; color: #767676; }
+        .page { position: relative; width: 200px; margin: 0 auto 40px; }
+        .bar { display: flex; flex-direction: column; }
+        .bar::after { content: ""; display: block; height: 40px; margin-top: 45px; background: #000; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); }
+        .sheet::before { content: ""; position: absolute; z-index: -1; inset: 0; background: #ddd; box-shadow: 0 0 0 100vmax #ddd; clip-path: inset(0 -100vmax); }
+        .out { position: absolute; left: -90px; }`,
+        `<p id="before">Over the band</p>
+        <div class="page bar"><p id="near">Winter sale</p><p id="faint" style="color: #999">Summer sale</p></div>
+        <div class="page sheet" style="height: 80px"><p id="on" style="color: #333">Winter sale</p><p id="weak">Summer sale</p><p class="out" id="wide" style="top: 40px">Autumn</p><p class="out" id="edge" style="top: -12px">Spring</p></div>
+        <p id="after">Under the band</p>`
+      )
+    ).resolves.toStrictEqual({
+      after: "pass",
+      before: "pass",
+      edge: "review",
+      faint: "certain",
+      near: "pass",
+      on: PROVEN,
+      weak: FAILS,
+      wide: FAILS,
+    });
+  });
+
+  it("a band cut by its own clip-path still counts where a flip or a shift moves the cut", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 0; color: #333; }
+        .page { position: relative; width: 200px; height: 40px; margin: 60px auto; }
+        .page p { position: absolute; left: 0; }
+        .flip::before { content: ""; position: absolute; z-index: -1; inset: 0; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 0 -100vmax); transform: scaleY(-1); }
+        .turn::before { content: ""; position: absolute; z-index: -1; inset: 0; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 0 -100vmax); rotate: 180deg; }
+        .lift::before { content: ""; display: block; height: 30px; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); transform: translateY(-40px); }`,
+        `<div style="height: 160px; overflow: hidden"><div class="page flip"><p id="flip" style="top: -30px">Winter sale</p></div></div>
+        <div style="height: 160px; overflow: hidden"><div class="page turn"><p id="turn" style="top: -30px">Winter sale</p></div></div>
+        <div style="height: 160px; overflow: hidden"><div class="page lift"><p id="lift" style="left: -90px; top: -32px">Winter sale</p></div></div>`
+      )
+    ).resolves.toStrictEqual({ flip: FAILS, lift: "review", turn: FAILS });
+  });
+
+  it("top wins over bottom when a relative arrow after the text sets both, as on orico.co.jp", async () => {
+    await expect(
+      verdicts(
+        `p { display: block; width: max-content; margin: 20px 0; color: #333; font: 16px/27px Arial; }
+        p::after { content: ""; display: inline-block; position: relative; width: 6px; height: 5px; margin-left: 5px; background: #000; }
+        #near::after { inset: -2px 0 0; }
+        #over::after { width: 90px; height: 20px; margin-left: -80px; inset: -2px 0 0; }`,
+        `<p id="near">Credit cards</p><p id="over">Credit cards</p>`
+      )
+    ).resolves.toStrictEqual({ near: "pass", over: "review" });
+  });
+
+  it("a block after the text with both offsets set asks, because engines pick a different one for a percentage", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 20px 0; color: #333; }
+        p::after { content: ""; display: block; position: relative; width: 120px; height: 20px; background: #000; top: 50%; bottom: 20px; }`,
+        `<p id="half">Credit cards</p>`
+      )
+    ).resolves.toStrictEqual({ half: "review" });
+  });
+
+  it("a turned arrow beside a menu link leaves the submenu below it alone", async () => {
+    await expect(
+      verdicts(
+        `ul { margin: 0; padding: 0; list-style: none; }
+        .menu { display: flex; gap: 30px; margin-bottom: 90px; color: #333; }
+        .menu > li { position: relative; }
+        .menu > li::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; background: #333; transform: rotate(45deg); }
+        .menu ul { position: absolute; top: 28px; left: 0; width: 160px; padding: 8px; background: #fff; }`,
+        `<ul class="menu"><li><span id="link">Brands</span><ul><li id="sub">Shoes</li></ul></li></ul>`
+      )
+    ).resolves.toStrictEqual({ link: "pass", sub: "pass" });
+  });
+
+  it("a pseudo-element moved out of its host by a transform, an offset or a shadow counts for a label placed under it", async () => {
+    const moved: readonly [string, string][] = [
+      ["fill", "background: #000; transform: translateY(-40px)"],
+      ["slide", "background: #000; translate: 0 -40px"],
+      ["offset", "background: #000; position: relative; top: -40px"],
+      ["cast", "box-shadow: 0 -40px #000"],
+      ["still", "background: #000"],
+    ];
+
+    await expect(
+      verdicts(
+        `p { margin: 0; color: #333; }
+        .page { position: relative; width: 200px; height: 40px; padding-top: 1px; margin-top: 60px; }
+        .page p { position: absolute; left: 10px; top: -32px; }
+        ${moved.map(([id, css]) => `.${id}::before { content: ""; display: block; height: 30px; ${css}; }`).join(" ")}`,
+        moved
+          .map(
+            ([id]) =>
+              `<div class="page ${id}"><p id="${id}">Winter sale</p></div>`
+          )
+          .join("")
+      )
+    ).resolves.toStrictEqual({
+      cast: "review",
+      fill: "review",
+      offset: "review",
+      slide: "review",
+      still: "pass",
+    });
+  });
+
   it("a legend dash raised above its line leaves the label alone, one pushed down or sideways may not", async () => {
     await expect(
       verdicts(

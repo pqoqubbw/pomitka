@@ -78,6 +78,15 @@ const EDGED = painted(24, 80, (x) => (x === 23 ? 240 : 20));
 const arrowOf = (wide: number): string =>
   painted(300, 40, (x) => (x < wide ? 20 : 255));
 
+const ROWS = painted(200, 90, (_, y) => (y < 30 || y >= 60 ? 0 : 285 - y));
+
+const BAND = painted(200, 60, (_, y) => (y >= 20 && y < 37 ? 255 : 0));
+
+const LIGHT_TILE = painted(40, 10, () => 255);
+
+const rowed = (top: number, verdict: string): string =>
+  `<p style="margin:0 0 8px;width:200px;height:30px;font:10px/13px sans-serif;color:#555;background:url(${ROWS}) 0 ${top}px no-repeat" ${verdict}>16:00, HOME</p>`;
+
 const arrowed = (wide: number, left: number, verdict: string): string =>
   `<p style="margin:0 0 20px ${left}px;font:13px/18px Arial;color:${INK}"><span ${verdict} style="padding-left:8px;background:url(${arrowOf(wide)}) 0 0 no-repeat">Read the archive</span></p>`;
 
@@ -274,7 +283,7 @@ describe("contrast over a background image the page may read", () => {
     document.body.innerHTML = `<section>
       ${boxed("ends", `${picture(CAPPED, "no-repeat -580px 100%")} rgb(255, 255, 255)`, INK, "")}
       ${boxed("starts", `${picture(CAPPED, "no-repeat 56.5px 100%")} rgb(255, 255, 255)`, INK, "")}
-      ${boxed("lined", `${picture(EDGED, "no-repeat 60px 0")} rgb(0, 0, 0)`, WHITE, "contrast:review")}
+      ${boxed("lined", `${picture(EDGED, "no-repeat 4px 0")} rgb(0, 0, 0)`, WHITE, "contrast:review")}
     </section>`;
 
     engine = await audit("aa", [contrast]);
@@ -688,6 +697,60 @@ describe("contrast over a background image the page may read", () => {
     document.body.innerHTML = `<section>
       ${[0, 0.3, 0.7, 0.9].map((left) => arrowed(3, left, expected(""))).join("")}
       ${arrowed(20, 0.7, expected("contrast:review"))}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("floorball.lv reads its own row of a sprite, never the dark rows next to it", async () => {
+    document.body.innerHTML = `<section>
+      ${rowed(-30, expected(""))}
+      ${rowed(-16, expected("contrast:certain"))}
+      ${rowed(-26, expected("contrast:review"))}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a sprite row in a turned or scaled box, where the image is not placed", async () => {
+    document.body.innerHTML = `<section>
+      ${["rotate:10deg", "transform:rotate(10deg)", "scale:1.2"]
+        .map(
+          (pose) =>
+            `<p style="margin:0 0 60px 40px;width:200px;height:17px;font:13px/17px Arial;color:#555;background:#000 url(${BAND}) 0 -20px no-repeat;${pose}" ${expected("contrast:review")}>Winter sale</p>`
+        )
+        .join("")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("ignores the offset of tiles spread with repeat: space, as the browser does", async () => {
+    document.body.innerHTML = `<section><p style="margin:0;width:160px;height:40px;font:13px/20px Arial;color:#555;background:#000 url(${LIGHT_TILE}) 0 26px space" ${expected("contrast:review")}>Winter sale</p></section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads the row next to its own when centering puts a sprite between two pixels", async () => {
+    document.body.innerHTML = `<section>
+      ${[
+        "top:50%;transform:translateY(-50%)",
+        "top:50%;translate:0 -50%",
+        "top:18px",
+      ]
+        .map(
+          (place, at) =>
+            `<div style="position:relative;height:57px"><p style="position:absolute;margin:0;width:200px;height:21px;font:13px/21px Arial;color:#555;background:url(${BAND}) 0 -19px no-repeat;${place}" ${expected(at === 2 ? "" : "contrast:review")}>Happy gypsy jugs</p></div>`
+        )
+        .join("")}
     </section>`;
 
     engine = await audit("aa", [contrast]);

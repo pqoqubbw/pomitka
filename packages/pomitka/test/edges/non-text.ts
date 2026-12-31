@@ -1506,6 +1506,46 @@ const ICONS: readonly EdgeCase[] = [
     why: "decided below the fold, without scrolling",
   },
   {
+    expect: { "#t": "certain" },
+    html: page(
+      `<div style="position:fixed;inset:0;z-index:9;pointer-events:none"><div style="margin:0 auto;width:320px;height:60px;background:#000"></div></div><div style="height:3000px"></div><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}color:#ccc">${STROKE}</button>`
+    ),
+    name: "conforama.it icon below the fold under a clear fixed layer with a cookie banner",
+    why: "the banner rests at the top and the layer around it paints nothing",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:fixed;inset:0;z-index:9;pointer-events:none;border-bottom:4px solid #000"><div style="margin:0 auto;width:320px;height:60px;background:#000"></div></div><div style="height:3000px"></div><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}color:#ccc">${STROKE}</button>`
+    ),
+    name: "icon below the fold under a fixed layer with a border",
+    why: "the border meets the icon on scroll",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:relative;isolation:isolate;width:200px;height:90px"><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:40px;top:20px;color:#ccc">${STROKE}</button><progress value=".6" style="position:absolute;z-index:2;left:50px;top:20px;width:120px;height:30px;background:none"></progress></div>`
+    ),
+    name: "icon partly under a progress bar with a clear background",
+    why: "the browser draws the bar",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:relative;isolation:isolate;width:200px;height:90px"><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:40px;top:20px;color:#ccc">${STROKE}</button><div style="position:absolute;z-index:2;left:50px;top:20px;width:120px;height:30px;border:0 solid;border-image:linear-gradient(#000,#000) 1/40px"></div></div>`
+    ),
+    name: "icon partly under a border image with no border width",
+    why: "the image paints without a border",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:relative;isolation:isolate;width:200px;height:90px"><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:40px;top:20px;color:#ccc">${STROKE}</button><div style="position:absolute;z-index:2;left:50px;top:20px;width:120px;height:30px;overflow-y:scroll"></div></div>`
+    ),
+    name: "icon partly under a clear scroller",
+    why: "its scrollbar may paint over the icon",
+  },
+  {
     expect: { "#t": "none" },
     html: iconButton(
       "color:#ccc",

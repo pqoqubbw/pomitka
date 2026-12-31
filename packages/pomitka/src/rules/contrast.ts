@@ -363,6 +363,7 @@ import { parseTransitions } from "../core/transitions";
 import { restsOf, turnOf } from "../core/turns";
 import { typedSpan } from "../core/typed";
 import { dropFrom, keepIn, undoable } from "../core/undo";
+import { unposedUp } from "../core/unposed";
 import { noteSeen, wasSeen } from "../core/unseen";
 import { zoomOf } from "../core/zoom";
 import { hostSet, isTrackedHost } from "../live/hosts";
@@ -2714,16 +2715,11 @@ const pseudoFills = (
           steps.slice(0, at).every((below) => solidStep(below.style)) &&
           behindFloor(step.node, floor < at ? steps[floor] : undefined)
         ) &&
-        (intersects(rectOf(step.node, ctx), near) ||
-          PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, near))) &&
-        !(
-          still &&
-          !steps.slice(0, at).some((below) => pinsAt(below.style)) &&
-          !PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, near)) &&
-          !pseudoHalos(step.node).some((halo) =>
-            haloBounds(halo).some((rect) => intersects(rect, near))
-          )
-        )
+        (paintsNear(step.node, near) ||
+          (intersects(rectOf(step.node, ctx), near) &&
+            !(
+              still && !steps.slice(0, at).some((below) => pinsAt(below.style))
+            )))
       );
     })
   ) {
@@ -12612,6 +12608,12 @@ const standsOver = (
   );
 };
 
+const paintsNear = (node: Element, text: DOMRect): boolean =>
+  PSEUDOS.some((pseudo) => standsOver(node, pseudo, text)) ||
+  pseudoHalos(node).some((halo) =>
+    haloBounds(halo).some((rect) => intersects(rect, text))
+  );
+
 const fillTones = ({ color, style }: Fill): readonly Rgba[] | null => {
   if (color !== null) {
     return [color];
@@ -14636,7 +14638,7 @@ const hidesSunk = (
 ): boolean => {
   const { bg, style } = readLayer(owner, ctx);
   const rect = fillOf(owner, ctx);
-  const extent = textExtent(from);
+  const ink = unposedUp(from, readLayer(from, ctx).style) ? inkRects(from) : [];
 
   return (
     bg.a === 1 &&
@@ -14646,10 +14648,9 @@ const hidesSunk = (
     style.borderRadius === "0px" &&
     steadyBox(owner) &&
     tieOf(owner, from, ctx) === "joined" &&
-    rect.left <= extent.left &&
-    rect.top <= extent.top &&
-    rect.right >= extent.right &&
-    rect.bottom >= extent.bottom
+    (ink.length === 0 ? [textExtent(from)] : ink).every((line) =>
+      encloses(rect, line)
+    )
   );
 };
 
