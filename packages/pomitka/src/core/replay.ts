@@ -13197,13 +13197,14 @@ const taken = (): { jobs: Job[]; pairs: Pair[] } => {
     const tall = win.height * (pair.back.length + pair.fore.length);
     const wide = Math.max(width, win.width);
 
-    if (tall > MAX_TALL) {
+    if (STRIP + tall > MAX_TALL) {
       QUEUE.shift();
       finish(job, null);
     } else if (
       jobs.length > 0 &&
       (job.solo ||
         (job.rough !== null) !== close ||
+        height + tall > MAX_TALL ||
         wide * (height + tall) > room)
     ) {
       break;

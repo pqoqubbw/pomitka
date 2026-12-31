@@ -1080,7 +1080,9 @@ const drawnIn = (
     size === undefined ||
     !(view === "" || view === "none") ||
     !PLACE.test(style.objectPosition) ||
-    (drawing.view === null && style.objectFit !== "fill")
+    (drawing.view === null &&
+      (style.objectFit !== "fill" ||
+        (drawing.sides === null && style.objectPosition.includes("px"))))
   ) {
     return null;
   }

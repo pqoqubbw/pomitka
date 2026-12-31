@@ -1133,6 +1133,14 @@ const BUILT: readonly {
     ),
     name: `white lines over a drawing with ${part} that scale makes larger`,
   })),
+  ...["object-position:60px 0", "object-fit:contain"].map((fit) => ({
+    html: grownPhoto(
+      `data:image/svg+xml,${encodeURIComponent(PX_HALVES["a nested viewBox"])}`,
+      `${fit};transform-origin:0 0;scale:2`,
+      ["review", "review"]
+    ),
+    name: `white lines over a drawing without a size and with ${fit}`,
+  })),
   {
     html: grownPhoto(SPLIT, "transform:rotate(4deg) scale(1.3)", [
       "review",
