@@ -58,6 +58,10 @@ describe("target size of stretched links", () => {
       `<style>.low { position: relative; width: 6px; height: 6px; margin: 0; border: 0; padding: 0 } .low::before { content: ""; position: absolute; inset: -5.5px }</style><div style="display: flex; gap: 5px; padding: 30px">${["1", "2", "3"].map((label) => `<button class="low" aria-label="Photo ${label}" data-expect="target:certain"></button>`).join("")}</div>`,
     ],
     [
+      "asks about an inline icon link whose picture sticks out of its box",
+      `<style>.icon { position: relative; font: 14px/20px Arial } .icon::after { content: ""; position: absolute; inset: -3px }</style><div style="padding: 40px; width: 100px"><a class="icon" href="/a" aria-label="Cart" ${AROUND}><svg width="30" height="20"></svg></a><button style="display: block; width: 100px; height: 40px">Buy</button></div>`,
+    ],
+    [
       "fails small dots in a section above a sticky banner with a negative z-index (pampili.com.br)",
       `<main style="position: relative; z-index: 1"><div style="position: sticky; top: 0; z-index: -1; height: 600px; background: #ccc">Sale</div><div style="position: relative; display: flex; gap: 5px; height: 1400px">${["1", "2", "3"].map((label) => `<button aria-label="Photo ${label}" data-expect="target:certain" style="width: 6px; height: 6px; border: 0; padding: 0"></button>`).join("")}</div></main>`,
     ],

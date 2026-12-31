@@ -667,6 +667,35 @@ describe("contrast with pseudo-element fills", () => {
     ]);
   });
 
+  it("asks at every scroll about a line under a host whose only float is hidden", async () => {
+    document.body.innerHTML = `
+      <style>.row::after { content: ""; display: table; clear: both; position: relative; top: -1px; width: 100%; height: 1px; background: #ddd; }</style>
+      <div style="height: 900px"></div>
+      <div class="row" style="width: 300px; font: 16px/24px sans-serif"><div style="float: right; display: none">Ad</div><p id="words" style="margin: 0; color: #333">Words</p></div>
+      <div style="height: 3000px"></div>
+    `;
+
+    const found: string[][] = [];
+
+    for (const top of [0, 1100]) {
+      scrollTo(0, top);
+
+      // eslint-disable-next-line no-await-in-loop
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      found.push(snapshot(engine));
+    }
+
+    scrollTo(0, 0);
+
+    const asks = [
+      "words:review:a pseudo-element paints over or under the text",
+    ];
+
+    expect(found).toStrictEqual([asks, asks]);
+  });
+
   it("skips a hidden or squashed pseudo-element and reads a scaled one where it lands, under a frosted bar", async () => {
     const bar =
       "position: relative; margin: 8px; padding: 10px; background: rgba(255, 255, 255, 0.925); backdrop-filter: blur(16px); font: 500 14px/20px sans-serif;";

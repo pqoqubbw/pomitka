@@ -538,6 +538,7 @@ describe("names, labels, links, frames and orientation", () => {
         <p style="white-space: pre-line">Leftovers\n<a href="#3">Recipes</a>\nFreezing</p>
         <p>Leftovers<br><a href="#4">Recipes</a><br>Freezing</p>
         <p>2026 <a href="#5">Recipes</a> 12</p>
+        <p style="width: 200px">Freeze your leftovers <a href="#6" style="display: inline-block; width: 100%">Recipes</a></p>
       </section>
     `;
 

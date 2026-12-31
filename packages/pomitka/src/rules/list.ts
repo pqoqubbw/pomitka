@@ -300,7 +300,8 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (isListLike(parent)) {
-    return throughContents && !isSettledAbove(above, ctx)
+    return throughContents &&
+      !(CONTAINERS.has(parent.localName) && reports(parent, ctx))
       ? {
           data: {
             kind: "item",

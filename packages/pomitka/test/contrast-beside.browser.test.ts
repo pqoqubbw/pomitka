@@ -1789,10 +1789,16 @@ describe("contrast of text beside decoration that never reaches it", () => {
       verdicts(
         `p { padding: 7px; margin: 0 }
         a::after { content: ""; display: inline-block; position: relative; width: 0; height: 0; margin: -5px 0 0 9px; border: 5px solid transparent; border-left-color: #0095cb }
-        a.over::after { margin-left: -30px }`,
-        `${arrowLink("dark", "", "#323276")}${arrowLink("faint", "", "#aaa")}${arrowLink("over", "over", "#323276")}`
+        a.over::after { margin-left: -30px }
+        a.tall::after { border-width: 20px; margin-top: -30px }`,
+        `${arrowLink("dark", "", "#323276")}${arrowLink("faint", "", "#aaa")}${arrowLink("over", "over", "#323276")}${arrowLink("tall", "tall", "#323276")}`
       )
-    ).resolves.toStrictEqual({ dark: PROVEN, faint: FAILS, over: "review" });
+    ).resolves.toStrictEqual({
+      dark: PROVEN,
+      faint: FAILS,
+      over: "review",
+      tall: "review",
+    });
   });
 
   it("fails gray text just below the threshold in a section whose inner shadow stays away from it (cmoran.cl)", async () => {
@@ -1802,9 +1808,14 @@ describe("contrast of text beside decoration that never reaches it", () => {
         section.tight { padding: 0 }
         p { margin: 0; color: #767676 }`,
         `<section><p id="inside">Published last week</p></section>
-        <section class="tight"><p id="rim">Published last week</p></section>`
+        <section class="tight"><p id="rim">Published last week</p></section>
+        <section style="height: 60px; overflow: auto"><p id="moves">Published last week</p><div style="height: 300px"></div></section>`
       )
-    ).resolves.toStrictEqual({ inside: "certain", rim: "review" });
+    ).resolves.toStrictEqual({
+      inside: "certain",
+      moves: "review",
+      rim: "review",
+    });
   });
 
   it("asks when tails of a capitalized line hang over the next line", async () => {

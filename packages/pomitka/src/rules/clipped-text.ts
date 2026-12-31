@@ -9,7 +9,6 @@ import {
   textOf,
 } from "../core/dom";
 import {
-  attrOf,
   closestOf,
   hasAttrOf,
   isDocumentNode,
@@ -637,30 +636,41 @@ const underLink = (el: Element, ctx: RuleContext): boolean => {
 
 const HEADINGS = ':is(h1, h2, h3, h4, h5, h6, [role~="heading" i])';
 
-const TITLES = `${HEADINGS} ${LINKS}, ${LINKS} ${HEADINGS}`;
-
 const TEASER_DEPTH = 3;
+
+const WIDE_PARTS = "body, header, main";
+
+const leadsAway = (link: Element | null): boolean => {
+  if (!(link instanceof HTMLAnchorElement)) {
+    return false;
+  }
+
+  const { hash, href, pathname, protocol, search } = link;
+
+  return (
+    protocol.startsWith("http") &&
+    pathname + search !== "/" &&
+    href.slice(0, href.length - hash.length) !==
+      location.href.slice(0, location.href.length - location.hash.length)
+  );
+};
 
 const isTeaser = (el: Element): boolean => {
   let around = parentOf(el);
 
-  for (let depth = 0; around !== null && depth < TEASER_DEPTH; depth += 1) {
-    const titles = [...around.querySelectorAll(TITLES)];
+  for (
+    let depth = 0;
+    around !== null && !around.matches(WIDE_PARTS) && depth < TEASER_DEPTH;
+    depth += 1
+  ) {
+    const title = [...around.querySelectorAll(HEADINGS)].findLast(
+      (heading) =>
+        isRendered(heading) &&
+        heading.compareDocumentPosition(el) === Node.DOCUMENT_POSITION_FOLLOWING
+    );
 
-    if (titles.length > 0) {
-      const targets = new Set(
-        titles.map((title) => attrOf(closestOf(title, LINKS) ?? title, "href"))
-      );
-
-      return (
-        targets.size === 1 &&
-        titles.some(
-          (title) =>
-            isRendered(title) &&
-            title.compareDocumentPosition(el) ===
-              Node.DOCUMENT_POSITION_FOLLOWING
-        )
-      );
+    if (title !== undefined) {
+      return leadsAway(closestOf(title, LINKS) ?? title.querySelector(LINKS));
     }
 
     around = parentOf(around);

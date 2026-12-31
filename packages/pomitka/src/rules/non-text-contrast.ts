@@ -2525,24 +2525,58 @@ const liveInk: Styler = (el, prop) =>
 
 const RIM_WIDTH = 1;
 
-const rimmed = (drawn: readonly Drawn[]): boolean => {
+const RIM_SLACK = 0.1;
+
+const rimmed = (drawn: readonly Drawn[], svg: Element): boolean => {
   const [only] = drawn;
 
   if (drawn.length !== 1 || !only?.shape || !only.fill || !only.stroke) {
     return false;
   }
 
-  const m = only.shape.getScreenCTM();
-  const { strokeDasharray, strokeWidth, vectorEffect } = getComputedStyle(
-    only.shape
-  );
+  const { shape } = only;
+  const m = shape.getScreenCTM();
+  const { strokeDasharray, strokeWidth, vectorEffect } =
+    getComputedStyle(shape);
+
+  if (
+    m === null ||
+    strokeDasharray !== "none" ||
+    vectorEffect !== "none" ||
+    svg.querySelector("use") !== null
+  ) {
+    return false;
+  }
+
+  const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+  const half = leadingNumber(strokeWidth) / 2;
+  const { height, width, x, y } = shape.getBBox();
+  const port = svg.getBoundingClientRect();
+  const corners = [
+    [x - half, y - half],
+    [x + width + half, y - half],
+    [x - half, y + height + half],
+    [x + width + half, y + height + half],
+  ] as const;
 
   return (
-    m !== null &&
-    strokeDasharray === "none" &&
-    vectorEffect === "none" &&
-    leadingNumber(strokeWidth) * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) >=
-      RIM_WIDTH
+    half * 2 * scale >= RIM_WIDTH &&
+    corners.every(([across, down]) => {
+      const left = m.a * across + m.c * down + m.e;
+      const top = m.b * across + m.d * down + m.f;
+
+      return (
+        left >= port.left - RIM_SLACK &&
+        left <= port.right + RIM_SLACK &&
+        top >= port.top - RIM_SLACK &&
+        top <= port.bottom + RIM_SLACK
+      );
+    }) &&
+    [svg, ...ancestry(shape, svg)].every((node) => {
+      const { clipPath, maskImage } = getComputedStyle(node);
+
+      return clipPath === "none" && (maskImage || "none") === "none";
+    })
   );
 };
 
@@ -2626,7 +2660,7 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
     return reasons.length > 0 ? { color: null, reasons } : null;
   }
 
-  return rim !== undefined && reasons.length === 1 && rimmed(drawn)
+  return rim !== undefined && reasons.length === 1 && rimmed(drawn, svg)
     ? { color, reasons, rim }
     : { color, reasons };
 };

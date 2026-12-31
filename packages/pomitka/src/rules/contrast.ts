@@ -4405,9 +4405,20 @@ const finish = (
 type Records = {
   back: Back[];
   bare: Set<number>;
+  chain: readonly Element[];
+  ctx: RuleContext;
   dry: Set<number>;
   insets: Maybe[];
 };
+
+const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
+
+const movesInside = (chain: readonly Element[], ctx: RuleContext): boolean =>
+  chain.some((node) => {
+    const { scrolls, style } = readLayer(node, ctx);
+
+    return scrolls || PINNED.has(style.position);
+  });
 
 const record = (
   next: {
@@ -4419,7 +4430,7 @@ const record = (
   },
   { layer, node }: { layer: Layer; node: Element },
   at: number,
-  { back, bare, dry, insets }: Records
+  { back, bare, chain, ctx, dry, insets }: Records
 ): void => {
   for (const reason of next.reasons) {
     back.push({ at, reason });
@@ -4450,7 +4461,9 @@ const record = (
   const near = layer.insets.filter(({ reach }) => reach > room);
 
   if (near.length === 0) {
-    dry.add(at);
+    if (layer.insets.length > 0 && !movesInside(chain.slice(0, at + 1), ctx)) {
+      dry.add(at);
+    }
 
     return;
   }
@@ -5245,7 +5258,14 @@ const walkWith = (
         return null;
       }
 
-      record(next, { layer, node }, at, { back, bare, dry, insets });
+      record(next, { layer, node }, at, {
+        back,
+        bare,
+        chain,
+        ctx,
+        dry,
+        insets,
+      });
 
       const solid = solidOf(next, layer);
 
@@ -8866,8 +8886,6 @@ const leavesFill = (
 
   return fill !== rectOf(node, ctx) && !contains(fill, rectOf(from, ctx));
 };
-
-const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
 
 const crossesRim = (
   chain: readonly Element[],
@@ -18287,8 +18305,10 @@ const laterBox = (img: HTMLImageElement, ctx: RuleContext): DOMRect => {
   );
 };
 
+const LOOSE_LINE: Readonly<RegExp> = /^(?:auto$|span )/u;
+
 const namesLine = (...ends: readonly string[]): boolean =>
-  ends.some((end) => end !== "auto" && !end.startsWith("span"));
+  ends.some((end) => !LOOSE_LINE.test(end));
 
 const pinsCell = (style: CSSStyleDeclaration): boolean =>
   namesLine(style.gridRowStart, style.gridRowEnd) &&

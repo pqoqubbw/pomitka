@@ -302,13 +302,16 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   {
     expect: {
       "#above": "review",
+      "#anchor": "review",
       "#bare": "review",
+      "#home": "review",
       "#mixed": "review",
+      "#shell": "review",
       "#teaser": "none",
     },
-    html: `<article><div>${storyTitle("/port")}<a href="/authors">Staff</a>${excerpt("teaser")}</div></article><article><div><h2>Port</h2><a href="/authors">Staff</a>${excerpt("bare")}</div></article><article><div>${storyTitle("/port")}${storyTitle("/ferry")}${excerpt("mixed")}</div></article><article><div>${excerpt("above")}${storyTitle("/port")}</div></article>`,
+    html: `<article><div>${storyTitle("/port")}<a href="/authors">Staff</a>${excerpt("teaser")}</div></article><article><div><h2>Port</h2><a href="/authors">Staff</a>${excerpt("bare")}</div></article><article><div>${storyTitle("/port")}<h3>Ferry</h3>${excerpt("mixed")}</div></article><article><div>${excerpt("above")}${storyTitle("/port")}</div></article><article><div>${storyTitle("#port")}${excerpt("anchor")}</div></article><article><div>${storyTitle("/")}${excerpt("home")}</div></article><main><header>${storyTitle("/about")}</header>${excerpt("shell")}</main>`,
     name: "cut excerpt under a title that links to the whole story (newscenter.ro)",
-    why: "the linked page shows the text, and a title of another story or none does not",
+    why: "the linked page shows the text; a link to the same page or the home page, a title of another story and a title outside the main part do not",
   },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review", "#d": "review" },

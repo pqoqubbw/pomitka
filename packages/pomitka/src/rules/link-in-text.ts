@@ -656,8 +656,9 @@ const besideText = (
   }
 
   if (
-    flowsInto(nodeBefore(el), block, text, ctx) ||
-    flowsInto(nodeAfter(el), block, text, ctx)
+    getComputedStyle(el).display === "inline" &&
+    (flowsInto(nodeBefore(el), block, text, ctx) ||
+      flowsInto(nodeAfter(el), block, text, ctx))
   ) {
     return true;
   }

@@ -3233,12 +3233,12 @@ const besideWords = (
   host: Element,
   around: Omit<Around, "near">
 ): DOMRect[] | null => {
-  const { box, last, style } = around;
-  const near = FLOW_SIDES.every(
-    (side) => side === "marginTop" || px(style[side]) >= 0
-  )
-    ? nextKid(host, box, last)
-    : null;
+  const { box, height, last, style } = around;
+  const near =
+    height <= px(box.fontSize) &&
+    FLOW_SIDES.every((side) => side === "marginTop" || px(style[side]) >= 0)
+      ? nextKid(host, box, last)
+      : null;
   const place =
     near === null || near === "none" ? null : byWords({ ...around, near });
 
@@ -3311,7 +3311,10 @@ const floatsEnd = (host: Element): number => {
 
   for (const kid of host.children) {
     const style = getComputedStyle(kid);
-    const by = style.float === "none" ? null : offAnchor(style);
+    const by =
+      style.float === "none" || kid.getClientRects().length === 0
+        ? null
+        : offAnchor(style);
 
     if (by !== null) {
       end = Math.max(

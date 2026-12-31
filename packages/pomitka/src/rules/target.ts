@@ -2114,9 +2114,21 @@ const areaOf = (el: Element): Box => {
 const enlargedByPseudo = (el: Element): boolean =>
   pseudoAreas(el).some((area) => area === null || !holdsArea(areaOf(el), area));
 
+const spillsOut = (el: Element, own: Box): boolean =>
+  el.getClientRects().length > 1 ||
+  [...el.querySelectorAll("*")].some((kid) => {
+    const area = areaOf(kid);
+
+    return area.w > 0 && area.h > 0 && !holdsArea(own, area);
+  });
+
 const grownArea = (el: Element): Box | null => {
   const own = areaOf(el);
   let area = own;
+
+  if (spillsOut(el, own)) {
+    return null;
+  }
 
   for (const added of pseudoAreas(el)) {
     if (added === null) {
