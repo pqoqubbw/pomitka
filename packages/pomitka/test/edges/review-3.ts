@@ -327,7 +327,9 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
       "#same": "review",
       "#shared": "review",
       "#titled": "none",
+      "#vector": "review",
       "#wide": "review",
+      "#zoom": "review",
     },
     html: [
       ["item", photoLink("/coat"), "Coat", 90],
@@ -340,6 +342,18 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
       ["long", photoLink("/coat"), LONG_NAME, 90],
       ["plain", '<a href="/authors">Staff</a>', "Coat", 90],
       ["same", photoLink("#coat"), "Coat", 90],
+      [
+        "vector",
+        `${photoLink("/coat")}<svg width="9" height="9"><a href="/coat"><rect width="9" height="9"/></a></svg>`,
+        "Coat",
+        90,
+      ],
+      [
+        "zoom",
+        `<a style="display: block; font-size: 0"><img src="${PIXEL}" alt="" width="90" height="90"></a>`,
+        "Coat",
+        90,
+      ],
       ["shared", `${photoLink("/coat")}${photoLink("/hat")}`, "Coat", 90],
       ["icon", photoLink("/help", 20), "Refund", 20],
       ["wide", photoLink("/dashboard"), "Your card was declined", 140],

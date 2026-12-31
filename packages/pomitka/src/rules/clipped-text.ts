@@ -703,8 +703,10 @@ const NAME_DEPTH = 4;
 
 const NAME_SHELLS = "body, main";
 
-const pageOf = ({ hash, href }: HTMLAnchorElement): string =>
-  href.slice(0, href.length - hash.length);
+const pageOf = (link: Element): string | null =>
+  link instanceof HTMLAnchorElement
+    ? link.href.slice(0, link.href.length - link.hash.length)
+    : null;
 
 const headsText = (photo: Element, text: DOMRect): boolean => {
   const box = photo.getBoundingClientRect();
@@ -727,14 +729,14 @@ const photosIn = (
   let photos = known.get(around);
 
   if (photos === undefined) {
-    const links = [...around.querySelectorAll<HTMLAnchorElement>(LINKS)];
+    const links = [...around.querySelectorAll(LINKS)];
     const [first] = links;
 
     photos =
       first === undefined ||
       (leadsAway(first) &&
         links.every((link) => pageOf(link) === pageOf(first)))
-        ? [...around.querySelectorAll("a img")]
+        ? [...around.querySelectorAll("a[href] img")]
         : null;
 
     known.set(around, photos);

@@ -2270,7 +2270,11 @@ const isTurned = (style: CSSStyleDeclaration): boolean =>
 
     return (
       value !== "none" &&
-      !(name === "transform" && value.startsWith(SHIFT_ONLY))
+      !(
+        name === "transform" &&
+        style.animationName === "none" &&
+        value.startsWith(SHIFT_ONLY)
+      )
     );
   });
 
@@ -2377,10 +2381,24 @@ const stillSmall = (t: Entry, limit: number, ctx: RuleContext): Box | null => {
   return area !== null && Math.min(area.w, area.h) < limit - BAND ? area : null;
 };
 
-const spreadOf = (el: Element, limit: number): Box | null =>
-  pseudoAreas(el).find(
-    (area) => area !== null && Math.min(area.w, area.h) >= limit - ROUND
-  ) ?? null;
+const spreadOf = (el: Element, limit: number): Box | null => {
+  const own = areaOf(el);
+  const middle = {
+    h: limit,
+    w: limit,
+    x: own.x + (own.w - limit) / 2,
+    y: own.y + (own.h - limit) / 2,
+  };
+
+  return (
+    pseudoAreas(el).find(
+      (area) =>
+        area !== null &&
+        Math.min(area.w, area.h) >= limit - ROUND &&
+        (holdsArea(area, own) || holdsArea(area, middle))
+    ) ?? null
+  );
+};
 
 const spreadsOver = (el: Element, limit: number): boolean =>
   spreadOf(el, limit) !== null;
@@ -2388,9 +2406,7 @@ const spreadsOver = (el: Element, limit: number): boolean =>
 const sharesSpace = (a: Box, b: Box): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-const underPseudo = (el: Element): boolean => {
-  const own = areaOf(el);
-
+const underPseudo = (el: Element, own: Box): boolean => {
   for (
     let node = parentOf(el);
     node !== null && node !== DOC.body(document);
@@ -2420,7 +2436,7 @@ const spreadsAbove = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
   return (
     area !== null &&
     !mightBeHidden(t.el, new DOMRect(area.x, area.y, area.w, area.h), ctx) &&
-    !underPseudo(t.el)
+    !underPseudo(t.el, area)
   );
 };
 

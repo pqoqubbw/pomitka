@@ -106,6 +106,18 @@ describe("target size of stretched links", () => {
       grown(28, 8, 'style="height: 31px"'),
     ],
     [
+      "asks about a small button with a clear tooltip beside it",
+      `<style>.help { position: relative; width: 16px; height: 16px; border: 0; padding: 0 } .help::after { content: "What is this?"; position: absolute; bottom: calc(100% + 6px); left: 0; opacity: 0; padding: 6px 8px; font: 12px/16px sans-serif }</style><div style="display: flex; gap: 4px; padding-top: 50px"><button aria-label="Edit" style="width: 16px; height: 16px; border: 0; padding: 0" data-expect="target:certain"></button><button class="help" aria-label="Help" ${AROUND}></button></div>`,
+    ],
+    [
+      "asks about small buttons whose pseudo-element moves",
+      `<style>@keyframes ride { to { transform: translateX(30px) } } .ride { position: relative; overflow: visible; width: 16px; height: 16px; border: 0; padding: 0 } .ride::after { content: ""; position: absolute; inset: 0; transform: translateX(0); animation: ride 9s paused }</style><div style="display: flex; gap: 2px"><button class="ride" aria-label="Back" ${AROUND}></button><button class="ride" aria-label="Next" ${AROUND}></button></div>`,
+    ],
+    [
+      "asks when a caption drawn by CSS lies over the enlarged part of the dots",
+      `<style>.strip::after { content: ""; position: absolute; left: 0; right: 0; top: 76px; height: 20px; z-index: 1; background: #000 }</style><div class="strip" style="position: relative; width: 300px">${dots(AROUND)}</div>`,
+    ],
+    [
       "fails a small button whose centered pseudo-element is small too",
       grown(20, 2, 'data-expect="target:certain"'),
     ],
