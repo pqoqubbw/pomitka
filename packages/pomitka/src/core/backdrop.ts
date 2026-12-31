@@ -217,18 +217,26 @@ const boxIn = (
       );
 };
 
+const marginOf = ({ origin, tile }: Axis): number =>
+  globalThis.devicePixelRatio === 1 &&
+  Number.isInteger(origin) &&
+  Number.isInteger(tile)
+    ? 0
+    : MARGIN;
+
 const kindOf = (pixel: number, axis: Axis): number => {
   if (axis.repeat) {
     return SEEN;
   }
 
   const end = axis.origin + axis.tile;
+  const margin = marginOf(axis);
 
-  if (pixel - MARGIN >= axis.origin && pixel + 1 + MARGIN <= end) {
+  if (pixel - margin >= axis.origin && pixel + 1 + margin <= end) {
     return SEEN;
   }
 
-  return pixel + 1 + MARGIN <= axis.origin || pixel - MARGIN >= end ? 0 : 1;
+  return pixel + 1 + margin <= axis.origin || pixel - margin >= end ? 0 : 1;
 };
 
 const seenSpan = (from: number, count: number, axis: Axis): Span | null => {

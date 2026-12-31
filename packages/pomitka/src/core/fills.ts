@@ -1,5 +1,5 @@
 import { animates, playingOn } from "./animated";
-import { clipRects } from "./clip";
+import { clipRects, insetRect } from "./clip";
 import { COLOR_TOKEN, endsOf, parseColor } from "./color";
 import type { Rgba } from "./color";
 import {
@@ -5027,6 +5027,7 @@ type Halo = {
   pulses: readonly Pulse[];
   roams: boolean;
   sweeps: readonly Sweep[];
+  trim: ((place: DOMRect) => DOMRect) | null;
 };
 
 const PERCENT_MOVE = /translate(?<axis>[XY]?)\((?<args>[^()]*)\)/gu;
@@ -5674,6 +5675,12 @@ const stagesOf = (
   };
 };
 
+const cutHalo = (clipPath: string, places: readonly DOMRect[]): Halo["trim"] =>
+  clipPath.includes("round") ||
+  places.some((place) => insetRect(clipPath, place) === null)
+    ? null
+    : (place) => insetRect(clipPath, place) ?? place;
+
 const haloOf = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -5704,10 +5711,16 @@ const haloOf = (
     ])
   );
 
+  const by = growthOf(host) * pose;
+  const trim =
+    motions.length === 0 && by === 1 && (exact || !style.clipPath.includes("%"))
+      ? cutHalo(style.clipPath, places)
+      : null;
+
   return {
     exact,
     free: isFree(style.position),
-    grown: growthOf(host) * pose,
+    grown: by,
     moving:
       beating.length > 0 || roams || moves(motions, [...FADING, ...MOVES]),
     opacity: moves(motions, ["opacity"]) ? 1 : Number(style.opacity),
@@ -5716,12 +5729,13 @@ const haloOf = (
       !roams &&
       poses !== null &&
       modeOf(style) === "normal" &&
-      style.clipPath === "none" &&
+      (style.clipPath === "none" || trim !== null) &&
       inertFilter(style.filter),
     pose,
     pulses,
     roams,
     sweeps,
+    trim,
   };
 };
 
@@ -5765,9 +5779,18 @@ const haloBounds = ({
   pulses,
   roams,
   sweeps,
+  trim,
 }: Halo): DOMRect[] => {
   const bands = shadowsOf(pulses).flatMap((shadow) =>
-    places.flatMap((place) => shadowBands(castBy(shadow, grown), place))
+    places.flatMap((place) => {
+      const cast = shadowBands(castBy(shadow, grown), place);
+
+      return trim === null
+        ? cast
+        : cast
+            .filter((band) => meets(band, trim(place)))
+            .map((band) => sharedBy([band, trim(place)]));
+    })
   );
 
   return sweeps.length === 0 || bands.length === 0
@@ -5781,7 +5804,7 @@ const mostOf = (reaches: readonly (readonly number[])[]): number[] =>
   );
 
 const haloSheets = (
-  { exact, grown, opacity, places, plain, pulses, sweeps }: Halo,
+  { exact, grown, opacity, places, plain, pulses, sweeps, trim }: Halo,
   lines: readonly DOMRect[],
   room: ((casts: readonly Drop[]) => readonly number[]) | null = null
 ): Rgba[][] | null => {
@@ -5791,9 +5814,25 @@ const haloSheets = (
 
   const pairs = lines.flatMap((line) =>
     [...places, ...sweeps.flatMap((sweep) => passing(sweep, line))]
-      .filter((place) => !(exact && covers(place, line)))
+      .filter(
+        (place) =>
+          !(exact && covers(place, line)) &&
+          (trim === null || meets(trim(place), line))
+      )
       .map((place) => [place, cornersIn(line)] as const)
   );
+
+  if (
+    trim !== null &&
+    lines.some((line) =>
+      places.some(
+        (place) =>
+          meets(trim(place), line) && !(exact && covers(trim(place), line))
+      )
+    )
+  ) {
+    return null;
+  }
 
   if (pairs.length === 0) {
     return [];

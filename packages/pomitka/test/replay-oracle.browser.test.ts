@@ -535,6 +535,13 @@ const STRIPES = drawn(1080, 360, (pen) => {
   }
 });
 
+const SPRITE = drawn(240, 60, (pen) => {
+  pen.fillStyle = "#000";
+  pen.fillRect(0, 0, 240, 60);
+  pen.fillStyle = "#f0f0f0";
+  pen.fillRect(0, 20, 240, 20);
+});
+
 const BANDS = "/packages/pomitka/test/drawings/bands.png";
 
 const SPECKS = "/packages/pomitka/test/drawings/faint-noise.png";
@@ -1018,6 +1025,10 @@ const BUILT: readonly {
   {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:-webkit-linear-gradient(left, #ddd, #888)"><p data-want="certain" style="${TEXT}color:rgb(110, 110, 110)">Hosted by DANTE</p></div>`,
     name: "ctan.org footer on a prefixed horizontal gradient",
+  },
+  {
+    html: `<div style="height:100%;background:#fff;overflow:hidden"><p data-want="pass" style="margin:8px 0 12px;width:240px;font:13px/20px Arial, sans-serif;color:#555;background:url(${SPRITE}) 0 -20px no-repeat">Home and garden</p><p data-want="pass" style="margin:8px 0 12px;width:240px;font:13px/20px Arial, sans-serif;color:#555;background:url(${SPRITE}) 0 -18.5px no-repeat">Home and garden</p><p data-want="pass" style="margin:8px 0 12px;width:240px;font:13px/20px Arial, sans-serif;color:#555;background:url(${SPRITE}) 0 -17px no-repeat">Home and garden</p><p data-want="review" style="margin:8px 0 12px;width:240px;font:13px/20px Arial, sans-serif;color:#555;background:url(${SPRITE}) 0 -10px no-repeat">Home and garden</p></div>`,
+    name: "menu rows cut from a sprite with dark rows around the light one",
   },
   {
     html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="overflow:hidden;height:20px"><div class="oracle-pane"></div></div><p data-want="pass" style="${TEXT}position:relative;margin:24px;color:#fff">Shaded by a clip-free pane</p></div>`,

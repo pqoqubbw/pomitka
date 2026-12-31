@@ -357,6 +357,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text further down a page keeps its `contrast` answer when it scrolls under a bar drawn by a fixed `::before` or `::after`, as on kewpie.co.jp.
 - Text in a ticker whose keyframes repeat the same `visibility` or color is judged like any other ticker, as on bndestem.nl. It used to be a question.
 - A line drawn by a shifted `::before` that has a row to itself no longer leaves the words under it undecided, as on hokkoku.co.jp.
+- A band behind a heading or a footer that is made of a wide shadow and cut with `clip-path` counts only for the text it is painted under (colcci.com.br).
+- Text on one row of a sprite is judged by that row, not by the rows of the picture next to it (floorball.lv).
 
 ## 0.0.4 (2026-12-26)
 

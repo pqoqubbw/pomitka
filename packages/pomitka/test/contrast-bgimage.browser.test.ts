@@ -78,6 +78,11 @@ const EDGED = painted(24, 80, (x) => (x === 23 ? 240 : 20));
 const arrowOf = (wide: number): string =>
   painted(300, 40, (x) => (x < wide ? 20 : 255));
 
+const ROWS = painted(200, 90, (_, y) => (y < 30 || y >= 60 ? 0 : 285 - y));
+
+const rowed = (top: number, verdict: string): string =>
+  `<p style="margin:0 0 8px;width:200px;height:30px;font:10px/13px sans-serif;color:#555;background:url(${ROWS}) 0 ${top}px no-repeat" ${verdict}>16:00, HOME</p>`;
+
 const arrowed = (wide: number, left: number, verdict: string): string =>
   `<p style="margin:0 0 20px ${left}px;font:13px/18px Arial;color:${INK}"><span ${verdict} style="padding-left:8px;background:url(${arrowOf(wide)}) 0 0 no-repeat">Read the archive</span></p>`;
 
@@ -274,7 +279,7 @@ describe("contrast over a background image the page may read", () => {
     document.body.innerHTML = `<section>
       ${boxed("ends", `${picture(CAPPED, "no-repeat -580px 100%")} rgb(255, 255, 255)`, INK, "")}
       ${boxed("starts", `${picture(CAPPED, "no-repeat 56.5px 100%")} rgb(255, 255, 255)`, INK, "")}
-      ${boxed("lined", `${picture(EDGED, "no-repeat 60px 0")} rgb(0, 0, 0)`, WHITE, "contrast:review")}
+      ${boxed("lined", `${picture(EDGED, "no-repeat 4px 0")} rgb(0, 0, 0)`, WHITE, "contrast:review")}
     </section>`;
 
     engine = await audit("aa", [contrast]);
@@ -688,6 +693,18 @@ describe("contrast over a background image the page may read", () => {
     document.body.innerHTML = `<section>
       ${[0, 0.3, 0.7, 0.9].map((left) => arrowed(3, left, expected(""))).join("")}
       ${arrowed(20, 0.7, expected("contrast:review"))}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("floorball.lv reads its own row of a sprite, never the dark rows next to it", async () => {
+    document.body.innerHTML = `<section>
+      ${rowed(-30, expected(""))}
+      ${rowed(-16, expected("contrast:certain"))}
+      ${rowed(-26, expected("contrast:review"))}
     </section>`;
 
     engine = await audit("aa", [contrast]);

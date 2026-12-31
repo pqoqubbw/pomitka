@@ -157,6 +157,32 @@ describe("contrast of text beside decoration that never reaches it", () => {
     });
   });
 
+  it("a band widened by a shadow and cut by its own clip-path counts only for the text on it (colcci.com.br)", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 0; color: #767676; }
+        .page { position: relative; width: 200px; margin: 0 auto 40px; }
+        .bar { display: flex; flex-direction: column; }
+        .bar::after { content: ""; display: block; height: 40px; margin-top: 45px; background: #000; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); }
+        .sheet::before { content: ""; position: absolute; z-index: -1; inset: 0; background: #ddd; box-shadow: 0 0 0 100vmax #ddd; clip-path: inset(0 -100vmax); }
+        .out { position: absolute; left: -90px; }`,
+        `<p id="before">Over the band</p>
+        <div class="page bar"><p id="near">Winter sale</p><p id="faint" style="color: #999">Summer sale</p></div>
+        <div class="page sheet" style="height: 80px"><p id="on" style="color: #333">Winter sale</p><p id="weak">Summer sale</p><p class="out" id="wide" style="top: 40px">Autumn</p><p class="out" id="edge" style="top: -12px">Spring</p></div>
+        <p id="after">Under the band</p>`
+      )
+    ).resolves.toStrictEqual({
+      after: "pass",
+      before: "pass",
+      edge: "review",
+      faint: "certain",
+      near: "pass",
+      on: PROVEN,
+      weak: FAILS,
+      wide: FAILS,
+    });
+  });
+
   it("a legend dash raised above its line leaves the label alone, one pushed down or sideways may not", async () => {
     await expect(
       verdicts(

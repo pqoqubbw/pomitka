@@ -88,6 +88,8 @@ const CUBIC: Overshoot = { levels: 0, share: 0.29 };
 
 const LANCZOS: Overshoot = { levels: 1, share: 0.72 };
 
+const NONE: Overshoot = { levels: 0, share: 0 };
+
 const STRIDE = 8;
 
 const MAX_KEPT = 8;
@@ -309,12 +311,36 @@ const cubicOf = (most: number): number =>
 const ownSize = (sx: number, sy: number): boolean =>
   Math.abs(sx - 1) < SAME_SIZE &&
   Math.abs(sy - 1) < SAME_SIZE &&
-  Number.isInteger(globalThis.devicePixelRatio);
+  globalThis.devicePixelRatio >= 1;
 
 const ringsAt = (source: Source, most: number): boolean =>
   source.smooth !== true &&
   (source.turned === true ||
     most > UPSCALED * Math.min(1, globalThis.devicePixelRatio || 1));
+
+const kernelOf = (
+  source: Source,
+  sx: number,
+  sy: number
+): { reach: number; ringing: Overshoot } => {
+  const most = Math.max(sx, sy);
+
+  return ringsAt(source, most)
+    ? { reach: reachOf(sx, sy), ringing: LANCZOS }
+    : { reach: cubicOf(most), ringing: CUBIC };
+};
+
+const ownReach = ({ left, top }: Box): number => {
+  const ratio = globalThis.devicePixelRatio;
+
+  if (!Number.isInteger(ratio)) {
+    return 1;
+  }
+
+  return ratio === 1 && Number.isInteger(left) && Number.isInteger(top)
+    ? -1
+    : 0;
+};
 
 const opened = (cut: Cut | undefined, xs: boolean[], ys: boolean[]): boolean =>
   cut !== undefined &&
@@ -722,10 +748,10 @@ const sampled = (
 ): Bounds | "tainted" | null => {
   const sx = source.wide / object.width;
   const sy = source.tall / object.height;
-  const most = Math.max(sx, sy);
-  const ringing =
-    !(source.upright === true && ownSize(sx, sy)) && ringsAt(source, most);
-  const reach = ringing ? reachOf(sx, sy) : cubicOf(most);
+  const own = source.upright === true && ownSize(sx, sy);
+  const { reach, ringing } = own
+    ? { reach: ownReach(object), ringing: NONE }
+    : kernelOf(source, sx, sy);
   const xs = spansOf(region.width, region.left, object.left, sx, {
     reach,
     size: source.wide,
@@ -758,7 +784,7 @@ const sampled = (
     return lines;
   }
 
-  return downward(lines, ys, region, ringing ? LANCZOS : CUBIC);
+  return downward(lines, ys, region, ringing);
 };
 
 const RIM = 1;

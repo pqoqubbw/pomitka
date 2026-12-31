@@ -12708,7 +12708,7 @@ const twice = ({ height, left, top, width }: Box): Box => ({
 });
 
 const enlarged = (body: string): string =>
-  `<div style="position:absolute;left:0;top:0;width:${100 / FINE}%;height:${100 / FINE}%;transform:scale(${FINE});transform-origin:0 0">${body}</div>`;
+  `<div style="position:absolute;left:0;top:0;width:${100 / FINE}%;height:${100 / FINE}%;transform:scale(${FINE});transform-origin:0 0;image-rendering:pixelated">${body}</div>`;
 
 const finer = (plan: Plan, { height, width }: Box = plan.win): Plan | null =>
   plan.type === null ||
