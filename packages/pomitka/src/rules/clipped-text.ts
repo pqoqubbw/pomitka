@@ -20,6 +20,7 @@ import { reachOfPseudo } from "../core/fills";
 import { CLIPS, SCROLLING } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
+import { stacks } from "../core/order";
 import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
 import { listOf, transitionsOf } from "../core/transitions";
@@ -36,6 +37,10 @@ import type {
 type Kind = "ellipsis" | "clamp" | "cut";
 
 type Extent = { bottom: number; right: number };
+
+type Cover = { box: () => DOMRect; level: number; node: Element | null };
+
+type Covers = WeakMap<Element, readonly Cover[]>;
 
 const RULE_ID = "clipped-text";
 
@@ -508,6 +513,8 @@ const LINKS = "a[href]";
 
 const CARD_DEPTH = 6;
 
+const GROUND = -1;
+
 const PSEUDOS = ["::before", "::after"] as const;
 
 const spansMost = (outer: DOMRect, inner: DOMRect): boolean =>
@@ -523,33 +530,111 @@ const takesClicks = (style: CSSStyleDeclaration): boolean =>
   style.pointerEvents !== "none" &&
   !style.zIndex.startsWith("-");
 
-const spreadsOver = (link: Element, box: DOMRect, ctx: RuleContext): boolean =>
-  isRendered(link) &&
-  ((takesClicks(styleOf(link)) &&
-    spansMost(link.getBoundingClientRect(), box)) ||
-    (mayHavePseudos(link, ctx) &&
-      PSEUDOS.some((pseudo) => {
-        const style = getComputedStyle(link, pseudo);
+const isRaised = (style: CSSStyleDeclaration): boolean =>
+  style.position !== "static" || stacks(style, true);
 
-        return (
-          style.content !== "none" &&
-          takesClicks(style) &&
-          spansMost(reachOfPseudo(link, "absolute", style), box)
-        );
-      })));
+const levelIn = (style: CSSStyleDeclaration): number =>
+  Math.max(0, leadingNumber(style.zIndex) || 0);
+
+const newCovers = (): Covers => new WeakMap();
+
+const coversOf = (link: Element, ctx: RuleContext): Cover[] => {
+  if (!isRendered(link)) {
+    return [];
+  }
+
+  const own = styleOf(link);
+
+  return [
+    ...(takesClicks(own)
+      ? [
+          {
+            box: () => link.getBoundingClientRect(),
+            level: levelIn(own),
+            node: parentOf(link),
+          },
+        ]
+      : []),
+    ...(mayHavePseudos(link, ctx) ? PSEUDOS : []).flatMap((pseudo) => {
+      const style = getComputedStyle(link, pseudo);
+
+      return style.content !== "none" && takesClicks(style)
+        ? [
+            {
+              box: () => reachOfPseudo(link, "absolute", style),
+              level: levelIn(style),
+              node: link,
+            },
+          ]
+        : [];
+    }),
+  ];
+};
+
+const coversIn = (around: Element, ctx: RuleContext): readonly Cover[] => {
+  const known = ctx.pass(`${RULE_ID}:covers`, newCovers);
+  const covers =
+    known.get(around) ??
+    [...around.querySelectorAll(LINKS)].flatMap((link) => coversOf(link, ctx));
+
+  known.set(around, covers);
+
+  return covers;
+};
+
+const liesFlat = (from: Element | null, around: Element): boolean => {
+  for (
+    let node = from;
+    node !== null && node !== around;
+    node = parentOf(node)
+  ) {
+    if (isRaised(styleOf(node))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const covered = (
+  box: DOMRect,
+  holder: Element,
+  lift: number,
+  ctx: RuleContext
+): boolean =>
+  coversIn(holder, ctx).some(
+    (cover) =>
+      (lift === GROUND ||
+        (cover.level > lift && liesFlat(cover.node, holder))) &&
+      spansMost(cover.box(), box)
+  );
 
 const underLink = (el: Element, ctx: RuleContext): boolean => {
   const box = el.getBoundingClientRect();
-  let around = parentOf(el);
+  let around: Element | null = el;
+  let lift = GROUND;
 
-  for (let depth = 0; around !== null && depth < CARD_DEPTH; depth += 1) {
-    const links = around.querySelectorAll(LINKS);
+  for (let depth = 0; around !== null && depth <= CARD_DEPTH; depth += 1) {
+    const holder: Element = around;
+    const style = styleOf(holder);
 
-    if (links.length > 0 && styleOf(around).position !== "static") {
-      return [...links].some((link) => spreadsOver(link, box, ctx));
+    if (
+      holder !== el &&
+      style.position !== "static" &&
+      holder.querySelector(LINKS) !== null
+    ) {
+      return covered(box, holder, lift, ctx);
     }
 
-    around = parentOf(around);
+    if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
+      return false;
+    }
+
+    if (isRaised(style)) {
+      lift = Math.max(lift, levelIn(style));
+    }
+
+    around = parentOf(holder);
   }
 
   return false;

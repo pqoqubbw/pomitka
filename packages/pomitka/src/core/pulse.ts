@@ -239,14 +239,14 @@ const fadesBy = (host: Element, prop: string): boolean => {
   );
 };
 
-const customIn = (host: Element, name: string): string[] =>
+const propsNamed = (host: Element, name: string): string[] =>
   rulesNamed(host, "keyframes", name).flatMap(({ cssRules }) =>
     [...cssRules].flatMap((frame) =>
-      frame instanceof CSSKeyframeRule
-        ? [...frame.style].filter((prop) => prop.startsWith("--"))
-        : []
+      frame instanceof CSSKeyframeRule ? [...frame.style] : []
     )
   );
+
+const isCustom = (prop: string): boolean => prop.startsWith("--");
 
 const wakes = (
   host: Element,
@@ -259,16 +259,22 @@ const wakes = (
   }
 
   const moved = motions.map(namesIn);
-  const customs = argsOfList(style.animationName)
-    .map((name) => customIn(host, name))
-    .filter((props) => props.length > 0);
+  const written = argsOfList(style.animationName).map((name) =>
+    propsNamed(host, name)
+  );
+  const custom = written.filter(
+    (props) => props.length > 0 && props.every(isCustom)
+  );
 
   return (
-    moved.filter((props) => props.length === 0).length > customs.length ||
+    moved.filter((props) => props.length === 0).length > custom.length ||
     moved.flat().some((name) => names.includes(name)) ||
-    customs
+    written
       .flat()
-      .some((prop) => !names.includes("opacity") || fadesBy(host, prop))
+      .some(
+        (prop) =>
+          isCustom(prop) && (!names.includes("opacity") || fadesBy(host, prop))
+      )
   );
 };
 

@@ -264,26 +264,32 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
     expect: {
       "#beside": "review",
       "#edge": "none",
+      "#lifted": "review",
       "#layer": "none",
       "#off": "review",
       "#over": "none",
+      "#raised": "none",
+      "#scrolled": "review",
       "#small": "review",
     },
-    html: `<style>.card { position: relative; width: 200px; height: 120px } .card div { padding-top: 60px } .card p { display: -webkit-box; margin: 0; overflow: hidden; font: 16px/20px sans-serif; -webkit-line-clamp: 1; -webkit-box-orient: vertical } .whole::after, .off::after, .small::after, .edge::after { content: ""; position: absolute; inset: 0 } .off::after { pointer-events: none } .small::after, .edge::after { bottom: auto; height: 50px } .edge::after { height: 72px } .layer { position: absolute; inset: 0 }</style>${[
+    html: `<style>.card { position: relative; width: 200px; height: 120px } .card div { padding-top: 60px } .card p { display: -webkit-box; margin: 0; overflow: hidden; font: 16px/20px sans-serif; -webkit-line-clamp: 1; -webkit-box-orient: vertical } .whole::after, .top::after, .off::after, .small::after, .edge::after { content: ""; position: absolute; inset: 0 } .off::after { pointer-events: none } .small::after, .edge::after { bottom: auto; height: 50px } .edge::after { height: 72px } .layer { position: absolute; inset: 0 } .top::after { z-index: 2 } .card .lift { position: relative; z-index: 1 } .card .scroll { height: 60px; overflow: auto }</style>${[
       ["over", "whole"],
       ["layer", "layer"],
       ["off", "off"],
       ["small", "small"],
       ["edge", "edge"],
       ["beside", ""],
+      ["lifted", "whole", "lift"],
+      ["raised", "top", "lift"],
+      ["scrolled", "whole", "scroll"],
     ]
       .map(
-        ([id, kind]) =>
-          `<div class="card"><a href="/item" class="${kind}" aria-label="Item"></a><div><p id="${id}" class="title">Free delivery on every order over fifty euros now</p></div></div>`
+        ([id, kind, holder = ""]) =>
+          `<div class="card"><a href="/item" class="${kind}" aria-label="Item"></a><div class="${holder}"><p id="${id}" class="title">Free delivery on every order over fifty euros now</p></div></div>`
       )
       .join("")}`,
     name: "cut title under a link stretched over its card (agroinform.hu)",
-    why: "a click on the text opens the item, but not when the link lets clicks through or ends above most of the text",
+    why: "a click on the text opens the item, but not when the link lets clicks through, ends above most of the text, lies under it or stays while the text scrolls",
   },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review", "#d": "review" },
