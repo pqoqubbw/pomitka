@@ -3422,6 +3422,69 @@ const besideRects = (
   seatRects(host, pseudo, style, casts) ??
   strayRects(style, host.getBoundingClientRect());
 
+const emptyHost = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const other = getComputedStyle(
+    host,
+    pseudo === "::after" ? "::before" : "::after"
+  );
+
+  return (
+    host.shadowRoot === null &&
+    host.childElementCount === 0 &&
+    (host.textContent ?? "").trim() === "" &&
+    (other.content === "none" ||
+      other.content === "normal" ||
+      other.display === "none" ||
+      !IN_FLOW.has(other.position))
+  );
+};
+
+const fitsAlone = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration
+): boolean => {
+  const box = getComputedStyle(host);
+  const [width, height] = sizeOfPseudo(style);
+  const margins = [
+    style.marginTop,
+    style.marginRight,
+    style.marginBottom,
+    style.marginLeft,
+  ].map((margin) => leadingNumber(margin));
+  const [top = 0, right = 0, bottom = 0, left = 0] = margins;
+
+  return (
+    emptyHost(host, pseudo) &&
+    unzoomed(host) &&
+    (FLEX.test(box.display) || STACKS.test(box.display)) &&
+    style.display === "block" &&
+    IN_FLOW.has(style.position) &&
+    style.position !== "sticky" &&
+    style.float === "none" &&
+    wordless(style) &&
+    staysPainted(host, pseudo, style) &&
+    seatsKnown(style, MOVED_SPARE) &&
+    margins.every((margin) => margin >= 0) &&
+    left + width + right <=
+      host.clientWidth - px(box.paddingLeft) - px(box.paddingRight) + SLACK &&
+    top + height + bottom <=
+      host.clientHeight - px(box.paddingTop) - px(box.paddingBottom) + SLACK
+  );
+};
+
+const loneRects = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration
+): DOMRect[] | null =>
+  fitsAlone(host, pseudo, style)
+    ? strayRects(style, host.getBoundingClientRect())
+    : null;
+
 const seatClears = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
@@ -7824,6 +7887,7 @@ export {
   growthOf,
   insetRoom,
   besideRects,
+  loneRects,
   leavesHost,
   reachOfPseudo,
   haloed,

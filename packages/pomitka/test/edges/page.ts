@@ -1649,10 +1649,10 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8 inline exception: the flex items are blockified, but their inline-flex wrapper sits in the sentence's line, so they are in the sentence",
   },
   {
-    expect: { "#a": "review", "#b": "review" },
+    expect: { "#a": "review", "#b": "none" },
     html: '<p style="width:400px;font:14px/20px sans-serif">Pass the token to the <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 0"><a id="a" href="/docs/api">API</a><button id="b" aria-label="About the API" style="width:14px;height:14px;padding:0;border:0;background:#ddd"></button></span> on every request you make.</p>',
     name: "tailwind docs: padded inline-flex wrapper taller than the line",
-    why: "WCAG 2.5.8 inline exception: a wrapper taller than the line box may not be constrained by the line height, so whether the exception applies is a judgement call",
+    why: "WCAG 2.5.8 inline exception: a wrapper taller than the line box may not be constrained by the line height, so whether the exception applies is a judgement call, asked once per block",
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
@@ -1757,10 +1757,10 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8: text that is not on the link's line and not in its sentence does not constrain it",
   },
   {
-    expect: { "#a": "review", "#b": "review" },
+    expect: { "#a": "review", "#b": "none" },
     html: '<div style="margin:40px 8px;font:14px/18px sans-serif"><a id="a" href="/wiki/Paris">Paris</a><br><a id="b" href="/wiki/Lyon">Lyon</a><br>(two largest cities)</div>',
     name: "wikipedia infobox: links on lines of their own above a note",
-    why: "WCAG 2.5.8 inline exception: the note shares the block but not the line, whether the links are in its sentence is a judgement call",
+    why: "WCAG 2.5.8 inline exception: the note shares the block but not the line, whether the links are in its sentence is a judgement call, asked once per block",
   },
   {
     expect: { "#comments": "none", "#tag": "certain" },

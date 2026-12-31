@@ -358,6 +358,17 @@ const blankSvg = (el: Element): boolean => {
   return true;
 };
 
+const HEAVY_PICTURE = 100_000;
+
+const HEAVY = new WeakSet<Element>();
+
+const hasPicture = (el: Element, s: CSSStyleDeclaration): boolean =>
+  HEAVY.has(el) && typeof el.computedStyleMap === "function"
+    ? !(
+        el.computedStyleMap().get("background-image") instanceof CSSKeywordValue
+      )
+    : s.backgroundImage !== "none";
+
 const paintsBox = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -371,7 +382,7 @@ const paintsBox = (
     GAUGES.has(tagOf(el)) ||
     !CLEAR.has(s.backgroundColor) ||
     frosted(s) ||
-    s.backgroundImage !== "none" ||
+    hasPicture(el, s) ||
     frameFills(s) ||
     (!inertFilter(s.filter) && !(blank && !s.filter.includes("url("))) ||
     bordered(s) ||
@@ -2584,8 +2595,14 @@ const notePictures = (
   s: CSSStyleDeclaration,
   ctx: RuleContext
 ): void => {
-  if (s.backgroundImage.includes("url(")) {
-    noteImages(s.backgroundImage);
+  const own = HEAVY.has(el) ? "" : s.backgroundImage;
+
+  if (own.includes("url(")) {
+    noteImages(own);
+  }
+
+  if (own.length > HEAVY_PICTURE) {
+    HEAVY.add(el);
   }
 
   if (NOTED.has(el) || !mayPicturePseudos(el, ctx)) {
@@ -7325,10 +7342,9 @@ const heldOpen = (layer: Element, ctx: RuleContext): boolean => {
 };
 
 const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
-  const inside = layer.querySelectorAll("*");
+  const inside = [...layer.querySelectorAll("*")].slice(0, MAX_INSIDE);
 
   return (
-    inside.length <= MAX_INSIDE &&
     [layer, ...inside].some(
       (el) =>
         stopsTaps(el, ctx) &&
@@ -7338,8 +7354,7 @@ const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
 
           return !clipsTaps(s) && (at === el || showsView(at, s, ctx));
         })
-    ) &&
-    heldOpen(layer, ctx)
+    ) && heldOpen(layer, ctx)
   );
 };
 

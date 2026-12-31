@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { replayIdle } from "../src/core/replay";
+import { replayIdle, RESTLESS_MS } from "../src/core/replay";
 import { undoable } from "../src/core/undo";
 import { contrast } from "../src/rules/contrast";
 import type { RuleContext, RuleResult } from "../src/types";
@@ -14,6 +14,8 @@ const EDGE_PX = 400;
 const CROSSING_PX = [60, 80, 100];
 const FAINT = "#333";
 const READABLE = "#fff";
+const PHOTO =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e8e8e8'/%3E%3C/svg%3E";
 
 const cardOf = (color: string): string =>
   `<div style="position: relative; flex: none; width: 100px; height: 40px"><i style="position: absolute; inset: 0; background: #111"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${color}">Card</p></div>`;
@@ -152,5 +154,50 @@ describe.skipIf(!REPLAYS)(
         );
       }
     );
+  }
+);
+
+describe.skipIf(!REPLAYS)(
+  "a scene that changes before its render is read",
+  () => {
+    afterEach(() => {
+      document.body.innerHTML = "";
+    });
+
+    it("gets an answer from the states it was drawn in, as on aiub.edu", async () => {
+      document.body.innerHTML = `<main style="position: relative; width: 300px; height: 60px"><img alt="" src="${PHOTO}" style="position: absolute; inset: 0; width: 100%; height: 100%"><i style="position: absolute; inset: 0"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${READABLE}">Card</p></main>`;
+
+      await document.querySelector("img")?.decode();
+
+      const scrim = document.querySelector("i");
+      const text = document.querySelector("p");
+
+      if (!scrim || !text) {
+        throw new Error("missing scene");
+      }
+
+      const { ctx, pass, slice } = setup();
+      const seen: (string | null)[] = [];
+
+      await expect
+        .poll(
+          async () => {
+            scrim.style.background = `rgb(0 0 0 / ${10 + seen.length}%)`;
+            pass.clear();
+            slice.clear();
+
+            const tier = tierOf(contrast.check?.(text, ctx));
+
+            seen.push(tier);
+            await replayIdle();
+
+            return tier;
+          },
+          { interval: RESTLESS_MS / 2, timeout: RESTLESS_MS * 3 }
+        )
+        .toBe("certain");
+
+      expect(seen.slice(0, 2)).toStrictEqual([null, null]);
+    });
   }
 );

@@ -13,6 +13,8 @@ const DOTS = ["Pink", "Navy"]
 
 const DOT_COUNT = 2;
 
+const VENDORS = 400;
+
 const PAGE = `<p>Pick a color for the case before you add it to the cart.</p><div class="dots" style="display: flex; gap: 2px">${DOTS}</div>`;
 
 const SCRIM = "position: fixed; inset: 0; background: rgb(0 0 0 / 60%)";
@@ -57,6 +59,15 @@ describe("small targets behind a scrim", () => {
         .toStrictEqual([]);
     }
   );
+
+  it("waits for the page behind a consent dialog that lists hundreds of vendors, as on bazos.cz", async () => {
+    const vendors = "<li><label>Vendor <input type='checkbox'></label></li>";
+
+    document.body.innerHTML = `${PAGE}<div style="position: fixed; inset: 0; z-index: 9; overflow: auto"><div style="${SCRIM}; z-index: -1"></div><div role="dialog" aria-label="Cookies" style="background: #fff"><p>We ask for your consent</p><ul hidden>${vendors.repeat(VENDORS)}</ul></div></div>`;
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it.each([
     [

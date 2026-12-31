@@ -7,28 +7,58 @@ const PARENS = /[()]/u;
 const whole = (parts: readonly string[]): string[] =>
   parts.map((item) => item.trim()).filter((item) => item !== "");
 
+const COMMA_MARKS = /["(),]/u;
+
+const SPACE_MARKS = /["()\s]/u;
+
+const STRING_MARKS = /\\.|"/su;
+
+const quoteEnd = (value: string, open: number): number => {
+  const first = value.indexOf('"', open + 1);
+
+  if (first === -1 || value[first - 1] !== "\\") {
+    return first === -1 ? open : first;
+  }
+
+  const marks = new RegExp(STRING_MARKS, "gsu");
+
+  marks.lastIndex = open + 1;
+
+  for (let mark = marks.exec(value); mark; mark = marks.exec(value)) {
+    if (mark[0] === '"') {
+      return mark.index;
+    }
+  }
+
+  return open;
+};
+
 const splitTop = (value: string, comma: boolean): string[] => {
   if (!PARENS.test(value) || (comma && !value.includes(","))) {
     return whole(value.split(comma ? "," : /\s+/u));
   }
 
   const parts: string[] = [];
+  const marks = new RegExp(comma ? COMMA_MARKS : SPACE_MARKS, "gu");
   let depth = 0;
-  let part = "";
+  let from = 0;
 
-  for (const char of value) {
-    const breaks = comma ? char === "," : char.trim() === "";
+  for (let mark = marks.exec(value); mark; mark = marks.exec(value)) {
+    const [char] = mark;
 
-    if (depth === 0 && breaks) {
-      parts.push(part);
-      part = "";
-    } else {
-      depth += Number(char === "(") - Number(char === ")");
-      part += char;
+    if (char === '"') {
+      marks.lastIndex = quoteEnd(value, mark.index) + 1;
+    } else if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+    } else if (depth === 0) {
+      parts.push(value.slice(from, mark.index));
+      from = mark.index + 1;
     }
   }
 
-  parts.push(part);
+  parts.push(value.slice(from));
 
   return whole(parts);
 };

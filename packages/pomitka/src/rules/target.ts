@@ -120,7 +120,10 @@ type Memo = {
   size: TargetSize | undefined;
 };
 
+type Asked = Map<string, Map<Element, Element>>;
+
 type State = {
+  asked: Asked;
   memo: Memo | null;
   root: Element;
   byEl: Map<Element, Entry>;
@@ -3714,6 +3717,58 @@ const entriesOf = function* entriesOf(
   return entries;
 };
 
+const flowBlock = (t: Entry, finding: Finding): Element | null =>
+  finding.reason === FLOW_REASON ? blockOf(t.el) : null;
+
+const asksFirst = (t: Entry, finding: Finding, asked: Asked): boolean => {
+  const block = flowBlock(t, finding);
+
+  if (block === null) {
+    return true;
+  }
+
+  const wcag = String(finding.wcag);
+  const askers = asked.get(wcag) ?? new Map<Element, Element>();
+
+  if (askers.has(block)) {
+    return false;
+  }
+
+  asked.set(wcag, askers.set(block, t.el));
+
+  return true;
+};
+
+const askerOf = (
+  t: Entry,
+  finding: Finding,
+  block: Element,
+  { asked }: State
+): Element | null => {
+  const asker = asked.get(String(finding.wcag))?.get(block);
+
+  return asker === undefined ||
+    t.el.compareDocumentPosition(asker) === Node.DOCUMENT_POSITION_FOLLOWING
+    ? null
+    : asker;
+};
+
+const askersHold = (
+  { asked }: State,
+  owners: ReadonlySet<Element>,
+  kept: ReadonlyMap<Element, Element>
+): boolean => {
+  for (const askers of asked.values()) {
+    for (const [block, el] of askers) {
+      if (!el.isConnected || (owners.has(el) && kept.get(el) !== block)) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+};
+
 const measure = function* measure(
   root: Element,
   ctx: RuleContext
@@ -3728,6 +3783,7 @@ const measure = function* measure(
 
   yield* buildGrid(entries, grid);
   const out: Finding[] = [];
+  const asked: Asked = new Map();
   const indexes = new Map<number, Equivalents>();
   const indexFor = indexer(indexes, () => entries);
 
@@ -3736,7 +3792,7 @@ const measure = function* measure(
 
     const finding = yield* judge(t, grid, indexFor, ctx, reading);
 
-    if (finding) {
+    if (finding && asksFirst(t, finding, asked)) {
       out.push({ ...finding, node: t.el });
     }
   }
@@ -3747,6 +3803,7 @@ const measure = function* measure(
   const frames = still ? yield* framesOf(entries) : null;
 
   STATES.set(ctx, {
+    asked,
     byEl: new Map(entries.map((t) => [t.el, t])),
     grid,
     indexes,
@@ -4083,15 +4140,30 @@ const region = function* region(
   const indexFor = indexer(state.indexes, () => state.byEl.values());
   const findings: Finding[] = [];
   const owners = new Set(damage.reread);
+  const kept = new Map<Element, Element>();
 
   for (const t of judged) {
     owners.add(t.el);
 
     const finding = yield* judge(t, state.grid, indexFor, ctx, reading);
+    const block = finding && flowBlock(t, finding);
+    const asker = finding && block ? askerOf(t, finding, block, state) : t.el;
 
-    if (finding) {
+    if (asker === null) {
+      return null;
+    }
+
+    if (finding && asker === t.el) {
       findings.push({ ...finding, node: t.el });
     }
+
+    if (block && asker === t.el) {
+      kept.set(asker, block);
+    }
+  }
+
+  if (!askersHold(state, owners, kept)) {
+    return null;
   }
 
   return { findings, owners: [...owners] };

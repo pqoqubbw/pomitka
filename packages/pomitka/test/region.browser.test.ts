@@ -137,6 +137,54 @@ describe("target in the changed area", () => {
     }
   });
 
+  it("asks about the links under one label once and passes the question on, as on bazos.cz", async () => {
+    const box = document.createElement("div");
+
+    box.style.cssText = "font:12px/14px sans-serif;width:300px";
+
+    box.innerHTML = `<span>Sold on the map</span><br>${["one", "two", "six"]
+      .map((id) => `<a id="${id}" href="/${id}">${id} coats</a>`)
+      .join("<br>")}`;
+
+    document.body.append(box);
+
+    const instance = make();
+
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["one"]);
+
+    const first = box.querySelector<HTMLElement>("#one");
+    const last = box.querySelector<HTMLElement>("#six");
+
+    last?.style.setProperty("color", "teal");
+    last?.style.setProperty("letter-spacing", "1px");
+    await nextPass(instance);
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["one"]);
+
+    const askers = new Set<string>();
+    const stop = instance.subscribe((event) => {
+      if (event.type === "pass") {
+        askers.add(ids(lines(instance, "review")).join(" "));
+      }
+    });
+
+    first?.style.setProperty("display", "inline-block");
+    first?.style.setProperty("padding", "20px");
+    await instance.settled();
+    stop();
+
+    expect(askers).not.toContain("");
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["two"]);
+
+    first?.remove();
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["two"]);
+  });
+
   it("keeps a failure in place while the size of the button changes", async () => {
     const row = document.createElement("main");
 

@@ -403,7 +403,6 @@ const PICKED_LINE = 1.4;
 const startsPlainly = (style: CSSStyleDeclaration): boolean =>
   plain(style) &&
   style.direction === "ltr" &&
-  leadingNumber(style.textIndent) === 0 &&
   BEFORE_END.has(style.textAlign) &&
   BEFORE_END.has(style.getPropertyValue("text-align-last") || "auto");
 
@@ -422,7 +421,14 @@ const pickedBox = (el: HTMLSelectElement, words: string): DOMRect => {
     return whole;
   }
 
-  if (context === null || !startsPlainly(style)) {
+  const indent = indentIn(style.textIndent, box.width / zoomed);
+
+  if (
+    context === null ||
+    indent === null ||
+    indent < 0 ||
+    !startsPlainly(style)
+  ) {
     return box;
   }
 
@@ -435,7 +441,8 @@ const pickedBox = (el: HTMLSelectElement, words: string): DOMRect => {
   } = context.measureText(shownTexts(words, style.textTransform).join(""));
   const spaced = (leadingNumber(style.letterSpacing) || 0) * words.length;
   const reach =
-    (Math.max(0, width + spaced) * PICKED_SLACK + PICKED_INSET) * zoomed;
+    (Math.max(0, width + spaced) * PICKED_SLACK + PICKED_INSET + indent) *
+    zoomed;
   const middle =
     style.textAlign === "center" ||
     style.getPropertyValue("text-align-last") === "center";

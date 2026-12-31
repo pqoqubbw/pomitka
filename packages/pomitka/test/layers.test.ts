@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { positionOf } from "../src/core/layers";
+import { argsOfList, positionOf, wordsOf } from "../src/core/layers";
 
 describe(positionOf, () => {
   it("resolves lengths, percentages and calc with min, max and clamp", () => {
@@ -23,5 +23,43 @@ describe(positionOf, () => {
         Number.isNaN(positionOf(value, 640))
       )
     ).toStrictEqual([true, true, true, true]);
+  });
+});
+
+describe(argsOfList, () => {
+  it("splits at commas outside brackets and strings", () => {
+    expect(
+      argsOfList(
+        String.raw`linear-gradient(rgb(0, 0, 0), red), url("data:image/svg+xml,<path d=\"M0,0\"/>"), none`
+      )
+    ).toStrictEqual([
+      "linear-gradient(rgb(0, 0, 0), red)",
+      String.raw`url("data:image/svg+xml,<path d=\"M0,0\"/>")`,
+      "none",
+    ]);
+  });
+
+  it("does not count a bracket in the name of a picture", () => {
+    expect(argsOfList('url("a(1.png"), url("b)2.png"), none')).toStrictEqual([
+      'url("a(1.png")',
+      'url("b)2.png")',
+      "none",
+    ]);
+  });
+
+  it("ends a string at the first quote that is not escaped", () => {
+    expect(argsOfList(String.raw`url("a\"(b\\"), url("c"), red`)).toStrictEqual(
+      [String.raw`url("a\"(b\\")`, 'url("c")', "red"]
+    );
+  });
+});
+
+describe(wordsOf, () => {
+  it("splits at spaces outside brackets", () => {
+    expect(wordsOf("calc(1px + 2%)  center 10px")).toStrictEqual([
+      "calc(1px + 2%)",
+      "center",
+      "10px",
+    ]);
   });
 });

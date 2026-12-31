@@ -48,6 +48,7 @@ import {
   stretches,
   collapsed,
   besideRects,
+  loneRects,
   clearerOf,
   blockOf,
   holds,
@@ -386,6 +387,7 @@ type Seen = { best: number; worst: number };
 
 type Done = {
   key: string;
+  met: boolean;
   rested: boolean;
   outcome: Outcome | null;
   span: Seen | null;
@@ -4385,6 +4387,53 @@ const clearOfText = (
   inOtherTracks(scene, node, style, name) ||
   parkedClear(scene, node.el, style, name === "::after");
 
+const ridesFlat = (from: Element, top: Element | null): boolean => {
+  for (let at: Element | null = from; at !== top; at = flatParentOf(at)) {
+    if (at === null) {
+      return false;
+    }
+
+    const style = getComputedStyle(at);
+
+    if (drifts(at, style) || tilted(style)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const asideFore = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean => {
+  if (
+    scene.frame !== null ||
+    scene.glass !== null ||
+    visibleShadow(style.boxShadow) ||
+    style.filter !== "none" ||
+    outlines(style) ||
+    backdropOf(style) !== "none"
+  ) {
+    return false;
+  }
+
+  const rects = loneRects(el, name, style);
+  const top = rects === null ? null : commonOf(el, scene.el);
+
+  return (
+    rects !== null &&
+    top !== null &&
+    ridesFlat(el, top) &&
+    ridesFlat(scene.el, top) &&
+    linesOf(scene.el).every((line) =>
+      rects.every((rect) => !meets(grown(rect, REACH), line))
+    )
+  );
+};
+
 const frostedOver = (
   scene: Scene,
   el: Element,
@@ -4796,6 +4845,16 @@ const boxlessFore = (
     : bareFore(style, inChain);
 };
 
+const standsAside = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean =>
+  scene.inChain.has(node.el)
+    ? !pulsed(node.el, style) && clearOfText(scene, node, style, name)
+    : asideFore(scene, node.el, style, name);
+
 const veilIn = (
   node: Node,
   scene: Scene,
@@ -4815,7 +4874,7 @@ const veilIn = (
     return boxlessFore(node, scene, style, name) ? "none" : null;
   }
 
-  if (inChain && !pulsed(el, style) && clearOfText(scene, node, style, name)) {
+  if (standsAside(node, scene, style, name)) {
     return "none";
   }
 
@@ -12665,13 +12724,15 @@ const finish = (job: Job, found: Outcome | null): void => {
   const outcome = found ?? job.rough;
   const before = book.get(el);
   const now = performance.now();
-  const fresh = before === undefined || now - before.since > RESTLESS_MS;
+  const fresh =
+    before === undefined || (before.met && now - before.since > RESTLESS_MS);
   const waiting = WAITING.get(el);
   const asked = waiting?.key === plan.key ? waiting.asked : new Set([job.ctx]);
 
   book.set(el, {
     key: plan.key,
     last: plan.key,
+    met: false,
     outcome,
     rested: plan.rested,
     since: fresh ? now : before.since,
@@ -13400,6 +13461,12 @@ const swung = (done: Done | undefined): Outcome | null =>
         waits: false,
       };
 
+const outrun = (done: Done | undefined): boolean =>
+  done !== undefined &&
+  !done.met &&
+  done.tries > 1 &&
+  performance.now() - done.since > RESTLESS_MS;
+
 const SCENE: {
   key: string;
   pending: boolean;
@@ -13447,6 +13514,7 @@ const outcomeOf = (
   );
 
   if (match !== undefined) {
+    match.met = true;
     match.rested ||= plan.rested;
 
     if (match.outcome === null || match.rested) {
@@ -13473,7 +13541,7 @@ const outcomeOf = (
     enqueue(el, plan, astray, ctx);
   }
 
-  return "pending";
+  return outrun(done) ? swung(done) : "pending";
 };
 
 const replayOf = (
