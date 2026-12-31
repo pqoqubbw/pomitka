@@ -408,6 +408,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `skip-link-target` asks once about links that share one missing target, such as the `#add_favorite` link on every product (kontri.pl, 45 questions to 1). A click that a script handles on any of them answers for all.
 - `viewport-font` asks once about all elements that one `font-size` declaration sets, and says how many more there are. It used to ask about each of them, 50 times on bestwaywholesale.co.uk.
 - `contrast` knows how high a fade at the end of a "show more" box can reach when its `::after` is pulled up with a negative margin. Text above that line gets a verdict. On a grancursosonline.com.br page 7 questions about the fade are left of 57.
+- `contrast` keeps its verdict for a marquee item that is half out of its strip while a sticky header sits below the strip. On sbcollection.co.in the items changed between a failure and a question as they moved.
 
 ## 0.0.4 (2026-12-26)
 

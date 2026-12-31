@@ -5598,6 +5598,98 @@ const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
   return false;
 };
 
+const freed = (free: Free, s: CSSStyleDeclaration): Free =>
+  free !== "" && holds(free, s) ? "" : free;
+
+const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
+  if (s.position === "fixed") {
+    return "fixed";
+  }
+
+  return s.position === "absolute" && free === "" ? "absolute" : free;
+};
+
+const shut = (s: CSSStyleDeclaration): boolean =>
+  CLIPS.has(s.overflowX) && CLIPS.has(s.overflowY);
+
+type Halt = {
+  clips: boolean;
+  next: Halt | null;
+  node: Element;
+  pins: boolean;
+  s: CSSStyleDeclaration;
+};
+
+type Halts = { first: Halt | null; free: Free };
+
+const haltsFrom = (node: Element | null, free: Free): Halts =>
+  node === null
+    ? { first: null, free }
+    : sliceIn(`cover:halts:${free}`, node, () => {
+        const s = getComputedStyle(node);
+        const up = flatParentOf(node);
+
+        if (s.display === "contents") {
+          return haltsFrom(up, free);
+        }
+
+        const held = freed(free, s);
+        const above = haltsFrom(up, freeOf(held, s));
+        const pins = s.position === "sticky";
+        const clips = canClip(node, s) && (!viewportFlow(node) || shut(s));
+
+        return held === "" && (clips || pins)
+          ? { ...above, first: { clips, next: above.first, node, pins, s } }
+          : above;
+      });
+
+const seenPart = (el: Element, text: DOMRect): DOMRect => {
+  let seen = text;
+  let halt = haltsFrom(
+    flatParentOf(el),
+    freeOf("", getComputedStyle(el))
+  ).first;
+
+  for (; halt !== null; halt = halt.next) {
+    const { clips, node, s } = halt;
+
+    if (clips && !viewportFlow(node)) {
+      const box = node.getBoundingClientRect();
+      const across = CLIPS.has(s.overflowX);
+      const down = CLIPS.has(s.overflowY);
+
+      seen = cutTo(
+        seen,
+        new DOMRect(
+          across ? box.left : seen.left,
+          down ? box.top : seen.top,
+          across ? box.width : seen.width,
+          down ? box.height : seen.height
+        )
+      );
+    }
+  }
+
+  return seen;
+};
+
+const cages = ({ el: painter, style }: Painter, el: Element): boolean => {
+  if (!shut(style) || !style.backgroundColor.startsWith("rgb(")) {
+    return false;
+  }
+
+  let halt = haltsFrom(
+    flatParentOf(el),
+    freeOf("", getComputedStyle(el))
+  ).first;
+
+  while (halt !== null && halt.node !== painter) {
+    halt = halt.next;
+  }
+
+  return halt?.clips === true;
+};
+
 const sealedIn = (
   index: Index,
   el: Element,
@@ -5623,7 +5715,8 @@ const sealedIn = (
     near.some(
       (painter) =>
         (painter.el.contains(el)
-          ? stillUpTo(el, painter.el, index)
+          ? stillUpTo(el, painter.el, index) ||
+            (cages(painter, el) && still(painter.el, index))
           : still(painter.el, index)) &&
         levelOf(painter.el, ctx)?.el === own.el &&
         (under === null || paintsBelow(under, painter.el)) &&
@@ -5656,13 +5749,13 @@ const laneIn = (scroller: Element, text: DOMRect): DOMRect => {
     : new DOMRect(left, box.top, right - left, box.height);
 };
 
-const sealed = (
+const sealedAt = (
   index: Index,
   el: Element,
   island: Island,
   text: DOMRect,
   ctx: RuleContext,
-  under: Element | null = null
+  under: Element | null
 ): boolean => {
   if (sealedIn(index, el, island, text, ctx, under)) {
     return true;
@@ -5684,7 +5777,7 @@ const sealed = (
     );
   }
 
-  return sealed(
+  return sealedAt(
     index,
     el,
     islandAround(island, index),
@@ -5693,6 +5786,17 @@ const sealed = (
     under
   );
 };
+
+const sealed = (
+  index: Index,
+  el: Element,
+  island: Island,
+  text: DOMRect,
+  ctx: RuleContext,
+  under: Element | null = null
+): boolean =>
+  sealedAt(index, el, island, text, ctx, under) ||
+  sealedAt(index, el, island, seenPart(el, text), ctx, under);
 
 const viewFixed = (el: Element): boolean =>
   sliceIn("cover:view-fixed", el, () => {
@@ -6184,17 +6288,6 @@ const pinnedCover = (
   });
 };
 
-const freed = (free: Free, s: CSSStyleDeclaration): Free =>
-  free !== "" && holds(free, s) ? "" : free;
-
-const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
-  if (s.position === "fixed") {
-    return "fixed";
-  }
-
-  return s.position === "absolute" && free === "" ? "absolute" : free;
-};
-
 const flexFlips = (s: CSSStyleDeclaration, reverse: string): boolean =>
   FLEXES.has(s.display) &&
   (s.flexDirection === reverse || s.flexWrap === "wrap-reverse");
@@ -6523,9 +6616,6 @@ const offPage = (
   rect.bottom + (fixed ? 0 : scrollY) <= 0 ||
   (!fixed && aboveStop(sticky, rect, { ...PAGE_STOP, moved: scrollY }));
 
-const shut = (s: CSSStyleDeclaration): boolean =>
-  CLIPS.has(s.overflowX) && CLIPS.has(s.overflowY);
-
 const onScreen = (rect: DOMRect): boolean => {
   const { clientHeight, clientWidth } = DOC.view(document);
 
@@ -6546,37 +6636,6 @@ const cutBeside = (
   box: DOMRect
 ): boolean =>
   CLIPS.has(s.overflowX) && (rect.right <= box.left || rect.left >= box.right);
-
-type Halt = {
-  clips: boolean;
-  next: Halt | null;
-  node: Element;
-  pins: boolean;
-  s: CSSStyleDeclaration;
-};
-
-type Halts = { first: Halt | null; free: Free };
-
-const haltsFrom = (node: Element | null, free: Free): Halts =>
-  node === null
-    ? { first: null, free }
-    : sliceIn(`cover:halts:${free}`, node, () => {
-        const s = getComputedStyle(node);
-        const up = flatParentOf(node);
-
-        if (s.display === "contents") {
-          return haltsFrom(up, free);
-        }
-
-        const held = freed(free, s);
-        const above = haltsFrom(up, freeOf(held, s));
-        const pins = s.position === "sticky";
-        const clips = canClip(node, s) && (!viewportFlow(node) || shut(s));
-
-        return held === "" && (clips || pins)
-          ? { ...above, first: { clips, next: above.first, node, pins, s } }
-          : above;
-      });
 
 const reachStop = (
   el: Element,

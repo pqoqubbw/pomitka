@@ -29,6 +29,11 @@ const MARQUEE = `
     </div>
   </div>`;
 
+const stripOf = (name: string, more: string): string => `
+  <div class="strip" style="${more}">
+    <div class="moved">${`<b class="${name}">Free shipping on all orders</b>`.repeat(9)}</div>
+  </div>`;
+
 const ride = (run: Animation | undefined, time: number): void => {
   run?.pause();
 
@@ -169,6 +174,39 @@ describe("pinned layers and moving cards on real sites", () => {
     }
 
     expect(seen).toStrictEqual([[], [], []]);
+  });
+
+  it("keeps the verdict of a marquee item that is half out of its strip over a sticky header (sbcollection.co.in)", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes shift { to { transform: translateX(-50%); } }
+        .shell { height: 600px; overflow: auto; }
+        .strip { position: relative; z-index: 9; overflow: hidden; background: rgb(227, 151, 18); }
+        .moved { display: flex; width: max-content; animation: shift 60s linear -3s infinite; }
+        .moved b { flex: none; width: 250px; color: rgb(255, 255, 255); font: 14px/30px Arial; }
+        header { position: sticky; top: 0; z-index: 1; height: 100px; background: linear-gradient(rgb(0, 0, 0), rgb(255, 255, 255)); }
+      </style>
+      <div class="shell">
+        ${stripOf("closed", "")}
+        ${stripOf("sheer", "background: linear-gradient(rgb(227, 151, 18), rgba(227, 151, 18, 0.9))")}
+        <header></header>
+        <p style="height: 3000px"></p>
+      </div>`;
+
+    const running = await audit("aa", [contrast]);
+
+    engine = running;
+
+    const tiers = new Map(
+      [...running.issues.values()].map((issue) => [issue.el, issue.tier])
+    );
+    const cut = (name: string): string | undefined =>
+      [...document.querySelectorAll(`.${name}`)]
+        .filter((item) => item.getBoundingClientRect().left < 0)
+        .map((item) => tiers.get(item))
+        .at(-1);
+
+    expect([cut("closed"), cut("sheer")]).toStrictEqual(["certain", "review"]);
   });
 
   it("gives a text on its own card one verdict while a marquee carries it (okcredit.in, herondata.io)", async () => {
