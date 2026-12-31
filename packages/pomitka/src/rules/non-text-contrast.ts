@@ -3078,7 +3078,9 @@ const logoLike = (control: Element, graphic: Element): boolean => {
     return true;
   }
 
-  for (let at = flatParentOf(graphic); at && at !== control;) {
+  let at = flatParentOf(graphic);
+
+  while (at !== null && at !== control && at !== DOC.body(document)) {
     if (namesLogo(at) || namesBrand(at, BRAND_SLOT)) {
       return true;
     }
@@ -3374,12 +3376,33 @@ const isWordmark = (control: Element, graphic: Element): boolean => {
   );
 };
 
+const SLOT_DEPTH = 3;
+
+const inLogoSlot = (control: Element): boolean => {
+  let at = control instanceof HTMLAnchorElement ? flatParentOf(control) : null;
+
+  for (
+    let step = 0;
+    at !== null && at !== DOC.body(document) && step < SLOT_DEPTH;
+    step += 1
+  ) {
+    if (namesLogo(at)) {
+      return true;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return false;
+};
+
 const mayBeBrand = (control: Element, graphic: Element): boolean =>
   isWordmark(control, graphic) ||
   BRANDS.test(accessibleName(control).name) ||
   isOtherSite(control) ||
   tintsBrand(control, graphic) ||
   inLogoStrip(control) ||
+  inLogoSlot(control) ||
   inSocialRow(control);
 
 const pseudoPlate = ({ el, pseudo }: Graphic): Rgba | "unknown" | null => {

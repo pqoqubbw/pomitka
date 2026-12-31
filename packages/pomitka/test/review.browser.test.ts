@@ -556,6 +556,90 @@ describe("review rules, batch D", () => {
     await expect.poll(() => keys(live), POLL).toStrictEqual([]);
   });
 
+  it("asks once about links that share a missing target, and drops the question when a click on any of them is handled (kontri.pl)", async () => {
+    document.body.innerHTML =
+      '<section><a id="first" href="#add_favorite">Shirt</a> <a id="second" href="#add_favorite">Coat</a> <a id="third" href="#add_favorite">Hat</a> <a id="other" href="#lost">Lost</a></section>';
+
+    document.querySelector("#third")?.addEventListener("click", (event) => {
+      event.preventDefault();
+    });
+
+    const live = await audit("aa", [skipLink]);
+
+    engine = live;
+
+    await expect
+      .poll(() => keys(live).toSorted(), POLL)
+      .toStrictEqual([
+        "first:skip-link-target:review",
+        "other:skip-link-target:review",
+      ]);
+
+    document.querySelector("#first")?.remove();
+
+    await expect
+      .poll(() => keys(live).toSorted(), POLL)
+      .toStrictEqual([
+        "other:skip-link-target:review",
+        "second:skip-link-target:review",
+      ]);
+
+    await userEvent.click(page.getByRole("link", { name: "Hat" }));
+
+    await expect
+      .poll(() => keys(live), POLL)
+      .toStrictEqual(["other:skip-link-target:review"]);
+  });
+
+  it("asks on the next page about a missing target whose link a script handled on the last one", async () => {
+    document.body.innerHTML =
+      '<section><a id="old" href="#comments">Comments</a></section>';
+
+    document.querySelector("#old")?.addEventListener("click", (event) => {
+      event.preventDefault();
+    });
+
+    const live = await audit("aa", [skipLink]);
+
+    engine = live;
+
+    await expect
+      .poll(() => keys(live), POLL)
+      .toStrictEqual(["old:skip-link-target:review"]);
+
+    await userEvent.click(page.getByRole("link", { name: "Comments" }));
+
+    await expect.poll(() => keys(live), POLL).toStrictEqual([]);
+
+    document.body.innerHTML =
+      '<section><a id="new" href="#comments">Comments</a></section>';
+
+    await expect
+      .poll(() => keys(live), POLL)
+      .toStrictEqual(["new:skip-link-target:review"]);
+  });
+
+  it("asks about the next link when the first one with a missing target is ignored", async () => {
+    document.body.innerHTML =
+      '<section><p data-pomitka-ignore><a id="skipped" href="#lost">One</a></p><p id="box"><a id="first" href="#lost">Two</a></p><a id="second" href="#lost">Three</a></section>';
+
+    const live = await audit("aa", [skipLink]);
+
+    engine = live;
+
+    await expect
+      .poll(() => keys(live), POLL)
+      .toStrictEqual(["first:skip-link-target:review"]);
+
+    document
+      .querySelector("#box")
+      ?.toggleAttribute("data-pomitka-ignore", true);
+
+    await expect
+      .poll(() => keys(live), POLL)
+      .toStrictEqual(["second:skip-link-target:review"]);
+  });
+
   it("reports unreachable scrollers only where the engine skips them", async () => {
     document.body.innerHTML = SCROLLER_FIXTURE;
 

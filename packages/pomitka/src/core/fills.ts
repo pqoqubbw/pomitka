@@ -3355,6 +3355,55 @@ const underFloats = (
   return Number.isFinite(end) ? [spanned(-FAR, end, FAR, FAR)] : null;
 };
 
+const blocksEnd = (host: Element): number => {
+  for (let kid = host.lastElementChild; kid; kid = kid.previousElementSibling) {
+    const style = getComputedStyle(kid);
+
+    if (
+      style.display === "none" ||
+      style.float !== "none" ||
+      style.position === "absolute" ||
+      style.position === "fixed"
+    ) {
+      continue;
+    }
+
+    const by = offAnchor(style);
+
+    return LEVEL.has(style.display) && by !== null && holdsMargins(kid, true)
+      ? kid.getBoundingClientRect().bottom -
+          by.y +
+          Math.min(0, px(style.marginBottom))
+      : -Infinity;
+  }
+
+  return -Infinity;
+};
+
+const underBlocks = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration,
+  casts: boolean
+): DOMRect[] | null => {
+  const box = getComputedStyle(host);
+
+  if (
+    pseudo !== "::after" ||
+    !LEVEL.has(style.display) ||
+    offAnchor(style) === null ||
+    !STACKS.test(box.display) ||
+    !keepsLook(host, pseudo, style, casts) ||
+    !readsPlainly(host, box)
+  ) {
+    return null;
+  }
+
+  const end = blocksEnd(host) + Math.min(0, px(style.marginTop));
+
+  return Number.isFinite(end) ? [spanned(-FAR, end, FAR, FAR)] : null;
+};
+
 const seatRects = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
@@ -3362,10 +3411,11 @@ const seatRects = (
   casts = false
 ): DOMRect[] | null => {
   const seats =
-    floatIn(host, style) === "none"
+    (floatIn(host, style) === "none"
       ? (seatsOf(host, pseudo, style, casts) ??
         underFloats(host, pseudo, style, casts))
-      : floatSeats(host, pseudo, style, casts);
+      : floatSeats(host, pseudo, style, casts)) ??
+    underBlocks(host, pseudo, style, casts);
   const by = offAnchor(style);
 
   return by === null

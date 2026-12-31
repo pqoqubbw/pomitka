@@ -175,6 +175,114 @@ describe("targets", () => {
     expect(sizes).toContain("2.5.5");
   });
 
+  it.each([
+    ["hides its other slides", "hidden", 1, "review"],
+    ["scrolls to its other slides", "auto", 1, "review"],
+    ["has one slide", "hidden", 0, "certain"],
+  ])(
+    "judges thin bars right under a carousel that %s (vans.com.br)",
+    async (_, overflow, more, tier) => {
+      const slide = `<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>`;
+      const bar = `<button data-expect="target:${tier}" aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button>`;
+
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="display: flex; overflow: ${overflow}; scrollbar-width: none">${slide.repeat(1 + more)}</div><div style="display: flex">${bar.repeat(2)}</div></section>`;
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each(["auto", "hidden"])(
+    "answers the same for every slide when one of them is no link and the strip has overflow %s",
+    async (overflow) => {
+      const slide = `flex: none; width: 300px; height: 120px; background: #ddd`;
+
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div class="strip" style="display: flex; overflow: ${overflow}; scrollbar-width: none"><a href="/summer" style="${slide}">Summer</a><div style="${slide}">Winter</div></div><div style="display: flex"><button aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button></div></section>`;
+
+      for (const left of [0, 150, 300]) {
+        document
+          .querySelector(".strip")
+          ?.scrollTo({ behavior: "instant", left });
+
+        engine?.stop();
+        engine = await audit("aa", [target]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      }
+    }
+  );
+
+  it("asks under every slide of a carousel that a transform moves", async () => {
+    const slide = `<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>`;
+
+    for (const left of [0, -130, -300, -600]) {
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${slide.repeat(3)}</div></div><div style="display: flex"><button data-expect="target:review" aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button></div></section>`;
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
+  it.each([
+    [
+      "a list pulled to the left",
+      `<ul style="margin: 0 0 0 -8px; padding: 0; list-style: none">${'<li><a href="/news" style="display: block; height: 30px">News</a></li>'.repeat(3)}</ul>`,
+    ],
+    [
+      "a card with a shape that sticks out",
+      '<div style="position: absolute; left: -20px; top: 0; width: 200px; height: 40px"></div><a href="/news" style="display: block; height: 90px">News</a>',
+    ],
+  ])(
+    "fails a small button under a clipping box that holds %s",
+    async (_, html) => {
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="position: relative; overflow: hidden">${html}</div><button data-expect="target:certain" aria-label="Pause" style="display: block; width: 16px; height: 16px; border: 0; padding: 0; background: #000"></button></section>`;
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("answers the same under every slide of a centered carousel that a transform moves", async () => {
+    const slide = `<a href="/summer" style="flex: none; width: 240px; height: 120px; margin-right: 10px; background: #ddd">Summer</a>`;
+
+    for (const left of [30, -220, -470, -720]) {
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${slide.repeat(4)}</div></div><button aria-label="Previous" style="display: block; width: 16px; height: 16px; border: 0; padding: 0; background: #000"></button></section>`;
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
+  it.each([60, 200])(
+    "stays silent about a small button under a marquee of logos %i px wide, wherever they are",
+    async (width) => {
+      const logo = `<a href="/acme" style="flex: none; width: ${width}px; height: 40px; margin-right: 60px; background: #ddd">Acme</a>`;
+
+      for (const left of [0, -60, -120, -180]) {
+        document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${logo.repeat(8)}</div></div><button aria-label="Pause" style="display: block; width: 16px; height: 16px; border: 0; padding: 0; background: #000"></button></section>`;
+        engine?.stop();
+        engine = await audit("aa", [target]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      }
+    }
+  );
+
+  it.each([
+    ["shows less than half of", "180px", "0", 'data-expect="target:certain"'],
+    ["hides", "180px", "140px", ""],
+  ])(
+    "judges a small link over a line that %s a long name (valheim.weirdgloop.org)",
+    async (_, width, indent, verdict) => {
+      document.body.innerHTML = `<section style="width: 80px; margin: 40px 8px"><a ${verdict} href="/tree" style="display: block; height: 14px; background: #ddd">Tree</a><div style="overflow: hidden; height: 14px"><a href="/user" style="display: block; width: ${width}; height: 14px; margin-left: ${indent}; background: #ccc">Long name</a></div></section>`;
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("asks about a small arrow in a group beside its combobox, and fails the same arrow beside a plain field (chakra-ui.com)", async () => {
     document.body.innerHTML = `${suggestField('role="combobox" aria-expanded="false"')}${suggestField('type="text"')}`;
     engine = await audit("aa", [target]);

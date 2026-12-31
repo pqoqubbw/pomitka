@@ -365,4 +365,15 @@ describe("structure rules", () => {
 
     await expect(fontFlags()).resolves.toStrictEqual(["second"]);
   });
+
+  it("asks once about the elements one font-size declaration sets, and leaves ignored ones out (bestwaywholesale.co.uk)", async () => {
+    document.body.innerHTML =
+      '<style>.slide li { font-size: 2vw } .lead { font-size: 3vw }</style><ul class="slide"><li class="skipped" data-pomitka-ignore>One</li><li class="asked">Two</li><li class="more">Three</li><li class="more">Four</li></ul><p class="lead">Lead</p>';
+
+    await expect(fontFlags()).resolves.toStrictEqual(["asked", "lead"]);
+
+    expect(
+      [...(engine?.issues.values() ?? [])].map(({ data }) => data?.others)
+    ).toStrictEqual([2, 0]);
+  });
 });

@@ -38,7 +38,7 @@ import { reachOfPseudo } from "../core/fills";
 import { glidesFor } from "../core/glide";
 import { escapeOf, holds } from "../core/holds";
 import { hoverPoints } from "../core/hover";
-import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
+import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS, PSEUDOS } from "../core/keywords";
 import { recheckLater, remeasureLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
@@ -83,6 +83,7 @@ type Entry = {
   href?: string | null;
   named?: string;
   clips?: Element[];
+  peeks?: boolean;
   grows: boolean;
   section: Element | undefined;
 };
@@ -1289,6 +1290,44 @@ const hitOf = (t: Entry, other: Entry): Spot => {
 
 const STILL: Spot = { x: 0, y: 0 };
 
+const carried = (el: Element, clippers: readonly Element[]): boolean => {
+  const last = clippers.at(-1) ?? el;
+
+  for (
+    let node: Element | null = el;
+    node && node !== last;
+    node = flatParentOf(node)
+  ) {
+    const { transform, translate } = getComputedStyle(node);
+
+    if (transform !== "none" || translate !== "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const peeksOut = (t: Entry): boolean => {
+  if (t.peeks === undefined) {
+    const clips = clipsOf(t).flatMap((node) => clipOf(node, t.reading) ?? []);
+    let shown = boxesOf(t);
+
+    for (const clip of clips) {
+      shown = shown.flatMap((box) => cutBy(box, clip));
+    }
+
+    t.peeks =
+      shown.length > 0 &&
+      clips.every(({ x, y }) => x?.scrolls !== true && y?.scrolls !== true) &&
+      !outside(t.el, rectOf(t), frameIn(t), t.reading) &&
+      !cutAway(t.el) &&
+      !carried(t.el, clipsOf(t));
+  }
+
+  return t.peeks;
+};
+
 const shiftsOf = ([clip]: readonly Clip[]): Spot[] => {
   const xs = [clip?.x?.back ?? 0, clip?.x?.ahead ?? 0];
   const ys = [clip?.y?.back ?? 0, clip?.y?.ahead ?? 0];
@@ -1339,10 +1378,125 @@ const alwaysMeet = (pair: Pair): boolean =>
     )
   );
 
+const meetsNow = (pair: Pair): boolean =>
+  boxesMeet(pair, STILL, STILL) || circlesMeet(pair, STILL, STILL);
+
+type Lane = { from: number; side: "x" | "y"; to: number };
+
+type Stretch = { across: number; from: number; to: number };
+
+const lanesOf = ({ ox, oy, x, y }: Clip): Lane[] => [
+  ...(x === null
+    ? []
+    : [{ from: x.lo + ox, side: "x", to: x.hi + ox } as const]),
+  ...(y === null
+    ? []
+    : [{ from: y.lo + oy, side: "y", to: y.hi + oy } as const]),
+];
+
+const boxOn = (el: Element): Box => {
+  const { height, left, top, width } = el.getBoundingClientRect();
+
+  return { h: height, w: width, x: left + scrollX, y: top + scrollY };
+};
+
+const stretchOf = ({ h, w, x, y }: Box, { side }: Lane): Stretch =>
+  side === "x"
+    ? { across: y, from: x, to: x + w }
+    : { across: x, from: y, to: y + h };
+
+const fillsLane = (box: Box, lane: Lane): boolean => {
+  const { from, to } = stretchOf(box, lane);
+
+  return to - from >= Math.max(AA_SIZE * 2, lane.to - lane.from - AA_SIZE);
+};
+
+const alongLane = (box: Box, { from, side, to }: Lane): Box =>
+  side === "x"
+    ? { ...box, w: to - from, x: from }
+    : { ...box, h: to - from, y: from };
+
+const inOneRow = (boxes: readonly Box[], lane: Lane): boolean => {
+  const row = boxes
+    .map((box) => stretchOf(box, lane))
+    .toSorted((a, b) => a.from - b.from);
+
+  return row.every((next, at) => {
+    const last = row[at - 1];
+
+    return (
+      last === undefined ||
+      (Math.abs(next.across - last.across) <= 1 &&
+        Math.abs(next.from - last.to) < AA_SIZE)
+    );
+  });
+};
+
+const slideTargets = (
+  t: Entry,
+  parent: Element,
+  lane: Lane
+): (Box | undefined)[] =>
+  [...parent.children]
+    .filter((child) => fillsLane(boxOn(child), lane))
+    .map((slide) =>
+      [slide, ...slide.querySelectorAll(TARGETS)]
+        .filter((el) => matchesOf(el, TARGETS))
+        .map(boxOn)
+        .find(
+          (box) =>
+            fillsLane(box, lane) &&
+            nearBox(centersOf(t), [alongLane(box, lane)])
+        )
+    );
+
+const carouselAt = (
+  t: Entry,
+  other: Entry,
+  strip: Element,
+  lane: Lane
+): boolean => {
+  if (!fillsLane(boxOn(other.el), lane)) {
+    return false;
+  }
+
+  for (
+    let node = flatParentOf(other.el);
+    node && strip.contains(node);
+    node = flatParentOf(node)
+  ) {
+    const found = slideTargets(t, node, lane);
+    const boxes = found.filter((box) => box !== undefined);
+
+    if (found.length > 1) {
+      return boxes.length === found.length && inOneRow(boxes, lane);
+    }
+  }
+
+  return false;
+};
+
+const underCarousel = (t: Entry, other: Entry): boolean => {
+  const shared = new Set(clipsOf(t));
+
+  return clipsOf(other).some((strip) => {
+    const clip = shared.has(strip) ? null : clipOf(strip, t.reading);
+
+    return (
+      clip !== null &&
+      lanesOf(clip).some((lane) => carouselAt(t, other, strip, lane))
+    );
+  });
+};
+
 const togetherAt = (t: Entry, other: Entry): number => {
   const own = clipsBeside(t, other);
   const theirs = clipsBeside(other, t);
   const pair = { other, own, t, theirs };
+
+  if (theirs.length > 0 && underCarousel(t, other)) {
+    return MAYBE_TOGETHER;
+  }
 
   if (
     [...own, ...theirs].some(
@@ -1358,9 +1512,7 @@ const togetherAt = (t: Entry, other: Entry): number => {
       : NEVER_TOGETHER;
   }
 
-  return boxesMeet(pair, STILL, STILL) || circlesMeet(pair, STILL, STILL)
-    ? SEEN_TOGETHER
-    : NEVER_TOGETHER;
+  return meetsNow(pair) ? SEEN_TOGETHER : NEVER_TOGETHER;
 };
 
 const PRESSED = [
@@ -1405,19 +1557,20 @@ const inPanelOf = (el: Element, tab: Element): boolean => {
   );
 };
 
-const around = (t: Entry, other: Entry): boolean =>
+const around = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
   other.el.contains(t.el) &&
   !inPanelOf(t.el, other.el) &&
   (!matchesOf(t.el, TOGGLES) || matchesOf(other.el, GOES)) &&
   Math.max(other.w - t.w, other.h - t.h) >= AA_SIZE * 2 &&
   matchesOf(other.el, PRESSED) &&
+  !mayIgnoreClicks(other.el, ctx) &&
   !sameDestination(t, other) &&
   getComputedStyle(t.el).pointerEvents !== "none";
 
-const unrelated = (t: Entry, other: Entry): boolean =>
+const unrelated = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
   !other.el.isConnected ||
   frameIn(other) !== frameIn(t) ||
-  (other.el.contains(t.el) && !around(t, other)) ||
+  (other.el.contains(t.el) && !around(t, other, ctx)) ||
   t.el.contains(other.el);
 
 const unlaid = (t: Entry, other: Entry): boolean => {
@@ -1468,6 +1621,15 @@ const clearPair = (
 
 type Meeting = { taps: Taps; together: number };
 
+const takesPointer = (el: Element, pseudo?: string): boolean =>
+  getComputedStyle(el, pseudo).pointerEvents !== "none";
+
+const untouchable = ({ el }: Entry): boolean =>
+  !takesPointer(el) &&
+  takesPointer(DOC.body(document)) &&
+  !PSEUDOS.some((pseudo) => takesPointer(el, pseudo)) &&
+  ![...el.querySelectorAll("*")].some((part) => takesPointer(part));
+
 const meetingOf = (
   t: Entry,
   other: Entry,
@@ -1475,7 +1637,9 @@ const meetingOf = (
   ctx: RuleContext
 ): Meeting => {
   const taps =
-    live(other) && !adrift(t, other) ? tapsBeside(t, other, ctx) : "none";
+    (live(other) || peeksOut(other)) && !untouchable(other) && !adrift(t, other)
+      ? tapsBeside(t, other, ctx)
+      : "none";
 
   return {
     taps,
@@ -1504,7 +1668,7 @@ const conflictOf = (
     )) {
       const reach = seen.has(other) ? 0 : reachOf(t, other);
 
-      if (reach === 0 || unrelated(t, other)) {
+      if (reach === 0 || unrelated(t, other, ctx)) {
         continue;
       }
 
@@ -2085,26 +2249,6 @@ const takesClicks = (style: CSSStyleDeclaration): boolean =>
   style.position === "absolute" &&
   style.pointerEvents !== "none";
 
-const pseudoAreas = (el: Element): (Box | null)[] =>
-  (["::before", "::after"] as const).flatMap((pseudo) => {
-    const style = getComputedStyle(el, pseudo);
-
-    if (!takesClicks(style)) {
-      return [];
-    }
-
-    const known =
-      style.visibility === "visible" &&
-      !style.zIndex.startsWith("-") &&
-      UNTURNED.every((name) => style.getPropertyValue(name) === "none");
-
-    return [
-      known
-        ? cutToClips(el, reachOfPseudo(el, "absolute", style), "absolute")
-        : null,
-    ];
-  });
-
 const holdsArea = (outer: Box, inner: Box): boolean =>
   outer.x <= inner.x + ROUND &&
   outer.y <= inner.y + ROUND &&
@@ -2116,6 +2260,31 @@ const areaOf = (el: Element): Box => {
 
   return { h: height, w: width, x, y };
 };
+
+const pseudoAreas = (el: Element): (Box | null)[] =>
+  (["::before", "::after"] as const).flatMap((pseudo) => {
+    const style = getComputedStyle(el, pseudo);
+
+    if (!takesClicks(style)) {
+      return [];
+    }
+
+    if (UNTURNED.some((name) => style.getPropertyValue(name) !== "none")) {
+      return [null];
+    }
+
+    const area = cutToClips(
+      el,
+      reachOfPseudo(el, "absolute", style),
+      "absolute"
+    );
+
+    if (style.visibility === "visible" && !style.zIndex.startsWith("-")) {
+      return [area];
+    }
+
+    return holdsArea(areaOf(el), area) ? [] : [null];
+  });
 
 const enlargedByPseudo = (el: Element): boolean =>
   pseudoAreas(el).some((area) => area === null || !holdsArea(areaOf(el), area));

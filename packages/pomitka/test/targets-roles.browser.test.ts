@@ -77,6 +77,14 @@ describe("target size of elements that have only a role", () => {
       `<div role="menu">${LINKS}</div>`,
     ],
     [
+      "passes a low link inside a tall item that only has a role (endava.com)",
+      `<div role="menu"><div role="menuitem" style="padding: 14px 0; width: 304px"><a href="/flow" style="display: block; width: 80px; height: 20px">Flow</a></div></div>`,
+    ],
+    [
+      "asks about a low link inside a tall item that takes focus",
+      `<div role="menu"><div role="menuitem" tabindex="-1" style="padding: 14px 0; width: 304px"><a href="/flow" data-expect="target:review" style="display: block; width: 80px; height: 20px">Flow</a></div></div>`,
+    ],
+    [
       "fails a small button beside another one, whatever else is near",
       `<div style="display: flex"><button style="${SMALL}" data-expect="target:certain"></button><button style="${SMALL}" data-expect="target:certain"></button><div role="button" style="${SMALL}" data-expect="target:review"></div></div>`,
     ],

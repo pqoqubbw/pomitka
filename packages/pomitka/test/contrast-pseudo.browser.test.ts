@@ -667,11 +667,11 @@ describe("contrast with pseudo-element fills", () => {
     ]);
   });
 
-  it("asks at every scroll about a line under a host whose only float is hidden", async () => {
+  it("knows at every scroll where a line lands under a host whose only float is hidden", async () => {
     document.body.innerHTML = `
       <style>.row::after { content: ""; display: table; clear: both; position: relative; top: -1px; width: 100%; height: 1px; background: #ddd; }</style>
       <div style="height: 900px"></div>
-      <div class="row" style="width: 300px; font: 16px/24px sans-serif"><div style="float: right; display: none">Ad</div><p id="words" style="margin: 0; color: #333">Words</p></div>
+      <div class="row" style="width: 300px; font: 16px/24px sans-serif"><div style="float: right; display: none">Ad</div><p id="words" style="margin: 0; color: #999">Words</p></div>
       <div style="height: 3000px"></div>
     `;
 
@@ -689,11 +689,7 @@ describe("contrast with pseudo-element fills", () => {
 
     scrollTo(0, 0);
 
-    const asks = [
-      "words:review:a pseudo-element paints over or under the text",
-    ];
-
-    expect(found).toStrictEqual([asks, asks]);
+    expect(found).toStrictEqual([["words:certain:"], ["words:certain:"]]);
   });
 
   it("skips a hidden or squashed pseudo-element and reads a scaled one where it lands, under a frosted bar", async () => {

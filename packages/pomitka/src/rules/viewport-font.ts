@@ -20,6 +20,8 @@ import type {
 
 type Declared = { selector: string; value: string };
 
+type Asked = { count: number; declared: Declared; el: Element; size: number };
+
 type Token = {
   kind: "number" | "unit" | "open" | "close" | "op" | "comma" | "fn";
   text: string;
@@ -356,31 +358,50 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   }
 
   const views = viewsOf(ctx);
-  const out: Finding[] = [];
+  const asked = new Map<string, Asked>();
 
   for (const [el, declared] of candidates) {
-    const size = shows(el) ? applies(el, declared.value, views) : null;
+    const size =
+      ctx.audits?.(el) !== false && shows(el)
+        ? applies(el, declared.value, views)
+        : null;
 
-    if (size !== null) {
-      out.push({
-        data: {
-          selector: declared.selector,
-          size: Math.round(size * PRECISION) / PRECISION,
-          value: declared.value,
-        },
-        node: el,
-        reason:
-          "media queries or a text size control on the page may still let the text grow",
-        rule: RULE_ID,
-        tier: "review",
-      });
+    if (size === null) {
+      continue;
+    }
+
+    const key = `${declared.selector} ${declared.value}`;
+    const known = asked.get(key);
+
+    if (known) {
+      known.count += 1;
+    } else {
+      asked.set(key, { count: 0, declared, el, size });
     }
   }
 
-  return out;
+  return [...asked.values()].map(({ count, declared, el, size }) => ({
+    data: {
+      others: count,
+      selector: declared.selector,
+      size: Math.round(size * PRECISION) / PRECISION,
+      value: declared.value,
+    },
+    node: el,
+    reason:
+      "media queries or a text size control on the page may still let the text grow",
+    rule: RULE_ID,
+    tier: "review",
+  }));
 };
 
-const headline = (): string => "viewport-unit font size ignores zoom";
+const headline = (issue: Issue): string => {
+  const base = "viewport-unit font size ignores zoom";
+
+  return Number(issue.data?.others) > 0
+    ? `${base}, ${issue.data?.others} more like it`
+    : base;
+};
 
 const card = (issue: Issue): CardCopy => {
   const declared = String(issue.data?.value).trim();
@@ -411,6 +432,14 @@ const fix = (): Fix => ({
   text: "mix in a rem part, like calc(1rem + 2vw) or clamp(1rem, 4vw, 3rem), so browser zoom still enlarges the text",
 });
 
+const othersOf = (issue: Issue): [string, string][] => {
+  const others = Number(issue.data?.others ?? 0);
+
+  return others > 0
+    ? [["same rule", `${others} more ${others === 1 ? "element" : "elements"}`]]
+    : [];
+};
+
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
@@ -418,6 +447,7 @@ const evidence = (issue: Issue): Evidence => ({
     ["from", String(issue.data?.selector)],
     ["now", `${String(issue.data?.size)}px`],
     ["where", describe(issue.el)],
+    ...othersOf(issue),
   ],
 });
 
