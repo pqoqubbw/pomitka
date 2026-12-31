@@ -1522,6 +1522,30 @@ const ICONS: readonly EdgeCase[] = [
     why: "the border meets the icon on scroll",
   },
   {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:relative;isolation:isolate;width:200px;height:90px"><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:40px;top:20px;color:#ccc">${STROKE}</button><progress value=".6" style="position:absolute;z-index:2;left:50px;top:20px;width:120px;height:30px;background:none"></progress></div>`
+    ),
+    name: "icon partly under a progress bar with a clear background",
+    why: "the browser draws the bar",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:relative;isolation:isolate;width:200px;height:90px"><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:40px;top:20px;color:#ccc">${STROKE}</button><div style="position:absolute;z-index:2;left:50px;top:20px;width:120px;height:30px;border:0 solid;border-image:linear-gradient(#000,#000) 1/40px"></div></div>`
+    ),
+    name: "icon partly under a border image with no border width",
+    why: "the image paints without a border",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:relative;isolation:isolate;width:200px;height:90px"><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:40px;top:20px;color:#ccc">${STROKE}</button><div style="position:absolute;z-index:2;left:50px;top:20px;width:120px;height:30px;overflow-y:scroll"></div></div>`
+    ),
+    name: "icon partly under a clear scroller",
+    why: "its scrollbar may paint over the icon",
+  },
+  {
     expect: { "#t": "none" },
     html: iconButton(
       "color:#ccc",

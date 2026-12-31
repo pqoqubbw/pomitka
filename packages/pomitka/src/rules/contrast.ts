@@ -363,6 +363,7 @@ import { parseTransitions } from "../core/transitions";
 import { restsOf, turnOf } from "../core/turns";
 import { typedSpan } from "../core/typed";
 import { dropFrom, keepIn, undoable } from "../core/undo";
+import { unposedUp } from "../core/unposed";
 import { noteSeen, wasSeen } from "../core/unseen";
 import { zoomOf } from "../core/zoom";
 import { hostSet, isTrackedHost } from "../live/hosts";
@@ -14637,7 +14638,7 @@ const hidesSunk = (
 ): boolean => {
   const { bg, style } = readLayer(owner, ctx);
   const rect = fillOf(owner, ctx);
-  const ink = inkRects(from);
+  const ink = unposedUp(from, readLayer(from, ctx).style) ? inkRects(from) : [];
 
   return (
     bg.a === 1 &&

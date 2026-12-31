@@ -714,6 +714,21 @@ describe("contrast over a background image the page may read", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("asks about a sprite row in a turned or scaled box, where the image is not placed", async () => {
+    document.body.innerHTML = `<section>
+      ${["rotate:10deg", "transform:rotate(10deg)", "scale:1.2"]
+        .map(
+          (pose) =>
+            `<p style="margin:0 0 60px 40px;width:200px;height:17px;font:13px/17px Arial;color:#555;background:#000 url(${BAND}) 0 -20px no-repeat;${pose}" ${expected("contrast:review")}>Winter sale</p>`
+        )
+        .join("")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("reads the row next to its own when centering puts a sprite between two pixels", async () => {
     document.body.innerHTML = `<section>
       ${[

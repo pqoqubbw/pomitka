@@ -211,6 +211,29 @@ describe("contrast of text beside decoration that never reaches it", () => {
     ).resolves.toStrictEqual({ near: "pass", over: "review" });
   });
 
+  it("a block after the text with both offsets set asks, because engines pick a different one for a percentage", async () => {
+    await expect(
+      verdicts(
+        `p { margin: 20px 0; color: #333; }
+        p::after { content: ""; display: block; position: relative; width: 120px; height: 20px; background: #000; top: 50%; bottom: 20px; }`,
+        `<p id="half">Credit cards</p>`
+      )
+    ).resolves.toStrictEqual({ half: "review" });
+  });
+
+  it("a turned arrow beside a menu link leaves the submenu below it alone", async () => {
+    await expect(
+      verdicts(
+        `ul { margin: 0; padding: 0; list-style: none; }
+        .menu { display: flex; gap: 30px; margin-bottom: 90px; color: #333; }
+        .menu > li { position: relative; }
+        .menu > li::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; background: #333; transform: rotate(45deg); }
+        .menu ul { position: absolute; top: 28px; left: 0; width: 160px; padding: 8px; background: #fff; }`,
+        `<ul class="menu"><li><span id="link">Brands</span><ul><li id="sub">Shoes</li></ul></li></ul>`
+      )
+    ).resolves.toStrictEqual({ link: "pass", sub: "pass" });
+  });
+
   it("a pseudo-element moved out of its host by a transform, an offset or a shadow counts for a label placed under it", async () => {
     const moved: readonly [string, string][] = [
       ["fill", "background: #000; transform: translateY(-40px)"],

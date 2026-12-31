@@ -49,6 +49,7 @@ import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
 import { leadingNumber } from "../core/number";
 import {
+  GAUGES,
   beforeEither,
   paintsAbove,
   paintsBefore,
@@ -2740,6 +2741,26 @@ const borderless = (style: CSSStyleDeclaration): boolean =>
       leadingNumber(style.getPropertyValue(`border-${side}-width`)) === 0
   );
 
+const CONTROLS: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
+
+const STILL_OVERFLOW: ReadonlySet<string> = new Set([
+  "clip",
+  "hidden",
+  "visible",
+]);
+
+const paintsNothing = (node: Element, style: CSSStyleDeclaration): boolean =>
+  borderless(style) &&
+  style.borderImageSource === "none" &&
+  (style.display !== "list-item" ||
+    (style.listStyleType === "none" && style.listStyleImage === "none")) &&
+  style.columnRuleStyle === "none" &&
+  STILL_OVERFLOW.has(style.overflowX) &&
+  STILL_OVERFLOW.has(style.overflowY) &&
+  node instanceof HTMLElement &&
+  node.shadowRoot === null &&
+  !CONTROLS.has(tagOf(node));
+
 const paintsAlike = (
   {
     el,
@@ -2754,7 +2775,7 @@ const paintsAlike = (
   const clear = bg.rgba.a === 0 && !away;
 
   return (
-    (clear && borderless(style)) ||
+    (clear && paintsNothing(node, style)) ||
     (insideBorders(node, style, rect) &&
       (clear ||
         (!bg.outOfGamut && sameColor(bg.rgba, back) && !paintsAbove(node, el))))
@@ -2794,6 +2815,7 @@ const sameBackUnder =
       spill !== undefined ||
       bg === null ||
       MEDIA.has(tagOf(node)) ||
+      GAUGES.has(tagOf(node)) ||
       !flatBox(node, style)
     ) {
       return false;

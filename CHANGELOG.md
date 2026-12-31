@@ -360,9 +360,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A band behind a heading or a footer that is made of a wide shadow and cut with `clip-path` counts only for the text it is painted under (colcci.com.br).
 - Text on one row of a sprite is judged by that row, not by the rows of the picture next to it (floorball.lv).
 - Contrast no longer passes a label that a `::before` or `::after` covers after a transform, an offset or a shadow moves its paint out of its own element. Such a label is a question now.
-- An arrow after a label that sets both `top` and `bottom` with `position: relative`, as on orico.co.jp, no longer leaves the label a question. `top` wins, as the CSS spec says.
+- An arrow after a label that sets both `top` and `bottom` with `position: relative`, as on orico.co.jp, no longer leaves the label a question when it stays clear of the text with either offset.
 - An icon under a fixed layer that paints nothing at that spot, like the frame of a cookie banner on conforama.it, gets the same result at every scroll position.
 - A title fully hidden under an opaque header with `z-index: -1` is no longer reported when its line is shorter than the font's own box.
+- Text in a rotated or scaled element with a sprite in its background is no longer a false `contrast` failure. The checker cannot place the picture there, so it asks.
 
 ## 0.0.4 (2026-12-26)
 

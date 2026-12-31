@@ -2071,21 +2071,19 @@ const nudge = (start: string, end: string): number | null => {
   return value.endsWith("px") ? leadingNumber(value) * sign : null;
 };
 
-const nudgeDown = ({
-  bottom,
-  top,
-  writingMode,
-}: CSSStyleDeclaration): number | null =>
-  nudge(
-    top,
-    top !== "auto" && writingMode === "horizontal-tb" ? "auto" : bottom
-  );
+const nudges = (start: string, end: string): (number | null)[] => {
+  const by = nudge(start, end);
+
+  return by === null && start !== "auto" && end !== "auto"
+    ? [nudge(start, "auto"), nudge("auto", end)]
+    : [by];
+};
 
 const risesAway = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
 ): boolean => {
-  const y = nudgeDown(style);
+  const y = nudge(style.top, style.bottom);
 
   return y !== null && (pseudo === "::after" ? y >= 0 : y <= 0);
 };
@@ -2154,13 +2152,12 @@ const trailsLine = (
   const shift = ownShift(style);
   const moving = style.position === "relative";
   const x = moving ? nudge(style.left, style.right) : 0;
-  const y = moving ? nudgeDown(style) : 0;
+  const drops = moving ? nudges(style.top, style.bottom) : [0];
 
   if (
     lift === null ||
     shift === null ||
     x === null ||
-    y === null ||
     style.position === "sticky" ||
     style.translate !== "none" ||
     !style.width.endsWith("px") ||
@@ -2182,9 +2179,13 @@ const trailsLine = (
 
   return (
     near >= -SLACK &&
-    ((after
-      ? out.top + y >= -lift - SLACK
-      : out.bottom + y <= height + sinkOf(host, style) + SLACK) ||
+    (drops.every(
+      (y) =>
+        y !== null &&
+        (after
+          ? out.top + y >= -lift - SLACK
+          : out.bottom + y <= height + sinkOf(host, style) + SLACK)
+    ) ||
       sharesOnlyLine(
         host,
         textOnLeft,
@@ -2314,7 +2315,7 @@ const staysPut = (
       (offset) => offset === "auto" || leadingNumber(offset) === 0
     ) &&
       (gap !== null ||
-        nudgeDown(style) === 0 ||
+        nudge(style.top, style.bottom) === 0 ||
         (STACKS_LINES.test(getComputedStyle(host).display) &&
           risesAway(style, pseudo)))));
 
@@ -2714,7 +2715,7 @@ const offAnchor = (style: CSSStyleDeclaration): Offset | null => {
   }
 
   const x = nudge(style.left, style.right);
-  const y = nudgeDown(style);
+  const y = nudge(style.top, style.bottom);
 
   return x === null || y === null ? null : { x, y };
 };
@@ -3289,25 +3290,11 @@ const slideOf = (style: CSSStyleDeclaration): Offset | null => {
   const [width, height] = sizeOfPseudo(style);
   const nudged = style.position === "relative";
   const x = nudged ? nudge(style.left, style.right) : 0;
-  const y = nudged ? nudgeDown(style) : 0;
+  const y = nudged ? nudge(style.top, style.bottom) : 0;
 
   return x === null || y === null || px(deep) !== 0
     ? null
     : { x: x + offsetIn(across, width), y: y + offsetIn(down, height) };
-};
-
-const armOf = (style: CSSStyleDeclaration, [a, b, c, d]: Shift): number => {
-  if (a === 1 && b === 0 && c === 0 && d === 1) {
-    return 0;
-  }
-
-  const [x = 0, y = 0] = style.transformOrigin.split(" ").map(px);
-
-  return (
-    2 *
-    (Math.hypot(...sizeOfPseudo(style)) + Math.hypot(x, y)) *
-    Math.max(1, Math.hypot(a, b), Math.hypot(c, d))
-  );
 };
 
 const strayRects = (style: CSSStyleDeclaration, box: DOMRect): DOMRect[] => {
@@ -3322,16 +3309,18 @@ const strayRects = (style: CSSStyleDeclaration, box: DOMRect): DOMRect[] => {
     return [box, widened(box, FAR)];
   }
 
-  const x = slide.x + pose[4];
-  const y = slide.y + pose[5];
-  const arm = armOf(style, pose);
+  const [width, height] = sizeOfPseudo(style);
+  const out = movedBy(
+    moved(new DOMRect(0, 0, width, height), pose, style.transformOrigin),
+    slide
+  );
+  const left = box.left + out.left;
+  const top = box.top + out.top;
+  const right = Math.max(box.right, box.left + width) + out.right - width;
+  const bottom = Math.max(box.bottom, box.top + height) + out.bottom - height;
 
-  if (x === 0 && y === 0 && arm === 0) {
-    return [box];
-  }
-
-  return Number.isFinite(x + y + arm)
-    ? [box, widened(movedBy(box, { x, y }), arm)]
+  return Number.isFinite(left + top + right + bottom)
+    ? [box, new DOMRect(left, top, right - left, bottom - top)]
     : [box, widened(box, FAR)];
 };
 
@@ -4564,7 +4553,7 @@ const placeOf = (
 
   if (style.position === "relative") {
     const x = nudge(style.left, style.right);
-    const y = nudgeDown(style);
+    const y = nudge(style.top, style.bottom);
     const area =
       x === null || y === null ? null : flowRect(host, style, shift, pseudo);
 
@@ -6325,7 +6314,7 @@ const strayOf = (
   pseudo: Pseudo
 ): Leeway | null => {
   const x = nudge(style.left, style.right);
-  const y = nudgeDown(style);
+  const y = nudge(style.top, style.bottom);
   const room = shiftRoom(host, style, pseudo);
 
   if (x === null || y === null || room === null) {

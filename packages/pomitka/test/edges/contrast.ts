@@ -786,6 +786,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the top of the letters shows above the header",
   },
   {
+    expect: { "#t": "review" },
+    html: `<style>body{margin:0;position:relative;background:#fff}</style><div style="position:relative;height:60px;margin-top:20px;background:#292929"><h2 id="t" style="position:absolute;z-index:-1;left:0;top:-10px;margin:0;color:#bbb;font:36px/40px Arial;transform:scaleY(-1)">gypsy</h2></div>`,
+    name: "flipped title sunk under the header with descenders above its edge",
+    why: "the flip lifts the descenders over the header",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<input id="t" value="typed value" style="color:#bbb;background:#fff;border:1px solid #000;font:16px sans-serif">`,
     name: "faint input value",
