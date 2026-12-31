@@ -1,7 +1,7 @@
 import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, firstOwnHit, STYLE_OPAQUE } from "../core/dom";
-import { closestOf, parentOf } from "../core/el";
+import { checkVisibilityOf, closestOf, parentOf } from "../core/el";
 import { pinsAt } from "../core/pinned";
 import { code, note } from "../core/sheet";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
@@ -64,7 +64,7 @@ const pinnedCover = (hit: Element, focused: Element): Element | null => {
   let opaque = false;
 
   for (let node: Element | null = hit; node; node = parentOf(node)) {
-    if (node.contains(focused) || !node.checkVisibility(STYLE_OPAQUE)) {
+    if (node.contains(focused) || !checkVisibilityOf(node, STYLE_OPAQUE)) {
       return null;
     }
 

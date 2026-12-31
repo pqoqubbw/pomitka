@@ -1,5 +1,11 @@
 import { describe, styleOf, STYLE_VISIBLE } from "../core/dom";
-import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import {
+  attrOf,
+  checkVisibilityOf,
+  closestOf,
+  matchesOf,
+  parentOf,
+} from "../core/el";
 import { code, note } from "../core/sheet";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
@@ -74,7 +80,7 @@ const ownedBy = (
     (el) =>
       roles.has(roleOf(el)) &&
       closestOf(parentOf(el) ?? el, WIDGETS) === widget &&
-      el.checkVisibility(STYLE_VISIBLE)
+      checkVisibilityOf(el, STYLE_VISIBLE)
   );
 
 const flowOf = (items: readonly Element[]): Axis | null => {

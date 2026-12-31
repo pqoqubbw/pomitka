@@ -1,5 +1,5 @@
 import type { RuleContext } from "../types";
-import { flatParentOf } from "./el";
+import { checkVisibilityOf, flatParentOf } from "./el";
 import { leadingNumber } from "./number";
 
 const PAINTED = { contentVisibilityAuto: true } as CheckVisibilityOptions;
@@ -159,9 +159,9 @@ const skippedIn = (el: Element): Element | null => {
     return null;
   }
 
-  const boxed = el.checkVisibility() ? el : boxedOf(el);
+  const boxed = checkVisibilityOf(el) ? el : boxedOf(el);
 
-  if (!boxed.checkVisibility() || boxed.checkVisibility(PAINTED)) {
+  if (!checkVisibilityOf(boxed) || checkVisibilityOf(boxed, PAINTED)) {
     return null;
   }
 
@@ -180,12 +180,12 @@ const kidsOf = (section: Element): Element[] =>
   [...section.children].flatMap((kid) => (boxless(kid) ? kidsOf(kid) : [kid]));
 
 const shownKid = (section: Element): Element | undefined =>
-  kidsOf(section).find((child) => child.checkVisibility());
+  kidsOf(section).find((child) => checkVisibilityOf(child));
 
 const isLaid = (section: Element): boolean => {
   const kid = shownKid(section);
 
-  if (kid === undefined || kid.checkVisibility(PAINTED)) {
+  if (kid === undefined || checkVisibilityOf(kid, PAINTED)) {
     LAID.set(section, section.clientHeight);
   }
 
@@ -193,7 +193,9 @@ const isLaid = (section: Element): boolean => {
 };
 
 const overflows = (section: Element): boolean => {
-  if (shownKid(section)?.checkVisibility(PAINTED) === true) {
+  const kid = shownKid(section);
+
+  if (kid !== undefined && checkVisibilityOf(kid, PAINTED)) {
     return false;
   }
 
@@ -231,13 +233,13 @@ const outgrown = (
     return null;
   }
 
-  const boxed = el.checkVisibility() ? el : boxedOf(el);
+  const boxed = checkVisibilityOf(el) ? el : boxedOf(el);
 
-  if (!boxed.checkVisibility()) {
+  if (!checkVisibilityOf(boxed)) {
     return null;
   }
 
-  if (boxed.checkVisibility(PAINTED)) {
+  if (checkVisibilityOf(boxed, PAINTED)) {
     return outgrownSelf(boxed, el);
   }
 

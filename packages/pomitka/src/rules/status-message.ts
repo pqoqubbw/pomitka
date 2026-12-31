@@ -1,6 +1,12 @@
 import { DOC } from "../core/doc";
 import { describe, styleOf, textOf, VISIBILITY_OPTIONS } from "../core/dom";
-import { attrOf, closestOf, parentOf, domIdOf } from "../core/el";
+import {
+  attrOf,
+  checkVisibilityOf,
+  closestOf,
+  domIdOf,
+  parentOf,
+} from "../core/el";
 import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
@@ -46,7 +52,7 @@ const normal = (text: string): string =>
   text.replace(SPACE, " ").trim().toLowerCase();
 
 const isShown = (el: Element): boolean => {
-  if (!el.checkVisibility(VISIBILITY_OPTIONS)) {
+  if (!checkVisibilityOf(el, VISIBILITY_OPTIONS)) {
     return false;
   }
 

@@ -16,6 +16,7 @@ import {
 } from "./dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   flatClosestOf,
   flatParentOf,
@@ -792,7 +793,7 @@ const showsPaint = (
     return false;
   }
 
-  if ((rises || el.checkVisibility(SHOWN)) && paints(el, s, ctx)) {
+  if ((rises || checkVisibilityOf(el, SHOWN)) && paints(el, s, ctx)) {
     return true;
   }
 
@@ -806,7 +807,7 @@ const showsPaint = (
     if (
       box.width > 0 &&
       box.height > 0 &&
-      inner.checkVisibility(SHOWN) &&
+      checkVisibilityOf(inner, SHOWN) &&
       paints(inner, getComputedStyle(inner), ctx)
     ) {
       return true;
@@ -981,7 +982,9 @@ const cutUpTo = (el: Element, top: Element, ctx: RuleContext): boolean => {
 };
 
 const dims = (el: Element, s: CSSStyleDeclaration): boolean =>
-  sheer(s) && el.checkVisibility(SHOWN) && !playingOn(el).some(fadesOnScroll);
+  sheer(s) &&
+  checkVisibilityOf(el, SHOWN) &&
+  !playingOn(el).some(fadesOnScroll);
 
 const dimsAs = (
   host: Element,
@@ -999,7 +1002,7 @@ const dimsAs = (
 
 const dimsFore = (host: Element, ctx: RuleContext): boolean =>
   mayHavePseudos(host, ctx) &&
-  host.checkVisibility(SHOWN) &&
+  checkVisibilityOf(host, SHOWN) &&
   !cutUpTo(host, host, ctx) &&
   PSEUDOS.some((name) => dimsAs(host, getComputedStyle(host, name), ctx));
 
@@ -1015,7 +1018,7 @@ const pulsesFore = (host: Element, last: boolean): boolean =>
     );
 
 const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
-  if (!mayPlacePseudos(host, ctx) || !host.checkVisibility(SHOWN)) {
+  if (!mayPlacePseudos(host, ctx) || !checkVisibilityOf(host, SHOWN)) {
     return [];
   }
 
@@ -1129,7 +1132,7 @@ const framesView = (pin: Element, ctx: RuleContext): boolean => {
   return frames.some(
     (frame) =>
       getComputedStyle(frame).pointerEvents !== "none" &&
-      frame.checkVisibility(SHOWN) &&
+      checkVisibilityOf(frame, SHOWN) &&
       coversView(frame.getBoundingClientRect(), ctx) &&
       strengthOf(frame) >= SHADE &&
       !cutUpTo(frame, pin, ctx) &&
@@ -1256,7 +1259,7 @@ const pushChildren = (
 
     if (
       child &&
-      !(shut && (!child.checkVisibility() || foldedIn(child) === "all"))
+      !(shut && (!checkVisibilityOf(child) || foldedIn(child) === "all"))
     ) {
       stack.push({ el: child, walk });
     }
@@ -6699,7 +6702,7 @@ const spotlights = (
       r.top - spread <= 0 &&
       r.right + spread >= ctx.win.innerWidth &&
       r.bottom + spread >= ctx.win.innerHeight &&
-      el.checkVisibility(SHOWN)
+      checkVisibilityOf(el, SHOWN)
     );
   });
 };
@@ -6868,7 +6871,7 @@ const onView = (el: Element): boolean => {
   return (
     rect.width > 1 &&
     rect.height > 1 &&
-    el.checkVisibility(SHOWN) &&
+    checkVisibilityOf(el, SHOWN) &&
     !visuallyHidden(el) &&
     !outOfReach(el, rect)
   );
@@ -6917,7 +6920,7 @@ const stillDims = (veil: Glaze): boolean => {
 
   return (
     text?.isConnected === true &&
-    text.checkVisibility({ visibilityProperty: true }) &&
+    checkVisibilityOf(text, { visibilityProperty: true }) &&
     fadesForever(text) &&
     glazed(veil, text)
   );
@@ -6974,11 +6977,11 @@ const dimsWords = (veil: Glaze, ctx: RuleContext): boolean => {
 };
 
 const showsBox = (el: Element): boolean =>
-  el.checkVisibility(SHOWN) &&
+  checkVisibilityOf(el, SHOWN) &&
   [...el.getClientRects()].some(({ height, width }) => height > 0 && width > 0);
 
 const opens = (dialog: Element): boolean =>
-  (dialog.getClientRects().length > 0 && dialog.checkVisibility(SHOWN)) ||
+  (dialog.getClientRects().length > 0 && checkVisibilityOf(dialog, SHOWN)) ||
   (getComputedStyle(dialog).display === "contents" && ownText(dialog)) ||
   [...dialog.querySelectorAll("*")].some(showsBox);
 
@@ -7120,7 +7123,7 @@ const veilsOf = (index: Index): Element[] =>
 
 const stillVeils = (el: Element, ctx: RuleContext): boolean =>
   el.isConnected &&
-  el.checkVisibility(SHOWN) &&
+  checkVisibilityOf(el, SHOWN) &&
   fillsView(el.getBoundingClientRect(), ctx);
 
 const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {

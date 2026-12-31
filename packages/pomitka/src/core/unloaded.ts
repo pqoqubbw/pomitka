@@ -1,5 +1,5 @@
 import { STYLE_VISIBLE, isUnexposed } from "./dom";
-import { attrOf, isPicture } from "./el";
+import { attrOf, checkVisibilityOf, isPicture } from "./el";
 
 const DEFERRED = /^data-.*src/u;
 
@@ -17,8 +17,8 @@ const arriving = (img: HTMLImageElement): boolean =>
 const naming = (img: Element): img is HTMLImageElement =>
   isPicture(img) &&
   filled(img, "alt") &&
-  img.checkVisibility() &&
-  !img.checkVisibility(STYLE_VISIBLE) &&
+  checkVisibilityOf(img) &&
+  !checkVisibilityOf(img, STYLE_VISIBLE) &&
   !isUnexposed(img) &&
   arriving(img);
 

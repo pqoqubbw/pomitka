@@ -134,6 +134,11 @@ const closestUp = (el: Node, selector: string): Element | null => {
 const matchesOf = (el: Element, selector: string): boolean =>
   Element.prototype.matches.call(el, selector);
 
+const checkVisibilityOf = (
+  el: Element,
+  options?: CheckVisibilityOptions
+): boolean => Element.prototype.checkVisibility.call(el, options);
+
 const attrOf = (el: Element, name: string): string | null =>
   Element.prototype.getAttribute.call(el, name);
 
@@ -400,6 +405,7 @@ export {
   closestUp,
   hasClobberedForm,
   domIdOf,
+  checkVisibilityOf,
   closestOf,
   controlsOf,
   hasAttrOf,

@@ -2,7 +2,7 @@ import { luminance, parseColor, toHex, WHITE, blend } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { styleOf, OPAQUE_OPTIONS } from "../core/dom";
-import { isStubbed } from "../core/el";
+import { checkVisibilityOf, isStubbed } from "../core/el";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
@@ -42,7 +42,7 @@ const coversPage = (el: Element, page: Element): boolean => {
     rect.right >= clientWidth - EDGE &&
     top + rect.height >= Math.max(page.scrollHeight, clientHeight) - EDGE &&
     !OUT_OF_FLOW.has(styleOf(el).position) &&
-    el.checkVisibility(OPAQUE_OPTIONS)
+    checkVisibilityOf(el, OPAQUE_OPTIONS)
   );
 };
 

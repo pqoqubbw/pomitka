@@ -625,6 +625,20 @@ const inTrail = (block: Element, ctx: RuleContext): Trail => {
   return known;
 };
 
+const BREAKS = /[\n\r]/u;
+
+const KEEPS_BREAKS = /^(?:pre|break-spaces)/u;
+
+const flowsInto = (
+  node: Node | null,
+  block: Element,
+  text: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  isText(node) &&
+  plainWordIn(node, block, text, ctx) &&
+  !(KEEPS_BREAKS.test(text.whiteSpace) && BREAKS.test(node.data));
+
 const besideText = (
   el: Element,
   block: Element,
@@ -639,6 +653,13 @@ const besideText = (
 
   if (lines.length === 0) {
     return false;
+  }
+
+  if (
+    flowsInto(nodeBefore(el), block, text, ctx) ||
+    flowsInto(nodeAfter(el), block, text, ctx)
+  ) {
+    return true;
   }
 
   const walker = DOC.createTreeWalker(

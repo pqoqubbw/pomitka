@@ -82,6 +82,7 @@ import {
 import { driverOf } from "../core/driven";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   flatParentOf,
   isPicture,
@@ -14773,7 +14774,7 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
     box.right >= port.right - 1 &&
     box.height >= port.height - 1;
 
-  if (!open || !spans || port.height <= 0 || !layer.checkVisibility(SHOWN)) {
+  if (!open || !spans || port.height <= 0 || !checkVisibilityOf(layer, SHOWN)) {
     return null;
   }
 
@@ -14783,7 +14784,7 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
       ? [layer]
       : [...layer.querySelectorAll(PICTURES)].filter(
           (part) =>
-            part.checkVisibility(SHOWN) &&
+            checkVisibilityOf(part, SHOWN) &&
             spansPort(rectOf(part, ctx), port, least)
         );
 

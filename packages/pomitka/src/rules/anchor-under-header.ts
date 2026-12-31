@@ -1,7 +1,7 @@
 import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, firstOwnHit, styleOf, STYLE_OPAQUE } from "../core/dom";
-import { attrOf, closestOf, parentOf } from "../core/el";
+import { attrOf, checkVisibilityOf, closestOf, parentOf } from "../core/el";
 import { pixelsOf } from "../core/number";
 import { pinsAt } from "../core/pinned";
 import { code } from "../core/sheet";
@@ -96,7 +96,7 @@ const pinnedCover = (hit: Element, target: Element): Element | null => {
   let opaque = false;
 
   for (let node: Element | null = hit; node; node = parentOf(node)) {
-    if (node.contains(target) || !node.checkVisibility(STYLE_OPAQUE)) {
+    if (node.contains(target) || !checkVisibilityOf(node, STYLE_OPAQUE)) {
       return null;
     }
 

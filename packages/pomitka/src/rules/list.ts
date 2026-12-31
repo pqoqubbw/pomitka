@@ -1,6 +1,12 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isContents, isUnexposed, tagOf } from "../core/dom";
-import { attrOf, hasAttrOf, nextSiblingOf, upOf } from "../core/el";
+import {
+  attrOf,
+  checkVisibilityOf,
+  hasAttrOf,
+  nextSiblingOf,
+  upOf,
+} from "../core/el";
 import { PRESENTATIONAL, TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
@@ -45,7 +51,7 @@ const LIST_CHILDREN = new Set(["li", "script", "template"]);
 const LIST_ROLES = new Set(["list", "directory"]);
 
 const isRenderedChild = (el: Element): boolean =>
-  el.checkVisibility({ checkVisibilityCSS: true }) || isContents(el);
+  checkVisibilityOf(el, { checkVisibilityCSS: true }) || isContents(el);
 
 const isListLike = (el: Element): boolean =>
   LIST_PARENTS.has(el.localName) || LIST_ROLES.has(explicitRole(el) ?? "");
@@ -94,7 +100,7 @@ const holdsOnlyText = (el: Element): boolean =>
     (node) =>
       node.nodeType === Node.TEXT_NODE && WORDS.test(node.nodeValue ?? "")
   ) &&
-  el.checkVisibility({ checkVisibilityCSS: true });
+  checkVisibilityOf(el, { checkVisibilityCSS: true });
 
 const isBlank = (el: Element): boolean =>
   !tagOf(el).includes("-") &&

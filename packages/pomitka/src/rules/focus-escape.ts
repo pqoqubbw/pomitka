@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInvisible, isRendered } from "../core/dom";
-import { closestOf, parentOf } from "../core/el";
+import { checkVisibilityOf, closestOf, parentOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { tokensOf } from "../core/ids";
 import { isModal, layerAround } from "../core/modal";
@@ -65,7 +65,7 @@ const closing = (dialog: Element): boolean =>
 
 const floatingOpen = (): boolean =>
   [...DOC.querySelectorAll(document, FLOATING)].some((layer) =>
-    layer.checkVisibility({ checkVisibilityCSS: true })
+    checkVisibilityOf(layer, { checkVisibilityCSS: true })
   );
 
 const isTolerated = (

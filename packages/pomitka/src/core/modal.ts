@@ -11,6 +11,7 @@ import {
 } from "./dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   flatParentOf,
   matchesOf,
@@ -83,7 +84,7 @@ const blocksPage = (el: Element): boolean =>
   (matchesModal(el) || isAriaModal(el)) &&
   isRendered(el) &&
   !isInert(el) &&
-  (!isAriaHidden(el) || (el.checkVisibility(OPAQUE_OPTIONS) && !parked(el)));
+  (!isAriaHidden(el) || (checkVisibilityOf(el, OPAQUE_OPTIONS) && !parked(el)));
 
 const holds = (modal: Element, el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {

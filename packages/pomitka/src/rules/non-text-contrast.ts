@@ -30,6 +30,7 @@ import {
 } from "../core/dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   flatParentOf,
   hasAttrOf,
@@ -4429,7 +4430,7 @@ const showsShapes = (mark: Element, ctx: RuleContext): boolean => {
 
   return [...mark.querySelectorAll("*")]
     .filter(
-      (part) => part.checkVisibility() && closestOf(part, UNPAINTED) === null
+      (part) => checkVisibilityOf(part) && closestOf(part, UNPAINTED) === null
     )
     .every(
       (part) =>

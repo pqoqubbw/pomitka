@@ -24,11 +24,12 @@ import {
 } from "../core/dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestUp,
+  domIdOf,
   hasAttrOf,
   matchesOf,
   parentOf,
-  domIdOf,
 } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
 import { FIELD_TAGS } from "../core/keywords";
@@ -399,7 +400,7 @@ const inLazySlot = (leaf: Element, el: Element): boolean => {
 
 const fillsLater = (leaf: Element, el: Element): boolean =>
   inLazySlot(leaf, el) &&
-  leaf.checkVisibility(STYLE_VISIBLE) &&
+  checkVisibilityOf(leaf, STYLE_VISIBLE) &&
   !isUnexposed(leaf) &&
   !leaf.getAttributeNames().some((name) => BACKGROUND_NAME.test(name)) &&
   paintsNothing(leaf);

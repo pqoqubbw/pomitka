@@ -529,6 +529,22 @@ describe("names, labels, links, frames and orientation", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("kiskegyed.hu checks a link in a sentence that wraps onto a line of its own", async () => {
+    document.body.innerHTML = `
+      <style>section { background: #fff; color: #2b2627; width: 10px } a { color: #d22a52; text-decoration: none }</style>
+      <section>
+        <p>Freeze <a href="#1" data-expect="link-in-text:certain">leftovers</a>.</p>
+        <p><a href="#2" data-expect="link-in-text:certain">Leftovers</a> keep.</p>
+        <p style="white-space: pre-line">Leftovers\n<a href="#3">Recipes</a>\nFreezing</p>
+        <p>Leftovers<br><a href="#4">Recipes</a><br>Freezing</p>
+        <p>2026 <a href="#5">Recipes</a> 12</p>
+      </section>
+    `;
+
+    engine = await audit("aa", [linkInText]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("hellhades.com checks links in text while the class of the body mentions a breadcrumb", async () => {
     document.body.className = "avada-has-breadcrumb-mobile-hidden";
     document.body.innerHTML = `<main style="background: #070707; color: #fff"><style>main a { color: #f8a219; text-decoration: none }</style><ul><li><a href="#raid" data-expect="link-in-text:certain">Champion guides</a> for Raid.</li></ul><div class="fusion-breadcrumbs"><a href="#home">Home</a> then Raid</div></main>`;

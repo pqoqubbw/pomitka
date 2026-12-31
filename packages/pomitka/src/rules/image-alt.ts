@@ -4,6 +4,7 @@ import { DOC } from "../core/doc";
 import { describe, isRendered, isUnexposed } from "../core/dom";
 import {
   attrOf,
+  checkVisibilityOf,
   hasAttrOf,
   isElementNode,
   isPicture,
@@ -125,7 +126,7 @@ const fallbackShowing = (el: Element): boolean =>
     return (
       isElementNode(node) &&
       node.localName !== "param" &&
-      node.checkVisibility()
+      checkVisibilityOf(node)
     );
   });
 

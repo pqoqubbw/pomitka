@@ -9,7 +9,13 @@ import {
   firstOwnHit,
   OPAQUE_OPTIONS,
 } from "../core/dom";
-import { attrOf, closestOf, parentOf, domIdOf } from "../core/el";
+import {
+  attrOf,
+  checkVisibilityOf,
+  closestOf,
+  domIdOf,
+  parentOf,
+} from "../core/el";
 import { CLIPPING } from "../core/keywords";
 import { openModals } from "../core/modal";
 import { pinsAt } from "../core/pinned";
@@ -154,7 +160,7 @@ const coverAt = (
     control.contains(hit) ||
     hit.contains(control) ||
     labeled(hit, control) ||
-    !hit.checkVisibility(OPAQUE_OPTIONS)
+    !checkVisibilityOf(hit, OPAQUE_OPTIONS)
   ) {
     return null;
   }
@@ -192,7 +198,7 @@ const candidate = (el: Element, ctx: RuleContext): boolean =>
     isInert(el) ||
     isAriaHidden(el) ||
     styleOf(el).pointerEvents === "none" ||
-    !el.checkVisibility(OPAQUE_OPTIONS)
+    !checkVisibilityOf(el, OPAQUE_OPTIONS)
   );
 
 const inView = (rect: DOMRect, memo: Memo): boolean =>

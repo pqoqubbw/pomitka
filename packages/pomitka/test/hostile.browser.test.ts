@@ -386,6 +386,37 @@ describe("hostile pages", () => {
     ).toStrictEqual(["Deals:review", "Pickup today:certain"]);
   });
 
+  it("keeps checking when propertynews.pl's component has a checkVisibility method of its own", async () => {
+    customElements.define(
+      "ad-more-info",
+      class extends HTMLElement {
+        override checkVisibility(): boolean {
+          throw new Error(`${this.localName} expects a DOM element`);
+        }
+      }
+    );
+
+    document.body.innerHTML = `<style>ad-more-info::after { content: ""; position: absolute; inset: 0; background: rgb(255, 255, 255) }</style><ad-more-info><span style="color: rgb(170, 170, 170)">Ad</span></ad-more-info><p style="color: rgb(170, 170, 170)">Office market</p>`;
+
+    const errors: string[] = [];
+    const instance = start({ force: true, id: "own-method" });
+
+    live.push(instance);
+
+    instance.subscribe((event) => {
+      if (event.type === "error") {
+        errors.push(event.message);
+      }
+    });
+
+    await instance.settled();
+
+    expect([rulesOf(instance).includes("contrast"), errors]).toStrictEqual([
+      true,
+      [],
+    ]);
+  });
+
   it("keeps drawing when the page swaps out setKeyframes", async () => {
     const original = Object.getOwnPropertyDescriptor(
       KeyframeEffect.prototype,

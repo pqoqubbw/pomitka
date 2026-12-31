@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import {
+  checkVisibilityOf,
   closestOf,
   matchesOf,
   nextSiblingOf,
@@ -177,7 +178,7 @@ const boxOf = (el: Element): DOMRect | null => {
 };
 
 const whyHidden = (el: Element): Why | null => {
-  if (!el.checkVisibility(SEEN)) {
+  if (!checkVisibilityOf(el, SEEN)) {
     return "transparent";
   }
 

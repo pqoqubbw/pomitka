@@ -10,7 +10,7 @@ import {
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
-import { parentOf } from "../core/el";
+import { checkVisibilityOf, parentOf } from "../core/el";
 import { SCROLLING } from "../core/keywords";
 import { indexed } from "../core/native";
 import { note } from "../core/sheet";
@@ -742,7 +742,10 @@ const isShown = (el: Element): boolean => {
   return (
     isRendered(el) &&
     (parent === null ||
-      parent.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+      checkVisibilityOf(parent, {
+        checkOpacity: true,
+        checkVisibilityCSS: true,
+      }))
   );
 };
 

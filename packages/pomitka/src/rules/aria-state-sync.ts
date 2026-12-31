@@ -5,7 +5,13 @@ import {
   styleOf,
   VISIBILITY_OPTIONS,
 } from "../core/dom";
-import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import {
+  attrOf,
+  checkVisibilityOf,
+  closestOf,
+  matchesOf,
+  parentOf,
+} from "../core/el";
 import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
@@ -96,13 +102,15 @@ const shownOf = (el: Element | null): Shown => {
     return "unknown";
   }
 
-  if (!el.checkVisibility(VISIBILITY_OPTIONS)) {
+  if (!checkVisibilityOf(el, VISIBILITY_OPTIONS)) {
     return "hidden";
   }
 
   const rect = el.getBoundingClientRect();
 
-  return el.checkVisibility(OPAQUE_OPTIONS) && rect.width > 0 && rect.height > 0
+  return checkVisibilityOf(el, OPAQUE_OPTIONS) &&
+    rect.width > 0 &&
+    rect.height > 0
     ? "shown"
     : "unknown";
 };

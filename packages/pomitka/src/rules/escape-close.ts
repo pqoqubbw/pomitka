@@ -1,7 +1,13 @@
 import { roleOf as computedRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, STYLE_VISIBLE } from "../core/dom";
-import { attrOf, closestOf, parentOf, domIdOf } from "../core/el";
+import {
+  attrOf,
+  checkVisibilityOf,
+  closestOf,
+  domIdOf,
+  parentOf,
+} from "../core/el";
 import { tokensOf } from "../core/ids";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { isAriaModal, matchesModal } from "../core/modal";
@@ -30,7 +36,7 @@ const POPUPS =
 const isModal = (el: Element): boolean => isAriaModal(el) || matchesModal(el);
 
 const isOpen = (el: Element): boolean =>
-  el.isConnected && el.checkVisibility(STYLE_VISIBLE);
+  el.isConnected && checkVisibilityOf(el, STYLE_VISIBLE);
 
 const inFlow = (popup: Element, target: Element): boolean => {
   for (

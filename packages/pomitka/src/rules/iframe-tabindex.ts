@@ -8,7 +8,7 @@ import {
   VISIBILITY_OPTIONS,
   behindModal,
 } from "../core/dom";
-import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { attrOf, checkVisibilityOf, closestOf, hasAttrOf } from "../core/el";
 import { FIELD_TAGS } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
@@ -50,7 +50,7 @@ const tabbable = (el: Element): boolean =>
   isFocusable(el) &&
   !isInert(el) &&
   closestOf(el, "[hidden]") === null &&
-  el.checkVisibility(VISIBILITY_OPTIONS);
+  checkVisibilityOf(el, VISIBILITY_OPTIONS);
 
 const firstTabbable = (doc: Document): Element | null => {
   if (doc.designMode === "on" && DOC.body(doc) !== null) {

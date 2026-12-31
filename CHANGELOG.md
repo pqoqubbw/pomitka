@@ -377,6 +377,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` reports a small button on a photo link as a failure when only a badge or an arrow elsewhere on the photo made the check unsure (zenzeroshop.it).
 - `target` no longer counts a neighbor as too close when a wrapper around the small button takes the clicks between the two, or when the 24px circle only meets the empty corner of a round neighbor. It asks when the neighbor lets clicks through or a pseudo-element may take them.
 - `empty-heading` asks instead of failing when a heading holds only a lazy image that stays hidden until a script loads it, as on brocabrac.fr. The image has an `alt`, and it names the heading once it loads.
+- `link-in-text` also checks a link in a sentence that wraps onto a line of its own, as on kiskegyed.hu. It used to look only at the text on the same line.
+- A web component with its own `checkVisibility` method, as on propertynews.pl, no longer turns off `contrast`, `non-text-contrast` and `target` for the whole page.
 
 ## 0.0.4 (2026-12-26)
 

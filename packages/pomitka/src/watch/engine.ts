@@ -17,25 +17,26 @@ import { DOC } from "../core/doc";
 import { isRendered, STYLE_VISIBLE, styleOf, tagOf, textOf } from "../core/dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
   closestUp,
   controlsOf,
+  domIdOf,
+  firstChildOf,
   hasAttrOf,
   hasClobberedForm,
-  firstChildOf,
-  isElementNode,
-  isForeignTo,
   insideClobbered,
   isClobbered,
+  isDocumentNode,
+  isElementNode,
+  isForeignTo,
   isStubbed,
-  stubbedAround,
   matchesOf,
   nextSiblingOf,
   nodeAfter,
   parentOf,
   previousSiblingOf,
-  isDocumentNode,
-  domIdOf,
+  stubbedAround,
 } from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
@@ -759,7 +760,7 @@ const mergeLater = (before: Later | null, next: Later): Later => {
 };
 
 const isSkipped = (el: Element): boolean =>
-  el.isConnected && el.checkVisibility(SKIPPED_OPTIONS);
+  el.isConnected && checkVisibilityOf(el, SKIPPED_OPTIONS);
 
 const hostOf = (scope: Scope): Element =>
   scope instanceof ShadowRoot ? scope.host : scope;
@@ -5010,7 +5011,7 @@ const createEngine = (options: EngineOptions): Engine => {
     } else if (isElementNode(el) && el.localName === "img" && inside(el)) {
       addDamage(el);
 
-      if (hasAttrOf(el, "alt") && !el.checkVisibility(STYLE_VISIBLE)) {
+      if (hasAttrOf(el, "alt") && !checkVisibilityOf(el, STYLE_VISIBLE)) {
         markNameOwners(el);
       }
 

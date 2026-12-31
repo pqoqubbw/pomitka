@@ -20,7 +20,9 @@ import {
 } from "../core/dom";
 import {
   attrOf,
+  checkVisibilityOf,
   closestOf,
+  domIdOf,
   firstChildOf,
   flatParentOf,
   hasAttrOf,
@@ -30,7 +32,6 @@ import {
   matchesOf,
   nextSiblingOf,
   parentOf,
-  domIdOf,
 } from "../core/el";
 import { reachOfPseudo } from "../core/fills";
 import { escapeOf, holds } from "../core/holds";
@@ -825,7 +826,7 @@ const mayGrow = (el: Element, sw: number, sh: number): boolean =>
   [...el.querySelectorAll("img")].some(
     (img) =>
       (!img.complete || awaitsSource(img)) &&
-      img.checkVisibility() &&
+      checkVisibilityOf(img) &&
       ((sw < AA_SIZE && lacksSize(img, "width")) ||
         (sh < AA_SIZE && lacksSize(img, "height")))
   );
@@ -2519,7 +2520,7 @@ const FULLY_SHOWN = {
 const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
   const pin = pinOf(link, ctx);
 
-  if (pin?.checkVisibility(FULLY_SHOWN) !== true) {
+  if (pin === null || !checkVisibilityOf(pin, FULLY_SHOWN)) {
     return false;
   }
 
@@ -2593,7 +2594,7 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
 
   if (
     fold.width !== window.innerWidth ||
-    (link.checkVisibility(FULLY_SHOWN) && !squeezedOut(link, ctx))
+    (checkVisibilityOf(link, FULLY_SHOWN) && !squeezedOut(link, ctx))
   ) {
     return "no";
   }
@@ -2637,8 +2638,8 @@ const waitingLinks = (ctx: RuleContext): Set<string> =>
     for (const link of DOC.querySelectorAll(document, "a[href]")) {
       if (
         webLink(link) &&
-        link.checkVisibility() &&
-        !link.checkVisibility(FULLY_SHOWN)
+        checkVisibilityOf(link) &&
+        !checkVisibilityOf(link, FULLY_SHOWN)
       ) {
         const { height, width } = link.getBoundingClientRect();
 

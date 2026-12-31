@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { textOf } from "../core/dom";
+import { checkVisibilityOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
@@ -23,7 +24,7 @@ const MAX_TEXT = 80;
 
 const headingOf = (doc: Document): Element | null =>
   [...DOC.querySelectorAll(doc, "h1")].find((h1) =>
-    h1.checkVisibility({ checkVisibilityCSS: true })
+    checkVisibilityOf(h1, { checkVisibilityCSS: true })
   ) ?? null;
 
 const pageOf = (ctx: LiveContext): Page => {
