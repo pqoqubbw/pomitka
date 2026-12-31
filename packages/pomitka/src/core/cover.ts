@@ -364,9 +364,10 @@ const HEAVY = new WeakSet<Element>();
 
 const hasPicture = (el: Element, s: CSSStyleDeclaration): boolean =>
   HEAVY.has(el) && typeof el.computedStyleMap === "function"
-    ? !(
-        el.computedStyleMap().get("background-image") instanceof CSSKeywordValue
-      )
+    ? el
+        .computedStyleMap()
+        .getAll("background-image")
+        .some((layer) => !(layer instanceof CSSKeywordValue))
     : s.backgroundImage !== "none";
 
 const paintsBox = (

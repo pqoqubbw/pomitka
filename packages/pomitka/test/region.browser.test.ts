@@ -185,6 +185,30 @@ describe("target in the changed area", () => {
     expect(ids(lines(instance, "review"))).toStrictEqual(["two"]);
   });
 
+  it("lets the next link ask when the first one is ignored, and a button ask for itself", async () => {
+    const box = document.createElement("div");
+
+    box.style.cssText = "font:12px/14px sans-serif;width:300px";
+    box.innerHTML = `<span>Sold on the map</span><br><a id="one" href="/one" data-pomitka-ignore>one coats</a><br><a id="two" href="/two">two coats</a><br><button id="map" aria-label="Map" style="width:10px;height:10px;padding:0;border:0;background:#888"></button><br><a id="six" href="/six">six coats</a>`;
+    document.body.append(box);
+
+    const instance = make();
+
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["map", "two"]);
+
+    const two = box.querySelector<HTMLElement>("#two");
+
+    if (two) {
+      two.dataset.pomitkaIgnore = "";
+    }
+
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["map", "six"]);
+  });
+
   it("keeps a failure in place while the size of the button changes", async () => {
     const row = document.createElement("main");
 

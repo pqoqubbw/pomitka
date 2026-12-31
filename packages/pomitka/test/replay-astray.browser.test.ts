@@ -20,6 +20,11 @@ const PHOTO =
 
 const ANSWER = server.browser === "firefox" ? "review" : "certain";
 
+const SCRIMMED = `<main style="position: relative; width: 300px; height: 60px"><img alt="" src="${PHOTO}" style="position: absolute; inset: 0; width: 100%; height: 100%"><i style="position: absolute; inset: 0"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${READABLE}">Card</p></main>`;
+
+const FAINT_SCRIMS = [10, 12];
+const DARK_SCRIM = 90;
+
 const cardOf = (color: string): string =>
   `<div style="position: relative; flex: none; width: 100px; height: 40px"><i style="position: absolute; inset: 0; background: #111"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${color}">Card</p></div>`;
 
@@ -168,7 +173,7 @@ describe.skipIf(!REPLAYS)(
     });
 
     it("gets an answer from the states it was drawn in, as on aiub.edu", async () => {
-      document.body.innerHTML = `<main style="position: relative; width: 300px; height: 60px"><img alt="" src="${PHOTO}" style="position: absolute; inset: 0; width: 100%; height: 100%"><i style="position: absolute; inset: 0"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${READABLE}">Card</p></main>`;
+      document.body.innerHTML = SCRIMMED;
 
       await document.querySelector("img")?.decode();
 
@@ -201,6 +206,52 @@ describe.skipIf(!REPLAYS)(
         .toBe(ANSWER);
 
       expect(seen.slice(0, 2)).toStrictEqual([null, null]);
+    });
+
+    it("forgets the states of a scene that held still in between", async () => {
+      document.body.innerHTML = SCRIMMED;
+
+      await document.querySelector("img")?.decode();
+
+      const { ctx, pass, slice } = setup();
+
+      const check = (alpha: number): string | null => {
+        document
+          .querySelector("i")
+          ?.style.setProperty("background", `rgb(0 0 0 / ${alpha}%)`);
+
+        pass.clear();
+        slice.clear();
+
+        const text = document.querySelector("p");
+
+        return text && tierOf(contrast.check?.(text, ctx));
+      };
+
+      const shown: (string | null)[] = [];
+
+      for (const alpha of FAINT_SCRIMS) {
+        shown.push(check(alpha));
+        // eslint-disable-next-line no-await-in-loop
+        await replayIdle();
+      }
+
+      let rests = 0;
+
+      await expect
+        .poll(
+          () => {
+            rests += 1;
+
+            return rests;
+          },
+          { interval: RESTLESS_MS + 500, timeout: RESTLESS_MS * 2 }
+        )
+        .toBe(2);
+
+      shown.push(check(DARK_SCRIM));
+
+      expect(shown).toStrictEqual([null, null, null]);
     });
   }
 );

@@ -3422,6 +3422,10 @@ const besideRects = (
   seatRects(host, pseudo, style, casts) ??
   strayRects(style, host.getBoundingClientRect());
 
+const KEEPS_BLANKS = /^(?:pre|break-spaces)/u;
+
+const BLANK = /^[\t\n\f\r ]*$/u;
+
 const emptyHost = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number]
@@ -3434,7 +3438,8 @@ const emptyHost = (
   return (
     host.shadowRoot === null &&
     host.childElementCount === 0 &&
-    (host.textContent ?? "").trim() === "" &&
+    BLANK.test(host.textContent ?? "") &&
+    !KEEPS_BLANKS.test(getComputedStyle(host).whiteSpace) &&
     (other.content === "none" ||
       other.content === "normal" ||
       other.display === "none" ||
@@ -3461,7 +3466,8 @@ const fitsAlone = (
     emptyHost(host, pseudo) &&
     unzoomed(host) &&
     (FLEX.test(box.display) || STACKS.test(box.display)) &&
-    style.display === "block" &&
+    joinsFlow(style) &&
+    style.borderImageSource === "none" &&
     IN_FLOW.has(style.position) &&
     style.position !== "sticky" &&
     style.float === "none" &&

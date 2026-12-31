@@ -389,7 +389,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` accepts an icon with a pale fill when a solid line of 1px or more around it stands out from the background (xxl.no).
 - `clipped-text` no longer asks about a cut excerpt under a title that links to the whole story (newscenter.ro).
 - `target` stays quiet behind a consent dialog that lists hundreds of vendors, such as Google's. It gave up on dialogs with more than 1000 elements and asked about every small link on the dimmed page: 211 questions on a page of bazos.cz, 236 on imcdb.org and 157 on teleman.pl.
-- `target` asks once per block whether the text in it makes small links inline. A list of 181 links under one label on bazos.cz gave 181 equal questions, now 2.
+- `target` asks once per block and kind of target whether the text in it makes small links inline. A list of 181 links under one label on bazos.cz gave 181 equal questions, now 2.
 - `contrast` passes text beside a button that draws a turned arrow with a `::before` or `::after`, as in the menu of sassyclassy.de.
 - `contrast` judges a `<select>` with a small `text-indent` and a picture at its end. The gray one on mauiandsons.cl fails at 2.27:1. It used to ask.
 - `contrast` answers about text over a picture that changes faster than the page can be rendered, as on aiub.edu. It used to wait forever and report nothing.

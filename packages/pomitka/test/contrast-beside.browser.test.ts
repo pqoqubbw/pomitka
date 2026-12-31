@@ -113,6 +113,9 @@ const arrowLink = (id: string, kind: string, ink: string): string =>
 const menuRow = (id: string, kind: string): string =>
   `<div class="row ${kind}"><a id="${id}">New Arrivals</a><button></button></div>`;
 
+const barAbove = (id: string, words = ""): string =>
+  `<div class="page paper ${id}"><button aria-label="Menu">${words}</button><p id="${id}">New arrivals</p></div>`;
+
 describe("contrast of text beside decoration that never reaches it", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -1978,6 +1981,26 @@ describe("contrast of text beside decoration that never reaches it", () => {
       beside: PROVEN,
       big: "review",
       pulled: "review",
+    });
+  });
+
+  it("asks about text under a bar that a hidden line, a blur or a float moves out of a button", async () => {
+    await expect(
+      verdicts(
+        `.page { position: relative; width: 300px; margin-bottom: 40px; }
+        .page p { position: relative; z-index: 3; margin: 0; font: 16px/20px Arial; color: #222; }
+        button { display: block; width: 30px; height: 20px; padding: 0; border: 0; background: none; font: 14px/20px Arial; }
+        button::before { content: ""; position: absolute; inset: -30px; pointer-events: none; }
+        button::after { content: ""; display: block; width: 30px; height: 16px; background: #111; }
+        .kept button { white-space: pre-wrap; }
+        .glow button { filter: blur(12px); }`,
+        `${barAbove("inside")}${barAbove("space", "&nbsp;")}${barAbove("kept", "\n\n")}${barAbove("glow")}`
+      )
+    ).resolves.toStrictEqual({
+      glow: "review",
+      inside: PROVEN,
+      kept: "review",
+      space: "review",
     });
   });
 });

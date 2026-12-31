@@ -4395,7 +4395,7 @@ const ridesFlat = (from: Element, top: Element | null): boolean => {
 
     const style = getComputedStyle(at);
 
-    if (drifts(at, style) || tilted(style)) {
+    if (drifts(at, style) || tilted(style) || !inertFilter(style.filter)) {
       return false;
     }
   }
@@ -12725,7 +12725,10 @@ const finish = (job: Job, found: Outcome | null): void => {
   const before = book.get(el);
   const now = performance.now();
   const fresh =
-    before === undefined || (before.met && now - before.since > RESTLESS_MS);
+    before === undefined ||
+    before.tries === 0 ||
+    now - before.still > RESTLESS_MS ||
+    (before.met && now - before.since > RESTLESS_MS);
   const waiting = WAITING.get(el);
   const asked = waiting?.key === plan.key ? waiting.asked : new Set([job.ctx]);
 
@@ -13429,13 +13432,14 @@ const restless = (
   }
 
   const now = performance.now();
+  const calm = now - done.still >= RESTLESS_MS;
 
   if (done.last !== key) {
     done.last = key;
     done.still = now;
   }
 
-  if (now - done.still < RESTLESS_MS) {
+  if (!calm) {
     nudge(el, ctx);
 
     return true;
@@ -13465,7 +13469,8 @@ const outrun = (done: Done | undefined): boolean =>
   done !== undefined &&
   !done.met &&
   done.tries > 1 &&
-  performance.now() - done.since > RESTLESS_MS;
+  performance.now() - done.since > RESTLESS_MS &&
+  performance.now() - done.still < RESTLESS_MS;
 
 const SCENE: {
   key: string;

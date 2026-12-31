@@ -1,4 +1,5 @@
 import { accessibleName, labelsOf } from "../core/accname";
+import { roleOf } from "../core/aria";
 import {
   coverHolds,
   coverNow,
@@ -3717,24 +3718,38 @@ const entriesOf = function* entriesOf(
   return entries;
 };
 
-const flowBlock = (t: Entry, finding: Finding): Element | null =>
-  finding.reason === FLOW_REASON ? blockOf(t.el) : null;
+const flowBlock = (
+  t: Entry,
+  finding: Finding,
+  ctx: RuleContext
+): Element | null =>
+  finding.reason === FLOW_REASON && ctx.audits?.(t.el) !== false
+    ? blockOf(t.el)
+    : null;
 
-const asksFirst = (t: Entry, finding: Finding, asked: Asked): boolean => {
-  const block = flowBlock(t, finding);
+const topicOf = (t: Entry, finding: Finding): string =>
+  `${finding.wcag} ${roleOf(t.el)}`;
+
+const asksFirst = (
+  t: Entry,
+  finding: Finding,
+  asked: Asked,
+  ctx: RuleContext
+): boolean => {
+  const block = flowBlock(t, finding, ctx);
 
   if (block === null) {
     return true;
   }
 
-  const wcag = String(finding.wcag);
-  const askers = asked.get(wcag) ?? new Map<Element, Element>();
+  const topic = topicOf(t, finding);
+  const askers = asked.get(topic) ?? new Map<Element, Element>();
 
   if (askers.has(block)) {
     return false;
   }
 
-  asked.set(wcag, askers.set(block, t.el));
+  asked.set(topic, askers.set(block, t.el));
 
   return true;
 };
@@ -3745,7 +3760,7 @@ const askerOf = (
   block: Element,
   { asked }: State
 ): Element | null => {
-  const asker = asked.get(String(finding.wcag))?.get(block);
+  const asker = asked.get(topicOf(t, finding))?.get(block);
 
   return asker === undefined ||
     t.el.compareDocumentPosition(asker) === Node.DOCUMENT_POSITION_FOLLOWING
@@ -3792,7 +3807,7 @@ const measure = function* measure(
 
     const finding = yield* judge(t, grid, indexFor, ctx, reading);
 
-    if (finding && asksFirst(t, finding, asked)) {
+    if (finding && asksFirst(t, finding, asked, ctx)) {
       out.push({ ...finding, node: t.el });
     }
   }
@@ -4146,7 +4161,7 @@ const region = function* region(
     owners.add(t.el);
 
     const finding = yield* judge(t, state.grid, indexFor, ctx, reading);
-    const block = finding && flowBlock(t, finding);
+    const block = finding && flowBlock(t, finding, ctx);
     const asker = finding && block ? askerOf(t, finding, block, state) : t.el;
 
     if (asker === null) {
