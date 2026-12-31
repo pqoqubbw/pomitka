@@ -2647,6 +2647,45 @@ const notePictures = (
   }
 };
 
+const keepsWithin = (s: CSSStyleDeclaration): boolean =>
+  holdsFixed(s) &&
+  [s.overflowX, s.overflowY].every(
+    (overflow) => overflow !== "visible" && overflow !== "clip"
+  );
+
+const showsBeyond = (
+  sheet: Element,
+  s: CSSStyleDeclaration,
+  shown: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  if (keepsWithin(s)) {
+    return false;
+  }
+
+  const { innerHeight: height, innerWidth: width } = ctx.win;
+  const juts = (r: DOMRect): boolean =>
+    r.width > 0 &&
+    r.height > 0 &&
+    r.right > SLACK &&
+    r.bottom > SLACK &&
+    r.left < width - SLACK &&
+    r.top < height - SLACK &&
+    !(
+      r.left >= shown.left - SLACK &&
+      r.top >= shown.top - SLACK &&
+      r.right <= shown.right + SLACK &&
+      r.bottom <= shown.bottom + SLACK
+    );
+
+  return [sheet, ...sheet.querySelectorAll("*")].some(
+    (el) =>
+      ctx.shadowRootOf(el) !== null ||
+      juts(el.getBoundingClientRect()) ||
+      (mayPlacePseudos(el, ctx) && pseudoReach(el).some(juts))
+  );
+};
+
 const addPin = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -2657,15 +2696,19 @@ const addPin = (
   const r = el.getBoundingClientRect();
   const shown = cutTo(r, ownClip(el, s, false));
   const fixed = s.position === "fixed";
+  const tall = fillsView(shown, ctx);
   const big =
-    fillsView(shown, ctx) &&
-    (!fixed || coversView(shown, ctx) || !viewFixed(el));
+    tall &&
+    (!fixed ||
+      coversView(shown, ctx) ||
+      !viewFixed(el) ||
+      showsBeyond(el, s, shown, ctx));
   const full = big && showsPaint(el, s, ctx);
   const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
 
   index.islands.add(el);
 
-  if (big) {
+  if (tall) {
     index.fragile = true;
   }
 

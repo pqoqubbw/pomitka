@@ -832,8 +832,11 @@ describe("contrast over a background a clip still hides", () => {
 const row = (verdict: string): string =>
   `<p ${verdict} style="margin: 0; height: 400px; font: 16px/24px Arial; color: rgb(20, 20, 20); background: #fff">Le Iene presentano</p>`;
 
-const sheet = (css: string): string =>
-  `<div id="sheet" style="position: fixed; inset: 0; z-index: 9; background: rgba(255, 255, 255, 0.7); ${css}"></div>`;
+const sheet = (css: string, inside = ""): string =>
+  `<div id="sheet" style="position: fixed; inset: 0; z-index: 9; background: rgba(255, 255, 255, 0.7); ${css}">${inside}</div>`;
+
+const HANDLE =
+  '<div style="position: absolute; top: -40vh; width: 100%; height: 40px; background: #fff"></div>';
 
 describe("contrast under a fixed sheet as tall as the window", () => {
   let engine: Engine | null = null;
@@ -860,6 +863,39 @@ describe("contrast under a fixed sheet as tall as the window", () => {
 
     await vi.waitUntil(() => engine?.issues.size === 0, WAIT);
   });
+
+  it("sees a sheet that slides in inside a shadow root", async () => {
+    document.body.innerHTML = `${row("").repeat(6)}<div id="host"></div>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    root?.setHTMLUnsafe(
+      `<style>#sheet { transform: translateY(100%); transition: transform 0.2s } #sheet.open { transform: none }</style>${sheet("")}`
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    root?.querySelector("#sheet")?.classList.add("open");
+
+    await vi.waitUntil(() => engine?.issues.size === 1, WAIT);
+  });
+
+  it.each([
+    ["cuts off its handle", "overflow: auto", ""],
+    ["shows its handle", "", 'data-expect="contrast:review"'],
+  ])(
+    "counts only what a lowered sheet can show when it %s",
+    async (_name, css, verdict) => {
+      document.body.innerHTML = `${row(verdict).repeat(6)}${sheet(`transform: translateY(40%); ${css}`, HANDLE)}`;
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 
   it("asks about text under such a sheet inside a transformed box, because it scrolls with the page", async () => {
     document.body.innerHTML = `${row('data-expect="contrast:review"').repeat(2)}<div style="position: absolute; inset: 0 0 auto; height: 100vh; transform: translateY(410px)">${sheet("")}</div><div style="height: 200vh"></div>`;

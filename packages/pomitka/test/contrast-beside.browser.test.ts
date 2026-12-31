@@ -820,12 +820,15 @@ describe("contrast of text beside decoration that never reaches it", () => {
         .fade i { position: absolute; inset: 0; background: #000; }
         nav { position: relative; padding: 10px; background: rgba(255, 255, 255, 0.3); backdrop-filter: blur(8px); }
         @keyframes turn { to { transform: rotate(360deg); } }`,
-        `${fadedBar("dark", "#475569", glow)}${fadedBar("two", "#475569", glow + glow)}${fadedBar("pale", "#94a3b8", glow)}${fadedBar("near", "#64748b", glow)}${fadedBar("written", "#475569", `Glow${glow}`)}${fadedBar("filled", "#475569", glow, "background-image: linear-gradient(#000, #000)")}${fadedBar("beside", "#475569", `<i></i>${glow}`)}`
+        `${fadedBar("dark", "#475569", glow)}${fadedBar("two", "#475569", glow + glow)}${fadedBar("pale", "#94a3b8", glow)}${fadedBar("near", "#64748b", glow)}${fadedBar("written", "#475569", `Glow${glow}`)}${fadedBar("filled", "#475569", glow, "background-image: linear-gradient(#000, #000)")}${fadedBar("beside", "#475569", `<i></i>${glow}`)}${fadedBar("masked", "#64748b", glow, "opacity: 0.8; mask-image: linear-gradient(transparent 60%, #000)")}${fadedBar("clipped", "#64748b", glow, "opacity: 0.8; clip-path: inset(0 0 0 60%)")}${fadedBar("mid", "#5b687c", glow)}`
       )
     ).resolves.toStrictEqual({
       beside: "review",
+      clipped: PROVEN,
       dark: PROVEN,
       filled: "review",
+      masked: PROVEN,
+      mid: PROVEN,
       near: "review",
       pale: "certain",
       two: PROVEN,

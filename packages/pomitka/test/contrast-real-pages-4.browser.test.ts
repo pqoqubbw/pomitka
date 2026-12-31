@@ -354,7 +354,7 @@ describe("contrast on patterns reduced from real pages", () => {
 
     expect([found?.tier, found?.data?.ratio]).toStrictEqual([
       "certain",
-      REPLAYS ? 1.03 : 1,
+      REPLAYS ? 1.02 : 1,
     ]);
   });
 

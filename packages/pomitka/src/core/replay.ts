@@ -7468,6 +7468,8 @@ const thinned = (node: Node, scene: Scene, facts: Facts): string | null => {
     style.backgroundImage === "none" &&
     hazes.length > 0 &&
     hazes.length === kids.length &&
+    !masked(style) &&
+    style.clipPath === "none" &&
     !scene.inChain.has(el) &&
     isShell(node, scene)
     ? hazes
