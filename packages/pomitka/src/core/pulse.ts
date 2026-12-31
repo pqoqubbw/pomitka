@@ -2,6 +2,7 @@ import { playingOn } from "./animated";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { flatSheet, sheetsFor } from "./css-rules";
+import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { argsOfList, wordsOf } from "./layers";
 import { times, indexed } from "./native";
@@ -40,6 +41,8 @@ const TIMING: ReadonlySet<string> = new Set([
   "easing",
   "offset",
 ]);
+
+const UNFADING: ReadonlySet<string> = new Set(["<angle>", "<color>"]);
 
 const EXTREMES: readonly Rgba[] = [
   { a: 1, b: 0, g: 0, r: 0 },
@@ -182,10 +185,19 @@ const camel = (name: string): string =>
 const offsetsOf = (key: string): number[] =>
   key.split(",").map((part) => leadingNumber(part.trim()) / 100);
 
+const rulesNamed = <K extends "keyframes" | "properties">(
+  host: Element,
+  kind: K,
+  name: string
+): FlatSheet[K][number][] =>
+  sheetsFor(host)
+    .flatMap(
+      (sheet): readonly FlatSheet[K][number][] => flatSheet(sheet)?.[kind] ?? []
+    )
+    .filter((rule) => rule.name === name);
+
 const framesNamed = (host: Element, name: string): Keys[] => {
-  const rule = sheetsFor(host)
-    .flatMap((sheet) => flatSheet(sheet)?.keyframes ?? [])
-    .findLast((keyframes) => keyframes.name === name);
+  const rule = rulesNamed(host, "keyframes", name).at(-1);
 
   return [...(rule?.cssRules ?? [])]
     .flatMap((frame) =>
@@ -219,21 +231,46 @@ const keysWritten = (host: Element, style: CSSStyleDeclaration): Keys[][] => {
 const namesIn = (frames: readonly Keys[]): string[] =>
   frames.flatMap(Object.keys).filter((name) => !TIMING.has(name));
 
+const fadesBy = (host: Element, prop: string): boolean => {
+  const known = rulesNamed(host, "properties", prop);
+
+  return (
+    known.length === 0 || known.some(({ syntax }) => !UNFADING.has(syntax))
+  );
+};
+
+const customIn = (host: Element, name: string): string[] =>
+  rulesNamed(host, "keyframes", name).flatMap(({ cssRules }) =>
+    [...cssRules].flatMap((frame) =>
+      frame instanceof CSSKeyframeRule
+        ? [...frame.style].filter((prop) => prop.startsWith("--"))
+        : []
+    )
+  );
+
 const wakes = (
   host: Element,
   style: CSSStyleDeclaration,
   motions: readonly (readonly Keys[])[],
   names: readonly string[]
-): boolean =>
-  motions.some((frames) => {
-    const moved = namesIn(frames);
+): boolean => {
+  if (motions.length === 0) {
+    return false;
+  }
 
-    return moved.length === 0 || moved.some((name) => names.includes(name));
-  }) ||
-  (motions.length > 0 &&
-    argsOfList(style.animationName).some((name) =>
-      namesIn(framesNamed(host, name)).some((prop) => prop.startsWith("--"))
-    ));
+  const moved = motions.map(namesIn);
+  const customs = argsOfList(style.animationName)
+    .map((name) => customIn(host, name))
+    .filter((props) => props.length > 0);
+
+  return (
+    moved.filter((props) => props.length === 0).length > customs.length ||
+    moved.flat().some((name) => names.includes(name)) ||
+    customs
+      .flat()
+      .some((prop) => !names.includes("opacity") || fadesBy(host, prop))
+  );
+};
 
 const pulsesOf = (
   style: CSSStyleDeclaration,

@@ -7648,7 +7648,7 @@ const fillsUnder = (
       }) &&
       !place(painted, fill, slot, {
         at,
-        rides: !fill.pinned && ridesHost(steps, at),
+        rides: !fill.pinned && ridesHost(steps, keptAt(fill, steps, at)),
         text: seen,
         whole: fillsWhole(fill, seen),
       })

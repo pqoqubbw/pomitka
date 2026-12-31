@@ -1878,11 +1878,19 @@ describe("contrast of text beside decoration that never reaches it", () => {
         .shell::after, .held::after { content: ""; position: absolute; inset: auto 0 0; height: 60px; background: linear-gradient(to top, #fff 60%, transparent); }
         .list { height: 140px; overflow: auto; }
         .held::after { position: fixed; }
+        .strays { overflow: visible; height: auto; }
+        .strays .list::after { content: ""; position: absolute; inset: auto 0 0; height: 60px; background: linear-gradient(to top, #fff 60%, transparent); }
+        .bare::after { content: none; }
         p { margin: 0; color: #05bcb4; line-height: 24px; }`,
         `<div class="shell"><div class="list">${"<p>Read the story</p>".repeat(5)}<p id="inside">Read the story</p>${"<p>Read the story</p>".repeat(6)}</div></div>
+        <div class="shell bare strays"><div class="list">${"<p>Read the story</p>".repeat(5)}<p id="outside">Read the story</p>${"<p>Read the story</p>".repeat(6)}</div></div>
         <div class="held" style="background: #f6f6f6"><p id="under">Read the story</p></div>`
       )
-    ).resolves.toStrictEqual({ inside: "certain", under: "certain" });
+    ).resolves.toStrictEqual({
+      inside: "certain",
+      outside: "certain",
+      under: "certain",
+    });
   });
 
   it("asks about a hidden loader that a custom property or a new position can show", async () => {
@@ -1892,16 +1900,22 @@ describe("contrast of text beside decoration that never reaches it", () => {
         @keyframes show { to { --shown: 1; } }
         @keyframes turn { to { --shown: 1; transform: rotate(360deg); } }
         @keyframes place { to { position: relative; } }
+        @media print { @keyframes turn { to { transform: rotate(90deg); } } }
+        @property --angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+        @keyframes glow { to { --angle: 360deg; } }
         .page { position: relative; width: 300px; }
         .page::after { content: ""; position: absolute; inset: 0; z-index: 9; background: #155dfc; opacity: var(--shown); animation: show 60s steps(2, jump-none) infinite; }
         .turns::after { animation-name: turn; }
         .cut::after { height: 40px; opacity: 1; clip: rect(0, 0, 0, 0); animation-name: place; }
+        .glows::after { opacity: 0; background: conic-gradient(from var(--angle), #f00, #00f, #f00); animation-name: glow; }
         p { color: #333; }`,
         `<div class="page paper"><p id="variable">Contact us</p></div>
+        <div class="page glows"><p id="glowing">Contact us</p></div>
         <div class="page paper turns"><p id="mixed">Contact us</p></div>
         <div class="page paper cut"><p id="placed">Contact us</p></div>`
       )
     ).resolves.toStrictEqual({
+      glowing: "pass",
       mixed: "review",
       placed: "review",
       variable: "review",

@@ -23,6 +23,7 @@ type FlatItem = {
 type FlatSheet = {
   items: readonly FlatItem[];
   keyframes: readonly CSSKeyframesRule[];
+  properties: readonly CSSPropertyRule[];
   unreadable: boolean;
 };
 
@@ -220,11 +221,15 @@ const frameOf = (
   imported: boolean
 ): Frame => ({ count: list.length, imported, index: 0, list, parent, scope });
 
+const registers = (rule: CSSRule): rule is CSSPropertyRule =>
+  "syntax" in rule && "initialValue" in rule;
+
 const flatSteps = function* flatSteps(
   rules: readonly CSSRule[]
 ): Generator<undefined, FlatSheet, undefined> {
   const items: FlatItem[] = [];
   const keyframes: CSSKeyframesRule[] = [];
+  const properties: CSSPropertyRule[] = [];
   const shared = new Map<string, readonly string[]>();
   const root = frameOf(rules, null, null, false);
   const stack: Frame[] = [root];
@@ -278,6 +283,8 @@ const flatSteps = function* flatSteps(
       stack.push(frameOf(rule.cssRules, selector, scope, imported));
     } else if (rule instanceof CSSKeyframesRule) {
       keyframes.push(rule);
+    } else if (registers(rule)) {
+      properties.push(rule);
     } else if (isGrouping(rule)) {
       stack.push(
         frameOf(rule.cssRules, parent, { outer: scope, rule }, imported)
@@ -297,7 +304,7 @@ const flatSteps = function* flatSteps(
     }
   }
 
-  return { items, keyframes, unreadable };
+  return { items, keyframes, properties, unreadable };
 };
 
 const drain = <T>(steps: Generator<undefined, T, undefined>): T => {
