@@ -192,6 +192,7 @@ import {
   opaqueGradient,
   stopTones,
 } from "../core/hull";
+import type { Line } from "../core/hull";
 import { drawsIcon } from "../core/icon-font";
 import {
   inkOf,
@@ -357,6 +358,7 @@ import {
   rectCorners,
   steadyBox,
   textFrame,
+  unturned,
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
@@ -7382,9 +7384,32 @@ const hullAt = (
   style: CSSStyleDeclaration,
   box: DOMRect | null,
   text: DOMRect,
-  ctx: RuleContext
+  ctx: RuleContext,
+  line: Line = null
 ): Rgba[] | null =>
-  keptHull(style, { box, text }, ctx.pass("contrast:hulls", newHulls));
+  keptHull(style, { box, line, text }, ctx.pass("contrast:hulls", newHulls));
+
+const seatOf = (
+  node: Element,
+  box: DOMRect | null,
+  style: CSSStyleDeclaration
+): { box: DOMRect | null; line: Line } => {
+  if (box === null || style.display !== "inline" || !unturned(node)) {
+    return { box, line: null };
+  }
+
+  if (node.getClientRects().length <= 1) {
+    return { box, line: "only" };
+  }
+
+  const [first, second] = tornOf(node, style, true)?.parts ?? [];
+
+  return first !== undefined &&
+    second !== undefined &&
+    second.top >= first.bottom - 1
+    ? { box: first, line: "first" }
+    : { box, line: null };
+};
 
 const NOTHING: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
@@ -7418,14 +7443,15 @@ const hullOf = (
     return [NOTHING];
   }
 
-  const hull = hullAt(
-    readLayer(node, ctx).style,
+  const { style } = readLayer(node, ctx);
+  const { box, line } = seatOf(
+    node,
     pinnedUnder(chain, node, ctx) || !steady(node, ctx)
       ? null
       : placeOf(node, ctx),
-    sweptText(chain, node, text, ctx),
-    ctx
+    style
   );
+  const hull = hullAt(style, box, sweptText(chain, node, text, ctx), ctx, line);
 
   return hull !== null && leaves(chain, node, text, ctx)
     ? [...hull, NOTHING]

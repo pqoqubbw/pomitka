@@ -26,7 +26,6 @@ import {
   attrOf,
   closestUp,
   hasAttrOf,
-  isPicture,
   matchesOf,
   parentOf,
   domIdOf,
@@ -42,9 +41,12 @@ import {
   HIDDEN_WORDS_LINE,
   HIDDEN_WORDS_REASON,
   PARKED_REASON,
+  UNLOADED_LINE,
+  UNLOADED_REASON,
   UNSURE_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
+import { filled, unloadedIn } from "../core/unloaded";
 import type {
   CardCopy,
   Evidence,
@@ -125,9 +127,6 @@ const LINE_MAX = 40;
 
 const BLANK_REASON =
   "its content is a blank space, so browsers read the title only as a description";
-
-const UNLOADED_REASON =
-  "its name is the alt of a hidden image that has not loaded yet";
 
 const LATER_REASON =
   "a script puts its content in later, and that content may name it";
@@ -232,9 +231,6 @@ const skipped = (el: Element): boolean =>
   inPresentationalChildren(el) ||
   Boolean(closestUp(el, "select, datalist"));
 
-const filled = (el: Element, attribute: string): boolean =>
-  Boolean(attrOf(el, attribute)?.trim());
-
 const frameIsNamed = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
 
@@ -338,27 +334,6 @@ const asked = (role: string, reason: string): Finding => ({
   tier: "review",
 });
 
-const DEFERRED = /^data-.*src/u;
-
-const arriving = (img: HTMLImageElement): boolean =>
-  !img.complete ||
-  (img.naturalWidth === 0 &&
-    !filled(img, "src") &&
-    !filled(img, "srcset") &&
-    (img.loading === "lazy" ||
-      img.getAttributeNames().some((name) => DEFERRED.test(name))));
-
-const naming = (img: Element): img is HTMLImageElement =>
-  isPicture(img) &&
-  filled(img, "alt") &&
-  img.checkVisibility() &&
-  !img.checkVisibility(STYLE_VISIBLE) &&
-  !isUnexposed(img) &&
-  arriving(img);
-
-const standsIn = (el: Element): boolean =>
-  el.localName === "data-img" && filled(el, "alt") && !isUnexposed(el);
-
 const LAZY_SLOT = '[class*="lazy" i]:is(div, picture, span)';
 
 const BACKGROUND_NAME = /^data-(?:.*-)?(?:background|bg|bgset)(?:-|$)/u;
@@ -446,20 +421,9 @@ const holdsOnlyLazySlots = (el: Element): boolean => {
 };
 
 const pictureIn = (el: Element): Finding | "loading" | null => {
-  const pending = NAME_FROM_CONTENT.has(roleOf(el))
-    ? [...el.querySelectorAll("img[alt]")].filter(naming)
-    : [];
+  const unloaded = NAME_FROM_CONTENT.has(roleOf(el)) ? unloadedIn(el) : null;
 
-  if (pending.length === 0) {
-    return NAME_FROM_CONTENT.has(roleOf(el)) &&
-      [...el.querySelectorAll("data-img[alt]")].some(standsIn)
-      ? asked(roleOf(el), UNLOADED_REASON)
-      : null;
-  }
-
-  return pending.some((img) => !img.complete && img.loading !== "lazy")
-    ? "loading"
-    : asked(roleOf(el), UNLOADED_REASON);
+  return unloaded === "later" ? asked(roleOf(el), UNLOADED_REASON) : unloaded;
 };
 
 const doubtOf = (
@@ -703,7 +667,7 @@ const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [TOOLTIP_REASON, "Tooltip text often arrives on open"],
   [STATUS_REASON, "Often described by nearby text"],
   [BLANK_REASON, "Named by a blank space, not its title"],
-  [UNLOADED_REASON, "Named by an image that hasn't loaded"],
+  [UNLOADED_REASON, UNLOADED_LINE],
   [LATER_REASON, "Its content loads later"],
   [TITLE_REASON, "Its icon has a title that some browsers skip"],
   [GLYPH_REASON, GLYPH_LINE],

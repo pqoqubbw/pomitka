@@ -372,6 +372,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text that lies wholly under the solid end of a "load more" fade is now a question. It was reported as a `contrast` failure of 1:1, although nobody sees the text there (finanzero.com.br).
 - `clipped-text` no longer asks about a cut title under a link stretched over its whole card. A click on the text opens the item (agroinform.hu).
 - `non-text-contrast` asks instead of failing about a control inside a widget with the class `disabled`, such as the plus button of a number field that is off until the shop has loaded (tereva.fr).
+- pomitka starts on pages where an old library changed `remove` or `addEventListener` (geojs.io, viarail.ca). Where a library replaced `Element` or `contains` itself, it stays off and names the reason in the console instead of an internal error (intensedebate.com, opiq.ee).
+- An icon drawn as the background of an inline label no longer turns the label's words into a contrast question when the icon stays clear of them, also when the label wraps (argolikeseidhseis.gr).
+- `target` reports a small button on a photo link as a failure when only a badge or an arrow elsewhere on the photo made the check unsure (zenzeroshop.it).
+- `target` no longer counts a neighbor as too close when a wrapper around the small button takes the clicks between the two, or when the 24px circle only meets the empty corner of a round neighbor. It asks when the neighbor lets clicks through or a pseudo-element may take them.
+- `empty-heading` asks instead of failing when a heading holds only a lazy image that stays hidden until a script loads it, as on brocabrac.fr. The image has an `alt`, and it names the heading once it loads.
 
 ## 0.0.4 (2026-12-26)
 

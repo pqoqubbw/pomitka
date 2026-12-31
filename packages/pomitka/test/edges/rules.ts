@@ -116,6 +116,12 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       why: "the heading has text, and whether a script shows it can't be known",
     },
     {
+      expect: { "#a": "review", "#b": "certain", "#c": "none" },
+      html: '<h2 id="a"><img data-src="/a.png" alt="Guide" style="visibility:hidden"></h2><h2 id="b"><img data-src="/a.png" alt="" style="visibility:hidden"></h2><h2 id="c"><img data-src="/a.png" alt="Guide"></h2>',
+      name: "heading named by a lazy image that stays hidden until it loads (brocabrac.fr)",
+      why: "the image names the heading once a script shows it, and one without alt text never does",
+    },
+    {
       expect: { "#a": "certain", "#b": "certain" },
       html: '<h2 id="a"><span style="display:none">Old title</span></h2><h2 id="b"><span aria-hidden="true" style="visibility:hidden">x</span></h2>',
       name: "headings with only undisplayed or aria-hidden text",

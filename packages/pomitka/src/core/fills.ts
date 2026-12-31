@@ -7677,6 +7677,8 @@ export type {
   View,
 };
 export {
+  cornersOf,
+  clearOfCorner,
   topRims,
   TABLES,
   filledBox,

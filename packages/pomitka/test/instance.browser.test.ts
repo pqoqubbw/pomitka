@@ -244,6 +244,55 @@ describe("instances", () => {
     }
   });
 
+  it("start stays off when an old library replaced Element or contains", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const contains = vi
+      .spyOn(Node.prototype, "contains")
+      .mockReturnValue(false);
+    const loose = start({ live: false, rules: RULES });
+
+    contains.mockRestore();
+    vi.stubGlobal("Element", vi.fn());
+
+    const swapped = start({ live: false, rules: RULES });
+
+    vi.unstubAllGlobals();
+    warn.mockRestore();
+
+    expect([loose, swapped].map(({ destroyed }) => destroyed())).toStrictEqual([
+      true,
+      true,
+    ]);
+
+    expect(document.querySelectorAll("pomitka-root")).toHaveLength(0);
+  });
+
+  it("start works when an old library throws on a loose node and a bare listener", () => {
+    const listen = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const remove = vi
+      .spyOn(Element.prototype, "remove")
+      .mockImplementation(function removeFrom(this: Element) {
+        if (this.parentNode === null) {
+          throw new TypeError("no parent");
+        }
+
+        this.replaceWith();
+      });
+
+    document.body.innerHTML = FIXTURE;
+
+    const instance = start({ rules: RULES });
+    const { contexts } = listen.mock;
+
+    listen.mockRestore();
+    remove.mockRestore();
+    live.push(instance);
+
+    expect(instance.destroyed()).toBe(false);
+    expect(contexts).not.toContain(undefined);
+    expect(document.querySelectorAll("pomitka-root")).toHaveLength(1);
+  });
+
   it("leave nothing behind after a strict-mode style remount", async () => {
     document.body.innerHTML = FIXTURE;
 

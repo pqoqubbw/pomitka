@@ -22,6 +22,27 @@ const SOFT = "box-shadow: 0 6px 16px -8px rgb(22 48 79 / 28%)";
 const chips = (gap: number, shadow: string): string =>
   `<div style="display: flex; gap: ${gap}px"><span style="padding: 6px 14px; font: 12px/18px sans-serif; background: rgb(255 253 250 / 60%); backdrop-filter: blur(12px) saturate(1.3)">Text</span><span style="padding: 6px 14px; font: 12px/18px sans-serif; background: rgb(255 253 250 / 60%); backdrop-filter: blur(12px) saturate(1.3); box-shadow: ${shadow}">Image</span></div>`;
 
+const tile = (width: number, height: number, fill: string): string => {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+
+  canvas.width = width;
+  canvas.height = height;
+
+  if (context !== null) {
+    context.fillStyle = fill;
+    context.fillRect(0, 0, width, height);
+  }
+
+  return `url(&quot;${canvas.toDataURL("image/png")}&quot;)`;
+};
+
+const label = (icon: string, content: string, style = ""): string =>
+  `<p style="margin: 0 0 12px; width: 300px; font: 11px/16px Arial, sans-serif"><span style="padding-left: 25px; background: ${icon} no-repeat left top; ${style}">${content}</span></p>`;
+
+const link = (text: string, expected = "", style = ""): string =>
+  `<a href="/tag" style="color: #333; ${style}" ${expected}>${text}</a>`;
+
 const paint = (image: string, color: string): void => {
   document.body.style.cssText = `margin: 0; color: ${color}; background-image: ${image}; background-attachment: fixed`;
 };
@@ -168,6 +189,45 @@ describe("text over a page background fixed to the viewport", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it("places the icon of an inline label over a fixed page picture (argolikeseidhseis.gr)", async () => {
+    const icon = tile(16, 16, "#333");
+    const review = 'data-expect="contrast:review"';
+    const far = `<br>${link("Harbor news", "", "margin-left: 30px")}`;
+
+    document.body.setAttribute(
+      "style",
+      `margin: 0; background: #fff ${tile(1200, 400, "#fafafa").replaceAll("&quot;", "'")} repeat-x fixed top center`
+    );
+
+    document.body.innerHTML = [
+      label(icon, link("Harbor")),
+      label(icon, `${link("Harbor")}<br>${link("Town hall")}`),
+      label(icon, `Harbor${far}`, "color: #333"),
+      label(icon, link("Harbor", review), "padding-left: 0"),
+      label(
+        icon,
+        `${link("Harbor", review)}<br>${link("Town hall", review)}`,
+        "-webkit-box-decoration-break: clone; box-decoration-break: clone; padding-left: 14px"
+      ),
+      label(
+        icon,
+        `${link("Harbor", review)}<br>${link("Town hall", review)}`,
+        "background-position: 100% 0"
+      ),
+      label(
+        icon,
+        `${link("Harbor", review)}<br>${link("Town hall", review)}`,
+        "background-size: 50% 100%"
+      ),
+      `<div style="transform: scale(0.8)">${label(icon, link("Harbor", review))}</div>`,
+    ].join("");
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it.each(["scroll", "fixed"])(
     "does not pass a fixed header by the wrong part of a long %s background",

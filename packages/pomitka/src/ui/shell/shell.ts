@@ -870,7 +870,7 @@ const createShell = (options: ShellOptions): Shell => {
 
   DOC.addEventListener(document, "keydown", onDocKey, true);
   DOC.addEventListener(document, "pointerdown", onDocDown, true);
-  addEventListener("resize", onResize, { passive: true });
+  window.addEventListener("resize", onResize, { passive: true });
 
   const destroy = (): void => {
     destroyed = true;
@@ -885,7 +885,7 @@ const createShell = (options: ShellOptions): Shell => {
     }
 
     unmountCard();
-    removeEventListener("resize", onResize);
+    window.removeEventListener("resize", onResize);
     DOC.removeEventListener(document, "keydown", onDocKey, true);
     DOC.removeEventListener(document, "pointerdown", onDocDown, true);
     data = null;

@@ -30,6 +30,14 @@ const storedLevel = (): Target | null => {
   return value === "aa" || value === "aaa" ? value : null;
 };
 
+const domIntact = ({ documentElement: root }: Document): boolean => {
+  try {
+    return root instanceof Element && root.contains(root);
+  } catch {
+    return false;
+  }
+};
+
 const start = (given: StartOptions = {}): Instance => {
   const options = ownOf(given);
 
@@ -49,6 +57,14 @@ const start = (given: StartOptions = {}): Instance => {
         "pomitka stays off on non-local hosts; pass force to run it here"
       );
     }
+
+    return noop;
+  }
+
+  if (!domIntact(document)) {
+    console.warn(
+      "pomitka stays off because a script on this page replaced Element or Node.contains; use the extension or the CLI, which run apart from page scripts"
+    );
 
     return noop;
   }

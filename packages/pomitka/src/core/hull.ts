@@ -1037,14 +1037,29 @@ const tileOf = (
   ];
 };
 
+const STARTS = /^(?:0%|-?[\d.]+px)$/u;
+
+const OWN_SIZE = /^(?:auto|[\d.]+px)$/u;
+
+const staysFirst = (
+  sizes: readonly string[],
+  start: string,
+  repeat: string | undefined,
+  room: number
+): boolean =>
+  sizes.every((size) => OWN_SIZE.test(size)) &&
+  STARTS.test(start) &&
+  repeat === "no-repeat" &&
+  room >= 0;
+
 const imageWindow = (
   grid: Grid,
   place: Place,
   text: DOMRect
 ): Rgba[] | null => {
-  const { box, index, style } = place;
+  const { box, index, line, style } = place;
 
-  if (!unscaled(style, box)) {
+  if (line === null && !unscaled(style, box)) {
     return null;
   }
 
@@ -1053,11 +1068,10 @@ const imageWindow = (
     style,
     cycled(argsOfList(style.backgroundOrigin), index, "padding-box")
   );
-  const tile = tileOf(
-    wordsOf(cycled(argsOfList(style.backgroundSize), index, "auto")),
-    grid,
-    origin
+  const sizes = wordsOf(
+    cycled(argsOfList(style.backgroundSize), index, "auto")
   );
+  const tile = tileOf(sizes, grid, origin);
   const [px = "0%", py = "0%"] = wordsOf(
     cycled(argsOfList(style.backgroundPosition), index, "0% 0%")
   );
@@ -1074,7 +1088,12 @@ const imageWindow = (
   const x = positionOf(px, origin.width - tile[0]);
   const y = positionOf(py, origin.height - tile[1]);
 
-  if (x === null || y === null || Number.isNaN(x) || Number.isNaN(y)) {
+  if (
+    x === null ||
+    y === null ||
+    Number.isNaN(x + y) ||
+    (line === "first" && !staysFirst(sizes, px, rx, origin.width - x - tile[0]))
+  ) {
     return null;
   }
 
@@ -1113,7 +1132,14 @@ const imageWindow = (
   return clear ? [CLEAR, ...tone] : tone;
 };
 
-type Place = { box: DOMRect; index: number; style: CSSStyleDeclaration };
+type Line = "first" | "only" | null;
+
+type Place = {
+  box: DOMRect;
+  index: number;
+  line: Line;
+  style: CSSStyleDeclaration;
+};
 
 const TILED: ReadonlySet<string> = new Set(["repeat", "round"]);
 
@@ -1138,7 +1164,7 @@ const blankets = (style: CSSStyleDeclaration, index: number): boolean =>
 
 const urlSamples = (
   layer: string,
-  { box, index, style }: Omit<Place, "box"> & { box: DOMRect | null },
+  { box, index, line, style }: Omit<Place, "box"> & { box: DOMRect | null },
   text: DOMRect
 ): Rgba[] | null => {
   const whole = toneSamples(layer);
@@ -1146,7 +1172,7 @@ const urlSamples = (
   const placed =
     grid === null || box === null
       ? null
-      : imageWindow(grid, { box, index, style }, text);
+      : imageWindow(grid, { box, index, line, style }, text);
 
   if (placed !== null || whole === null) {
     return placed;
@@ -1601,9 +1627,11 @@ const overBase = (
   });
 };
 
+type Seat = { box: DOMRect | null; line?: Line; text: DOMRect };
+
 const hullWith = (
   style: CSSStyleDeclaration,
-  { box, text }: { box: DOMRect | null; text: DOMRect },
+  { box, line = null, text }: Seat,
   bounded: boolean
 ): Rgba[] | null => {
   if (mixesText(style)) {
@@ -1629,7 +1657,11 @@ const hullWith = (
       const full = sizedFull(style, index) && unmoved(style, index);
 
       return layer.startsWith("url(")
-        ? urlSamples(layer, { box: placed ? box : null, index, style }, text)
+        ? urlSamples(
+            layer,
+            { box: placed ? box : null, index, line, style },
+            text
+          )
         : layerSamples(
             layer,
             {
@@ -1659,13 +1691,13 @@ const rectKey = (rect: DOMRect | null): string =>
 
 const keptHull = (
   style: CSSStyleDeclaration,
-  { box, text }: { box: DOMRect | null; text: DOMRect },
+  { box, line = null, text }: Seat,
   kept: Map<string, Rgba[] | null>
 ): Rgba[] | null => {
   const image = style.backgroundImage;
 
   if (image.includes("url(")) {
-    return gradientHull(style, box, text);
+    return hullWith(style, { box, line, text }, true);
   }
 
   const key = [
@@ -1731,6 +1763,7 @@ const stripeAcross = (
     : { height: end - start, top: start };
 };
 
+export type { Line };
 export {
   gradientHull,
   gradientSamples,
