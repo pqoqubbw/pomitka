@@ -379,6 +379,15 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `empty-heading` asks instead of failing when a heading holds only a lazy image that stays hidden until a script loads it, as on brocabrac.fr. The image has an `alt`, and it names the heading once it loads.
 - `link-in-text` also checks a link in a sentence that wraps onto a line of its own, as on kiskegyed.hu. It used to look only at the text on the same line.
 - A web component with its own `checkVisibility` method, as on propertynews.pl, no longer turns off `contrast`, `non-text-contrast` and `target` for the whole page.
+- Text on a band that `clip-path: inset()` cuts to a column no longer becomes a question (ilgiorno.it). Neither does text above a line that a pseudo-element draws under floated columns (sokszinuvidek.24.hu).
+- Prices in a product grid whose cards span several rows are judged on their own card. The check took cards that share a span for cards stacked in one cell (sneak.fi).
+- An arrow that a pseudo-element draws beside a link no longer turns the link into a contrast question when it has a negative top margin (kadokawa.co.jp).
+- Text just below the contrast threshold in a section with an inner shadow is a failure when the shadow stays away from the text. It was a question about rounding (cmoran.cl).
+- `target` measures small dots that a pseudo-element enlarges. They fail when the enlarged area is still too small (pampili.com.br). A sticky banner with a negative `z-index` no longer counts as something that may cover the buttons above it.
+- `list` asks once per list about a `display: contents` wrapper between the list and its items, not once more for each item (demorgen.be).
+- `dup-id` stays quiet when every element with the same id holds the same words, such as icons that repeat one `<title>`, because the name is the same either way (suedkurier.de).
+- `non-text-contrast` accepts an icon with a pale fill when a solid line of 1px or more around it stands out from the background (xxl.no).
+- `clipped-text` no longer asks about a cut excerpt under a title that links to the whole story (newscenter.ro).
 
 ## 0.0.4 (2026-12-26)
 
