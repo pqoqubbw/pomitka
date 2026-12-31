@@ -479,6 +479,14 @@ const BOXES: readonly EdgeCase[] = [
     name: "eminza.de product color drawn as a filled svg",
     why: "the svg is one flat fill without a shape, so it is a color to pick",
   },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      svgLink('<rect width="1" height="1" rx="0" ry="0" fill="#7dce96"></rect>')
+    ),
+    name: "color drawn as a filled svg with corners set to 0",
+    why: "a radius of 0 leaves the rect without a shape",
+  },
   ...[
     {
       name: "minus icon drawn as one rect",
