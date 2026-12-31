@@ -2259,7 +2259,7 @@ const CASES: readonly Case[] = [
   },
   {
     at: "li",
-    html: '<ul><div role="none"><li>item 1</li></div></ul>',
+    html: '<div role="list"><div role="none"><li>item 1</li></div></div>',
     line: "Browsers may drop it from the list",
     rule: list,
     sheet: [
@@ -2268,6 +2268,18 @@ const CASES: readonly Case[] = [
       "// check it with a screen reader",
     ],
     title: "Extra wrapper between it and the list",
+  },
+  {
+    at: "ul",
+    html: '<ul><div role="none"><li>item 1</li></div></ul>',
+    line: "Browsers may drop them from the list",
+    rule: list,
+    sheet: [
+      '− <div role="none">',
+      "+ <ul><li>…</li></ul>",
+      "// check it with a screen reader",
+    ],
+    title: "Extra wrapper between it and its items",
   },
   {
     at: "li",
