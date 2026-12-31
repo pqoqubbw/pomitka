@@ -6073,9 +6073,19 @@ const shownIn = (
     );
   }
 
-  return tagOf(el) === "img"
-    ? pictureIn(el, box, style, scene.reach, wakeOf(scene))
-    : null;
+  if (tagOf(el) !== "img") {
+    return null;
+  }
+
+  const shown = pictureIn(el, box, style, scene.reach, wakeOf(scene));
+
+  return shown !== null &&
+    typeof shown !== "string" &&
+    "scales" in shown &&
+    !shown.scales &&
+    tilted(style)
+    ? null
+    : shown;
 };
 
 const drawing = (

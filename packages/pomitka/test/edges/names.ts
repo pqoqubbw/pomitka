@@ -2331,6 +2331,12 @@ const DUP_EXTRA: EdgeCase[] = [
     "a field is read by its value, and the markup of two copies does not show which option is picked"
   ),
   edge(
+    "copies of words around a custom element",
+    '<a id="a" href="/x" aria-describedby="d">Buy</a><span id="d"><b>In</b> <x-stock></x-stock></span><span id="d"><b>In</b> <x-stock></x-stock></span>',
+    { "#a": "review" },
+    "a custom element can draw words that its markup does not show"
+  ),
+  edge(
     "copies of words around an input",
     '<a id="a" href="/x" aria-describedby="d">Buy</a><span id="d">Qty <input value="1"></span><span id="d">Qty <input value="1"></span>',
     { "#a": "review" },

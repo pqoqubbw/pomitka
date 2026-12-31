@@ -235,6 +235,19 @@ describe("structure rules", () => {
     await expect.poll(rows, POLL).toStrictEqual([]);
   });
 
+  it("softens its answer about an empty wrapper once items arrive in it", async () => {
+    document.body.innerHTML = '<ul><div role="none"><b>Later</b></div></ul>';
+    engine = await audit("aa", [list]);
+
+    expect(listTiers()).toStrictEqual(["ul:certain"]);
+
+    document
+      .querySelector("ul > div")
+      ?.insertAdjacentHTML("beforeend", "<li>One</li><li>Two</li>");
+
+    await expect.poll(listTiers, POLL).toStrictEqual(["ul:review"]);
+  });
+
   it("drops the question about a list once its wrapped items get a role", async () => {
     document.body.innerHTML = '<ul role="list"><div><li>One</li></div></ul>';
     engine = await audit("aa", [list]);

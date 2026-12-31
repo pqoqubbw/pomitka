@@ -51,6 +51,7 @@ type Drawn = {
   position: string;
   blur: number;
   stretch: number;
+  scales: boolean;
 };
 
 type Overshoot = { share: number; levels: number };
@@ -1097,6 +1098,7 @@ const drawnIn = (
     position: style.objectPosition,
     strength: drawing.strength,
     blur: drawing.blur,
+    scales: drawing.view !== null || drawing.sides !== null,
     size,
     stretch: stretchOf(drawing, "cover", box),
   };

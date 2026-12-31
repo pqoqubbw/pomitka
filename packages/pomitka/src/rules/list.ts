@@ -264,25 +264,32 @@ const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
   return { data, rule: RULE_ID, tier: "certain" };
 };
 
-const reports = (list: Element, ctx: RuleContext): boolean => {
-  const known = ctx.slice("list:reports", () => new Map<Element, boolean>());
-  const verdict = known.get(list) ?? checkContainer(list, ctx) !== null;
+const answerOf = (found: Finding | null): string =>
+  found === null ? "" : [found.tier, found.reason ?? ""].join(" ");
 
-  known.set(list, verdict);
+const answersIn = (list: Element, ctx: RuleContext): string => {
+  const known = ctx.slice("list:reports", () => new Map<Element, string>());
+  const answer = known.get(list) ?? answerOf(checkContainer(list, ctx));
 
-  return verdict;
+  known.set(list, answer);
+
+  return answer;
 };
 
-const REPORTED = new WeakMap<Element, boolean>();
+const REPORTED = new WeakMap<Element, string>();
 
 const asksFor = (list: Element, ctx: RuleContext): boolean => {
-  const asks = CONTAINERS.has(list.localName) && reports(list, ctx);
+  if (!CONTAINERS.has(list.localName)) {
+    return false;
+  }
 
-  if (asks !== (REPORTED.get(list) ?? asks)) {
+  const answer = answersIn(list, ctx);
+
+  if (answer !== (REPORTED.get(list) ?? answer)) {
     ctx.recheck?.(list);
   }
 
-  return asks;
+  return answer !== "";
 };
 
 const isSettledAbove = (
@@ -393,14 +400,14 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
 
 const recheckItems = (
   list: Element,
-  reported: boolean,
+  answer: string,
   ctx: RuleContext
 ): void => {
-  const before = REPORTED.get(list) ?? reported;
+  const before = REPORTED.get(list) ?? answer;
 
-  REPORTED.set(list, reported);
+  REPORTED.set(list, answer);
 
-  if (before === reported) {
+  if ((before === "") === (answer === "")) {
     return;
   }
 
@@ -426,7 +433,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const found = checkContainer(el, ctx);
 
-  recheckItems(el, found !== null, ctx);
+  recheckItems(el, answerOf(found), ctx);
 
   return found;
 };

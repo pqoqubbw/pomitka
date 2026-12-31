@@ -583,6 +583,10 @@ const HALVES = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80" preserveAspectRatio="none"><rect width="120" height="80" fill="#16324f"/><rect x="120" width="120" height="80" fill="#f2d492"/></svg>'
 )}`;
 
+const LOOSE_HALVES = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="100%" height="100%" fill="#16324f"/><rect x="120" width="1000" height="400" fill="#f2d492"/></svg>'
+)}`;
+
 const grownPhoto = (
   src: string,
   skin: string,
@@ -1113,6 +1117,13 @@ const BUILT: readonly {
     html: `<div style="position:relative;height:100%;overflow:hidden;background:#08090a"><img alt="" src="${CREAM}" style="position:absolute;left:0;top:0;width:360px;height:100%;${cut};transform:scale(1.5)"><p data-want="pass" style="${TEXT}position:absolute;left:304px;top:24px;color:#fff">Go on</p><p data-want="certain" style="${TEXT}position:absolute;left:304px;top:64px;color:#111">Go on</p></div>`,
     name: `words beside a photo that is made larger and cut by ${cut.slice(0, 9)}`,
   })),
+  {
+    html: grownPhoto(LOOSE_HALVES, "transform-origin:0 0;scale:1.5", [
+      "review",
+      "review",
+    ]),
+    name: "white lines over a drawing without a size that scale makes larger",
+  },
   {
     html: grownPhoto(SPLIT, "transform:rotate(4deg) scale(1.3)", [
       "review",

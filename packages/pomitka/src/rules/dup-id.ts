@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe } from "../core/dom";
+import { describe, tagOf } from "../core/dom";
 import { attrOf, domIdOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
@@ -62,6 +62,11 @@ const readsAlike = (first: Element, copy: Element): boolean =>
     ? first.textContent?.trim() === copy.textContent?.trim()
     : first.innerHTML === copy.innerHTML;
 
+const holdsHost = (el: Element): boolean =>
+  [el, ...el.querySelectorAll("*")].some(
+    (node) => tagOf(node).includes("-") || node.shadowRoot !== null
+  );
+
 const sameWords = (scope: ParentNode, id: string): boolean => {
   const read = (): boolean => {
     const [first, ...copies] = scope.querySelectorAll(`#${CSS.escape(id)}`);
@@ -72,6 +77,7 @@ const sameWords = (scope: ParentNode, id: string): boolean => {
       !first.matches(NAMED) &&
       !first.matches(TYPED) &&
       first.querySelector(TYPED) === null &&
+      !holdsHost(first) &&
       copies.every((copy) => !copy.matches(NAMED) && readsAlike(first, copy))
     );
   };
