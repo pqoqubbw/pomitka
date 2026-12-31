@@ -2647,44 +2647,19 @@ const notePictures = (
   }
 };
 
-const keepsWithin = (s: CSSStyleDeclaration): boolean =>
+const keepsWithin = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
   holdsFixed(s) &&
   [s.overflowX, s.overflowY].every(
     (overflow) => overflow !== "visible" && overflow !== "clip"
+  ) &&
+  el.querySelector(`${TOP_LAYER}, slot`) === null &&
+  [el, ...el.querySelectorAll("*")].every(
+    (inner) => ctx.shadowRootOf(inner) === null
   );
-
-const showsBeyond = (
-  sheet: Element,
-  s: CSSStyleDeclaration,
-  shown: DOMRect,
-  ctx: RuleContext
-): boolean => {
-  if (keepsWithin(s)) {
-    return false;
-  }
-
-  const { innerHeight: height, innerWidth: width } = ctx.win;
-  const juts = (r: DOMRect): boolean =>
-    r.width > 0 &&
-    r.height > 0 &&
-    r.right > SLACK &&
-    r.bottom > SLACK &&
-    r.left < width - SLACK &&
-    r.top < height - SLACK &&
-    !(
-      r.left >= shown.left - SLACK &&
-      r.top >= shown.top - SLACK &&
-      r.right <= shown.right + SLACK &&
-      r.bottom <= shown.bottom + SLACK
-    );
-
-  return [sheet, ...sheet.querySelectorAll("*")].some(
-    (el) =>
-      ctx.shadowRootOf(el) !== null ||
-      juts(el.getBoundingClientRect()) ||
-      (mayPlacePseudos(el, ctx) && pseudoReach(el).some(juts))
-  );
-};
 
 const addPin = (
   el: Element,
@@ -2702,7 +2677,7 @@ const addPin = (
     (!fixed ||
       coversView(shown, ctx) ||
       !viewFixed(el) ||
-      showsBeyond(el, s, shown, ctx));
+      !keepsWithin(el, s, ctx));
   const full = big && showsPaint(el, s, ctx);
   const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
 

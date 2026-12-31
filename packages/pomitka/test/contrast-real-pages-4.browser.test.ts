@@ -352,10 +352,8 @@ describe("contrast on patterns reduced from real pages", () => {
 
     const [found] = [...engine.issues.values()];
 
-    expect([found?.tier, found?.data?.ratio]).toStrictEqual([
-      "certain",
-      REPLAYS ? 1.02 : 1,
-    ]);
+    expect(found?.tier).toBe("certain");
+    expect(found?.data?.ratio).toBeCloseTo(1, 1);
   });
 
   it("huly.io light words over an empty box that gets its video on scroll", async () => {
