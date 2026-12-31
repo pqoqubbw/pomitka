@@ -3232,11 +3232,14 @@ const decide = (
     reviewReason(t, index, limit, aaa, live, ctx) ??
     (same === "maybe" ? SAME_REASON : null);
 
+  const worded =
+    reason === null || reason === COVER_REASON ? textReason(t, text) : null;
+
   if (reason !== null) {
-    return review(reason);
+    return review(worded ?? reason);
   }
 
-  const unsure = textReason(t, text) ?? conflictReason(t, conflict, ctx);
+  const unsure = worded ?? conflictReason(t, conflict, ctx);
 
   if (unsure !== null) {
     return review(unsure);

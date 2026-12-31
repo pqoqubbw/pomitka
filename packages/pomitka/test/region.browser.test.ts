@@ -185,6 +185,16 @@ describe("target in the changed area", () => {
     expect(ids(lines(instance, "review"))).toStrictEqual(["two"]);
   });
 
+  it("asks once about links whose lines run into each other", async () => {
+    document.body.innerHTML = `<div style="font:12px/10px sans-serif;width:300px"><span>Sold on the map</span><br><a id="one" href="/one">one coats</a><br><a id="two" href="/two">two coats</a><br><a id="six" href="/six">six coats</a></div>`;
+
+    const instance = make();
+
+    await instance.settled();
+
+    expect(ids(lines(instance, "review"))).toStrictEqual(["one"]);
+  });
+
   it("lets the next link ask when the first one is ignored, and a button ask for itself", async () => {
     const box = document.createElement("div");
 
