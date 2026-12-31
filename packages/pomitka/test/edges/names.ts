@@ -584,6 +584,20 @@ const NAME: EdgeCase[] = [
     "a panel that fades in hides its text and controls together, while a lone clear field may lie over a visible one"
   ),
   edge(
+    "checkbox at opacity 0 under a drawn box (skapiec.pl)",
+    '<style>input{position:absolute;opacity:0}i{display:inline-block;width:20px;height:20px;border:1px solid #333}</style><div><p><input type="checkbox" id="a"><label for="a"></label><i></i></p><a href="/bosch">Bosch (3)</a></div><div><p><input type="radio" id="b"><i role="radio" tabindex="0" aria-checked="false" aria-label="Bosch"></i></p></div><div><p><input type="checkbox" id="c" tabindex="-1"><i></i></p></div><div><p><input type="checkbox" id="d"><label for="d">Bosch</label></p></div><div><p><input type="checkbox" id="e" style="pointer-events:none"><i></i></p></div><div style="opacity:0"><p><input type="checkbox" id="f"><i></i></p></div><form><p><input type="checkbox" id="g"><i></i></p><input name="querySelector" aria-label="Query"></form>',
+    {
+      "#a": "certain",
+      "#b": "review",
+      "#c": "review",
+      "#d": "none",
+      "#e": "review",
+      "#f": "review",
+      "#g": "review",
+    },
+    "the drawn box has no role, so the checkbox itself is the control people reach, and its label is empty"
+  ),
+  edge(
     "closed modal at opacity 0",
     '<div style="opacity:0;pointer-events:none;position:fixed;inset:0"><div role="dialog" id="a"><button aria-label="Close"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><button id="b"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><a href="#x" id="c"></a><a href="#y">Go</a></div></div><div style="position:relative">Choose a file<div style="position:absolute;inset:0;opacity:0"><input type="file" id="d"><input type="text" style="display:none"><span tabindex="0"></span><button disabled>x</button></div></div><div style="opacity:0"><span role="switch" tabindex="0" id="e" aria-checked="false"></span><button>Save</button></div>',
     {

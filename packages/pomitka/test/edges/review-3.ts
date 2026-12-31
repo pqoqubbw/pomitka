@@ -262,6 +262,11 @@ const FIXED =
 const excerpt = (id: string): string =>
   `<div><p id="${id}" style="width:240px;height:40px;margin:0;overflow:hidden;font:14px/20px sans-serif">${LONG} ${LONG} ${LONG}</p></div>`;
 
+const photoLink = (href: string, size = 90): string =>
+  `<a href="${href}" style="display: block; font-size: 0"><img src="${PIXEL}" alt="" width="${size}" height="${size}"></a>`;
+
+const LONG_NAME = "Coat with a warm hood and two deep pockets ".repeat(4);
+
 const storyTitle = (href: string): string =>
   `<h2><a href="${href}">Port</a></h2>`;
 
@@ -312,6 +317,69 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
     html: `<article><div>${storyTitle("/port")}<a href="/authors">Staff</a>${excerpt("teaser")}</div></article><article><div><h2>Port</h2><a href="/authors">Staff</a>${excerpt("bare")}</div></article><article><div>${storyTitle("/port")}<h3>Ferry</h3>${excerpt("mixed")}</div></article><article><div>${excerpt("above")}${storyTitle("/port")}</div></article><article><div>${storyTitle("#port")}${excerpt("anchor")}</div></article><article><div>${storyTitle("/")}${excerpt("home")}</div></article><main><header>${storyTitle("/about")}</header>${excerpt("shell")}</main>`,
     name: "cut excerpt under a title that links to the whole story (newscenter.ro)",
     why: "the linked page shows the text; a link to the same page or the home page, a title of another story and a title outside the main part do not",
+  },
+  {
+    expect: {
+      "#icon": "review",
+      "#item": "none",
+      "#long": "review",
+      "#plain": "review",
+      "#same": "review",
+      "#shared": "review",
+      "#titled": "none",
+      "#vector": "review",
+      "#wide": "review",
+      "#zoom": "review",
+    },
+    html: [
+      ["item", photoLink("/coat"), "Coat", 90],
+      [
+        "titled",
+        `${photoLink("/coat")}</div><div><a href="/coat">Buy</a>`,
+        "Coat",
+        90,
+      ],
+      ["long", photoLink("/coat"), LONG_NAME, 90],
+      ["plain", '<a href="/authors">Staff</a>', "Coat", 90],
+      ["same", photoLink("#coat"), "Coat", 90],
+      [
+        "vector",
+        `${photoLink("/coat")}<svg width="9" height="9"><a href="/coat"><rect width="9" height="9"/></a></svg>`,
+        "Coat",
+        90,
+      ],
+      [
+        "zoom",
+        `<a style="display: block; font-size: 0"><img src="${PIXEL}" alt="" width="90" height="90"></a>`,
+        "Coat",
+        90,
+      ],
+      ["shared", `${photoLink("/coat")}${photoLink("/hat")}`, "Coat", 90],
+      ["icon", photoLink("/help", 20), "Refund", 20],
+      ["wide", photoLink("/dashboard"), "Your card was declined", 140],
+    ]
+      .map(
+        ([id, links, name, width]) =>
+          `<ul><li><div>${links}</div><header><p id="${id}" style="width: ${width}px; height: 16px; margin: 0; font: 14px/16px sans-serif; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1">${name} with a warm hood and pockets</p></header></li></ul>`
+      )
+      .join(""),
+    name: "cut product name under the photo that links to the product (mac-house.co.jp)",
+    why: "the linked page shows the name; a long text, a link without a photo, a link to the same page, two products, an icon and a logo above a wider text do not prove it",
+  },
+  {
+    expect: { "#bare": "review", "#logo": "none", "#word": "review" },
+    html: [
+      ["logo", `text-indent: 100%; background: url(&quot;${PIXEL}&quot;)`],
+      ["bare", "text-indent: 100%"],
+      ["word", `text-indent: 80%; background: url(&quot;${PIXEL}&quot;)`],
+    ]
+      .map(
+        ([id, css]) =>
+          `<span id="${id}" style="display: block; width: 120px; height: 30px; font: 20px/30px sans-serif; overflow: hidden; white-space: nowrap; ${css}">Clarks</span>`
+      )
+      .join(""),
+    name: "word pushed out of its box in favor of a picture (clarks.co.jp)",
+    why: "the picture shows the word; without a picture or with a part of the word in sight, the text is cut",
   },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review", "#d": "review" },

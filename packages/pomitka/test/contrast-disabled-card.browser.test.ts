@@ -39,7 +39,7 @@ describe("cards that look disabled", () => {
   });
 
   it("asks about each link and button inside a block that looks disabled", async () => {
-    document.body.innerHTML = `<div class="swiper swiper-navigation-disabled" style="background:#fff;font:14px sans-serif;color:#bbb"><p>Lamps</p><p>Chairs</p><a href="#a" style="color:#bbb"><span>Lamp</span> <b>$20</b></a><button type="button" style="color:#bbb;background:#fff">Notify me</button><div role="radio" aria-checked="false" tabindex="0">Small</div><details><summary>More</summary></details></div>`;
+    document.body.innerHTML = `<div class="panel panel-disabled" style="background:#fff;font:14px sans-serif;color:#bbb"><p>Lamps</p><p>Chairs</p><a href="#a" style="color:#bbb"><span>Lamp</span> <b>$20</b></a><button type="button" style="color:#bbb;background:#fff">Notify me</button><div role="radio" aria-checked="false" tabindex="0">Small</div><details><summary>More</summary></details></div>`;
     engine = await audit("aa", [contrast]);
 
     expect(shown(engine)).toStrictEqual([

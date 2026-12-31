@@ -36,7 +36,7 @@ import type {
 
 type Kind = "ellipsis" | "clamp" | "cut";
 
-type Extent = { bottom: number; right: number };
+type Extent = { bottom: number; left: number; right: number };
 
 type Cover = { box: () => DOMRect; level: number };
 
@@ -355,7 +355,11 @@ const extentOf = (el: Element, ctx: RuleContext): Extent => {
     el,
     NodeFilter.SHOW_TEXT
   );
-  const extent = { bottom: -Infinity, right: -Infinity };
+  const extent = {
+    bottom: -Infinity,
+    left: Infinity,
+    right: -Infinity,
+  };
   let count = 0;
 
   for (
@@ -374,6 +378,7 @@ const extentOf = (el: Element, ctx: RuleContext): Extent => {
 
       if (rect.width > 0 || rect.height > 0) {
         extent.bottom = Math.max(extent.bottom, rect.bottom - shift.y);
+        extent.left = Math.min(extent.left, rect.left - shift.x);
         extent.right = Math.max(extent.right, rect.right - shift.x);
       }
 
@@ -403,8 +408,19 @@ const kindOf = (
   const outer = el.getBoundingClientRect();
   const extent = extentOf(el, ctx);
   const line = leadingNumber(style.fontSize) * LINE_PART;
-  const below = extent.bottom - (outer.top + el.clientTop + el.clientHeight);
-  const beside = extent.right - (outer.left + el.clientLeft + el.clientWidth);
+  const floor = outer.top + el.clientTop + el.clientHeight;
+  const edge = outer.left + el.clientLeft + el.clientWidth;
+  const below = extent.bottom - floor;
+  const beside = extent.right - edge;
+
+  if (
+    extent.left > edge - SLACK &&
+    CLIPS.has(style.overflowX) &&
+    leadingNumber(style.textIndent) > 0 &&
+    style.backgroundImage !== "none"
+  ) {
+    return null;
+  }
 
   if (CLIPS.has(style.overflowY) && below > Math.max(line, SLACK)) {
     const clamp = clampOf(style);
@@ -679,6 +695,85 @@ const isTeaser = (el: Element): boolean => {
   return false;
 };
 
+const PHOTO_HEIGHT = 80;
+
+const NAME_LENGTH = 100;
+
+const NAME_DEPTH = 4;
+
+const NAME_SHELLS = "body, main";
+
+const pageOf = (link: Element): string | null =>
+  link instanceof HTMLAnchorElement
+    ? link.href.slice(0, link.href.length - link.hash.length)
+    : null;
+
+const headsText = (photo: Element, text: DOMRect): boolean => {
+  const box = photo.getBoundingClientRect();
+
+  return (
+    box.height >= PHOTO_HEIGHT &&
+    box.bottom <= text.top + SLACK &&
+    box.left <= text.left + SLACK &&
+    box.right >= text.right - SLACK
+  );
+};
+
+const newPhotos = (): Map<Element, readonly Element[] | null> => new Map();
+
+const photosIn = (
+  around: Element,
+  ctx: RuleContext
+): readonly Element[] | null => {
+  const known = ctx.pass(`${RULE_ID}:photos`, newPhotos);
+  let photos = known.get(around);
+
+  if (photos === undefined) {
+    const links = [...around.querySelectorAll(LINKS)];
+    const [first] = links;
+
+    photos =
+      first === undefined ||
+      (leadsAway(first) &&
+        links.every((link) => pageOf(link) === pageOf(first)))
+        ? [...around.querySelectorAll("a[href] img")]
+        : null;
+
+    known.set(around, photos);
+  }
+
+  return photos;
+};
+
+const namesPhotoLink = (el: Element, ctx: RuleContext): boolean => {
+  if (textOf(el, NAME_LENGTH + 1).length > NAME_LENGTH) {
+    return false;
+  }
+
+  const box = el.getBoundingClientRect();
+  let around = parentOf(el);
+
+  for (
+    let depth = 0;
+    around !== null && !around.matches(NAME_SHELLS) && depth < NAME_DEPTH;
+    depth += 1
+  ) {
+    const photos = photosIn(around, ctx);
+
+    if (photos === null) {
+      return false;
+    }
+
+    if (photos.some((photo) => headsText(photo, box))) {
+      return true;
+    }
+
+    around = parentOf(around);
+  }
+
+  return false;
+};
+
 const reachable = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -699,7 +794,8 @@ const reachable = (
   return (
     (around !== null && around.querySelector(TOGGLES) !== null) ||
     underLink(el, ctx) ||
-    isTeaser(el)
+    isTeaser(el) ||
+    namesPhotoLink(el, ctx)
   );
 };
 

@@ -14,13 +14,17 @@ const CAMERA_NAME =
 
 const fileOf = (src: string): string => {
   const path = src.split(/[?#]/u)[0] ?? "";
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
 
-  return decodeURIComponent(
-    path.slice(path.lastIndexOf("/") + 1)
-  ).toLowerCase();
+  try {
+    return decodeURIComponent(name).toLowerCase();
+  } catch {
+    return name;
+  }
 };
 
-const HASH_NAME = /^[\da-f]{16,}$/iu;
+const HASH_NAME =
+  /^(?:[\da-f]{16,}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\.(?:avif|gif|jpe?g|png|svg|webp))?$/iu;
 
 const fileNameKind = (alt: string, src: string): "camera" | "file" | null => {
   const text = alt.trim().toLowerCase();

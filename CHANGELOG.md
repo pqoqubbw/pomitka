@@ -414,6 +414,13 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` asks about a low link inside a taller element with a role such as `menuitem` only when that element looks like it takes clicks or focus, by a `tabindex`, an `onclick` or a pointer cursor. It asked 27 times about the footer of endava.com, where each link sits in an `<li role="menuitem">` that does nothing.
 - Contrast asks about text over a tile whose photo waits in a `data-lazy-style` attribute until the photo loads, instead of reporting the empty tile as a failure.
 - `non-text-contrast` asks about a pale icon in a link inside a wrapper named after a logo, such as `.site-logo > a > i`, instead of failing it. WCAG exempts logos.
+- `target` counts the enlarged area of a small dot that lies over a linked banner. The banner is under the dot, so it takes no clicks from it, and the round slider dots on 99bikes.com.au no longer get a question.
+- `target` fails a small button that cuts off its own rotated or scaled `::before` or `::after`. It used to ask whether that part makes the button larger, 97 times on woah.org.
+- `name` fails an unnamed checkbox or radio button at `opacity: 0` whose visible box is only drawn by CSS (skapiec.pl). It used to ask.
+- `alt-text` fails a file name made of a random id, such as `2c4dcdc1-2e96-4798-8ce5-d20414fcb97f.jpeg`.
+- `clipped-text` no longer asks about a cut product name under a photo that links to the product, or about a word moved out of its box by `text-indent` to show a background picture instead.
+- Contrast no longer takes a card for disabled because a class such as `ast-magnify-disabled` or `swiper-navigation-disabled` turns off one of its features. Pale text in it now fails (sersimo.ro).
+- `target` measures a `::before` or `::after` centered with `transform: translate(-50%, -50%)`, a common way to enlarge a small button, instead of asking about it.
 
 ## 0.0.4 (2026-12-26)
 

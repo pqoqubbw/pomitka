@@ -8041,6 +8041,25 @@ const followed = (node: Element): boolean => {
   return pointerEvents !== "none" && !cursor.endsWith("not-allowed");
 };
 
+const FEATURE_OFF =
+  /^(?:.*[-_])?(?:animation|hover|lightbox|magnify|zoom)[-_]disabled$|^swiper-(?:navigation|pagination)-disabled$/iu;
+
+const TEXT_CONTROLS = 'a, button, input, select, textarea, [role~="button" i]';
+
+const turnsOffFeature = (
+  token: string,
+  node: Element,
+  el: Element
+): boolean => {
+  if (!FEATURE_OFF.test(token)) {
+    return false;
+  }
+
+  const control = closestOf(el, TEXT_CONTROLS);
+
+  return control === null || !node.contains(control) || followed(control);
+};
+
 const disabledAt = (el: Element): Element | null => {
   let mark: string = DISABLED_MARK;
   let node: Element | null = el;
@@ -8053,7 +8072,8 @@ const disabledAt = (el: Element): Element | null => {
     for (const token of (attrOf(node, "class") ?? "").split(SPACES)) {
       if (
         DISABLED_CLASS.test(token) &&
-        !(INACTIVE_CLASS.test(token) && statedOff(node))
+        !(INACTIVE_CLASS.test(token) && statedOff(node)) &&
+        !turnsOffFeature(token, node, el)
       ) {
         return node;
       }
