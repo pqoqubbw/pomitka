@@ -2557,11 +2557,9 @@ const foldsOf = (ctx: RuleContext): Folds => {
 type Memory = "alike" | "twins";
 
 const sealOf = (el: Element, twin: Element, memory: Memory): string =>
-  [
-    hrefOf(el) ?? "",
-    hrefOf(twin) ?? "",
-    memory === "alike" ? nameOf(el) : "",
-  ].join(" ");
+  memory === "twins"
+    ? String(hrefOf(el) === hrefOf(twin))
+    : [hrefOf(el) ?? "", hrefOf(twin) ?? "", nameOf(el)].join(" ");
 
 const sawOpen = (
   t: Entry,
@@ -2650,6 +2648,12 @@ const rested = (ctx: RuleContext): boolean => {
   return false;
 };
 
+const foldAnswer = (link: Element, same: Same, ctx: RuleContext): Same => {
+  const height = pinOf(link, ctx)?.getBoundingClientRect().height ?? 0;
+
+  return height > 0 ? same : "maybe";
+};
+
 const foldedAway = (t: Entry, memory: Memory, ctx: RuleContext): Same => {
   const { links, [memory]: twins } = foldsOf(ctx);
   const twin = twins.get(t.el);
@@ -2690,7 +2694,7 @@ const foldedAway = (t: Entry, memory: Memory, ctx: RuleContext): Same => {
     fold.state = "folded";
   }
 
-  return fold.state === "folded" ? twin.same : "no";
+  return fold.state === "folded" ? foldAnswer(link, twin.same, ctx) : "no";
 };
 
 const waitsTurn = (link: HTMLAnchorElement): boolean => {

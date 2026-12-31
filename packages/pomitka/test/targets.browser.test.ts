@@ -772,6 +772,54 @@ describe("targets", () => {
   );
 
   it.each([
+    ["asks about", "shrinks to nothing", "header { height: 0 }", ["review"]],
+    ["keeps passing", "keeps its height", "", []],
+  ])(
+    "%s a small link when a pinned header hides the same link and %s, also after both get a new address",
+    async (_verdict, _how, css, want) => {
+      document.body.innerHTML = `
+        <style>
+          header { position: fixed; top: 0; left: 0; right: 0; height: 60px }
+          header a { display: block; width: 90px; height: 40px }
+        </style>
+        <header><nav><a href="/Alpha">Shop</a></nav></header>
+        <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      const small = document.querySelector('main a[href="/Alpha"]');
+      const tiers = (): string[] =>
+        [...(engine?.issues.values() ?? [])]
+          .filter(({ el }) => el === small)
+          .map(({ tier }) => tier);
+      const seen = [tiers()];
+
+      window.scrollTo(0, 200);
+
+      document
+        .querySelector("header")
+        ?.insertAdjacentHTML(
+          "beforebegin",
+          `<style>nav { visibility: hidden } ${css}</style>`
+        );
+
+      await engine.flushNow();
+      seen.push(tiers());
+
+      for (const link of document.querySelectorAll('a[href="/Alpha"]')) {
+        link.setAttribute("href", "/Alpha?next=2");
+      }
+
+      small?.parentElement?.append(document.createElement("a"));
+      await engine.flushNow();
+      seen.push(tiers());
+
+      expect(seen).toStrictEqual([[], want, want]);
+    }
+  );
+
+  it.each([
     [
       "link to another address (gqitalia.it)",
       '<a href="/shop?from=nav">Shop</a>',
