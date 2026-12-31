@@ -2114,6 +2114,39 @@ const areaOf = (el: Element): Box => {
 const enlargedByPseudo = (el: Element): boolean =>
   pseudoAreas(el).some((area) => area === null || !holdsArea(areaOf(el), area));
 
+const grownArea = (el: Element): Box | null => {
+  const own = areaOf(el);
+  let area = own;
+
+  for (const added of pseudoAreas(el)) {
+    if (added === null) {
+      return null;
+    }
+
+    const x = Math.min(area.x, added.x);
+    const y = Math.min(area.y, added.y);
+
+    area = {
+      h: Math.max(area.y + area.h, added.y + added.h) - y,
+      w: Math.max(area.x + area.w, added.x + added.w) - x,
+      x,
+      y,
+    };
+  }
+
+  const centered =
+    Math.abs(area.x * 2 + area.w - own.x * 2 - own.w) < BAND &&
+    Math.abs(area.y * 2 + area.h - own.y * 2 - own.h) < BAND;
+
+  return centered && !holdsArea(own, area) ? area : null;
+};
+
+const stillSmall = (t: Entry, limit: number, ctx: RuleContext): Box | null => {
+  const area = mayHavePseudos(t.el, ctx) ? grownArea(t.el) : null;
+
+  return area !== null && Math.min(area.w, area.h) < limit - BAND ? area : null;
+};
+
 const spreadsOver = (el: Element, limit: number): boolean =>
   pseudoAreas(el).some(
     (area) =>
@@ -2962,7 +2995,11 @@ const reviewReason = (
     return "a label may extend the hit area";
   }
 
-  if (mayEnlarge(t.el, ctx) && enlargedByPseudo(t.el)) {
+  if (
+    mayEnlarge(t.el, ctx) &&
+    enlargedByPseudo(t.el) &&
+    stillSmall(t, limit, ctx) === null
+  ) {
     return "a pseudo-element may enlarge the hit area";
   }
 
@@ -3091,6 +3128,24 @@ const spreads = (
 const unasked = (t: Entry, ctx: RuleContext): boolean =>
   nativeDefault(t) || tapsShut(t.el, ctx);
 
+const measured = (
+  t: Entry,
+  limit: number,
+  conflict: Hit | null,
+  ctx: RuleContext
+): Data => {
+  const { h, w } = stillSmall(t, limit, ctx) ?? { h: t.sh, w: t.sw };
+
+  return {
+    h: Math.round(h),
+    need: limit,
+    size: `${format(w)}×${format(h)}`,
+    w: Math.round(w),
+    ...(conflict && { near: describe(conflict.other.el) }),
+    short: `${w < limit - ROUND ? "w" : ""}${h < limit - ROUND ? "h" : ""}`,
+  };
+};
+
 const decide = (
   t: Entry,
   index: Equivalents,
@@ -3103,18 +3158,7 @@ const decide = (
 ): Finding | null => {
   const { limit } = spec;
   const aaa = !spec.spacing;
-  const data: Data = {
-    h: Math.round(t.sh),
-    need: limit,
-    size: `${format(t.sw)}×${format(t.sh)}`,
-    w: Math.round(t.sw),
-  };
-
-  if (conflict) {
-    data.near = describe(conflict.other.el);
-  }
-
-  data.short = `${t.sw < limit - ROUND ? "w" : ""}${t.sh < limit - ROUND ? "h" : ""}`;
+  const data = measured(t, limit, conflict, ctx);
 
   const base: Finding = {
     data,

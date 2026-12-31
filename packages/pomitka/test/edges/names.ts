@@ -2432,8 +2432,8 @@ const LIST: EdgeCase[] = [
   edge(
     "display contents wrapper",
     '<ul id="a"><div style="display:contents"><li id="b">x</li></div></ul>',
-    { "#a": "review", "#b": "review" },
-    "rule defers"
+    { "#a": "review", "#b": "none" },
+    "rule defers, and one question on the list covers its items"
   ),
   edge(
     "menu toolbar",

@@ -131,6 +131,9 @@ const listOver = (item: Element): Element | null => {
 const holdsItems = (el: Element): boolean =>
   [...el.querySelectorAll("li")].some((item) => listOver(item) === el);
 
+const contentsReason = (el: Element): string =>
+  holdsItems(el) ? CONTENTS_REASON : STRAY_CONTENTS_REASON;
+
 const isPassable = (el: Element): boolean =>
   (el.localName === "li" && !hasAttrOf(el, "role")) ||
   TRANSPARENT_ROLES.has(roleOf(el));
@@ -199,7 +202,7 @@ const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
   if (isContents(stray)) {
     return {
       data,
-      reason: STRAY_CONTENTS_REASON,
+      reason: contentsReason(el),
       rule: RULE_ID,
       tier: "review",
     };
@@ -297,7 +300,7 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (isListLike(parent)) {
-    return throughContents
+    return throughContents && !isSettledAbove(above, ctx)
       ? {
           data: {
             kind: "item",

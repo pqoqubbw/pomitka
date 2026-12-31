@@ -6056,12 +6056,16 @@ const passesTaps = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
 
 const weighs = (
   pin: Pinned,
-  deep: boolean,
-  taps: boolean,
+  el: Element,
+  { deep, taps }: { deep: boolean; taps: boolean },
   index: Index,
   ctx: RuleContext
 ): boolean =>
-  (pin.below || pin.full || deep) && !(taps && passesTaps(pin, index, ctx));
+  (pin.below || pin.full || deep) &&
+  !(
+    taps &&
+    (passesTaps(pin, index, ctx) || (pin.below && underneath(pin.el, el)))
+  );
 
 const pinnedCover = (
   index: Index,
@@ -6108,7 +6112,7 @@ const pinnedCover = (
     const deep = !pin.below && underneath(pin.el, el);
 
     if (
-      !weighs(pin, deep, taps, index, ctx) ||
+      !weighs(pin, el, { deep, taps }, index, ctx) ||
       (!deep && passesAsLid(pin, root, text, index, ctx)) ||
       screenedFrom(index, pin, el, rect, deep, ctx) ||
       pennedApart(pin, el, root, index)
