@@ -32,23 +32,18 @@ import {
   parentOf,
   domIdOf,
 } from "../core/el";
-import {
-  cornersOf,
-  insideCorners,
-  pastCorner,
-  reachOfPseudo,
-} from "../core/fills";
+import { reachOfPseudo } from "../core/fills";
 import { escapeOf, holds } from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { recheckLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
-import { paintsOver } from "../core/order";
 import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { mayResize, skippedIn } from "../core/skipped";
-import { steadyBox } from "../core/tilt";
+import { spotsIn, tapsOn } from "../core/taps";
+import type { Spot, Taps } from "../core/taps";
 import type {
   CardCopy,
   Data,
@@ -108,8 +103,6 @@ type Equivalents = {
 };
 
 type Step = Generator<number | undefined, undefined, undefined>;
-
-type Spot = { x: number; y: number };
 
 type Reason = { rank: number; text: string };
 
@@ -938,208 +931,6 @@ const partBeside = (t: Entry, other: Entry): DOMRect | null => {
     : null;
 };
 
-type Shield = "maybe" | "no" | "yes";
-
-const hasLooseBox = (el: Element, ctx: RuleContext): boolean =>
-  mayHavePseudos(el, ctx) &&
-  ["::before", "::after"].some((pseudo) => {
-    const { content, position } = getComputedStyle(el, pseudo);
-
-    return content !== "none" && content !== "normal" && position !== "static";
-  });
-
-const RIM = [0, 1, 2, 3, 4, 5].flatMap((step) =>
-  [0, 6, 12, 18].map((quarter) => ((quarter + step) * Math.PI) / 12)
-);
-
-const ARC = [0, 1, 2, 3, 4, 5, 6].map((step) => (step * Math.PI) / 12);
-
-const holdsRect = (box: DOMRect, area: DOMRect): boolean =>
-  box.left <= area.left + ROUND &&
-  box.top <= area.top + ROUND &&
-  box.right >= area.right - ROUND &&
-  box.bottom >= area.bottom - ROUND;
-
-const holdsCircle = (
-  box: DOMRect,
-  style: CSSStyleDeclaration,
-  { x, y }: Spot
-): boolean =>
-  RIM.every((turn) => {
-    const spot = new DOMRect(
-      x + (Math.cos(turn) * AA_SIZE) / 2,
-      y + (Math.sin(turn) * AA_SIZE) / 2,
-      0,
-      0
-    );
-
-    return holdsRect(box, spot) && insideCorners(box, style, spot, 1);
-  });
-
-const middleOf = ({ height, left, top, width }: DOMRect): Spot => ({
-  x: left + width / 2,
-  y: top + height / 2,
-});
-
-const holdsPart = (
-  at: Element,
-  style: CSSStyleDeclaration,
-  part: DOMRect,
-  t: Entry
-): boolean => {
-  const box = at.getBoundingClientRect();
-
-  return (
-    style.clipPath === "none" &&
-    steadyBox(at) &&
-    holdsRect(box, part) &&
-    (insideCorners(box, style, part, 1) ||
-      holdsCircle(box, style, middleOf(rectOf(t))))
-  );
-};
-
-const cuts = ({ clipPath, overflow }: CSSStyleDeclaration): boolean =>
-  overflow !== "visible" || clipPath !== "none";
-
-const takesTaps = (
-  at: Element,
-  { display, pointerEvents, visibility }: CSSStyleDeclaration,
-  other: Entry
-): boolean =>
-  pointerEvents !== "none" &&
-  visibility === "visible" &&
-  display !== "contents" &&
-  display !== "inline" &&
-  paintsOver(at, other.el);
-
-const shieldedBy = (t: Entry, other: Entry, ctx: RuleContext): Shield => {
-  const part = under(other, AA_SIZE) ? null : partBeside(t, other);
-
-  if (part === null) {
-    return "no";
-  }
-
-  let full = false;
-  let partly = false;
-  let moves = false;
-
-  for (
-    let at = flatParentOf(t.el);
-    at !== null && !at.contains(other.el);
-    at = flatParentOf(at)
-  ) {
-    const style = getComputedStyle(at);
-    const whole = holdsPart(at, style, part, t);
-
-    moves ||= SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY);
-
-    if (full && !whole && cuts(style)) {
-      full = false;
-    }
-
-    if (
-      holdsRect(at.getBoundingClientRect(), part) &&
-      takesTaps(at, style, other)
-    ) {
-      full ||= whole;
-      partly = true;
-    }
-  }
-
-  if (!partly) {
-    return "no";
-  }
-
-  return full && !moves && !hasLooseBox(other.el, ctx) ? "yes" : "maybe";
-};
-
-const hoodedBy = (t: Entry, other: Entry): boolean => {
-  const part = under(other, AA_SIZE) ? null : partBeside(t, other);
-
-  if (part === null) {
-    return false;
-  }
-
-  for (
-    let at = flatParentOf(t.el);
-    at !== null && !at.contains(other.el);
-    at = flatParentOf(at)
-  ) {
-    if (
-      pseudoAreas(at).some(
-        (area) =>
-          area === null ||
-          overlaps(new DOMRect(area.x, area.y, area.w, area.h), part)
-      )
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
-const nearArc = (
-  box: DOMRect,
-  [rx, ry]: readonly [number, number],
-  index: number,
-  { x, y }: Spot
-): boolean => {
-  const right = index === 1 || index === 2;
-  const below = index > 1;
-  const left = right ? box.right - rx : box.left + rx;
-  const top = below ? box.bottom - ry : box.top + ry;
-
-  return ARC.some(
-    (turn) =>
-      Math.hypot(
-        left + (right ? 1 : -1) * rx * Math.cos(turn) - x,
-        top + (below ? 1 : -1) * ry * Math.sin(turn) - y
-      ) <
-      AA_SIZE / 2 - ROUND
-  );
-};
-
-const reachesRound = (
-  box: DOMRect,
-  style: CSSStyleDeclaration,
-  spot: Spot
-): boolean => {
-  const near = new DOMRect(
-    Math.min(Math.max(spot.x, box.left), box.right),
-    Math.min(Math.max(spot.y, box.top), box.bottom),
-    0,
-    0
-  );
-
-  return cornersOf(style, box.width, box.height).every(
-    (corner, index) =>
-      pastCorner(box, corner, index, near) || nearArc(box, corner, index, spot)
-  );
-};
-
-const reachesShape = (t: Entry, other: Entry): boolean => {
-  if (under(other, AA_SIZE) || other.lines !== undefined) {
-    return true;
-  }
-
-  const spot = middleOf(rectOf(t));
-
-  for (let at: Element | null = other.el; at !== null; at = flatParentOf(at)) {
-    const style = getComputedStyle(at);
-
-    if (
-      style.borderRadius !== "0px" &&
-      (at === other.el || style.overflow !== "visible") &&
-      !reachesRound(at.getBoundingClientRect(), style, spot)
-    ) {
-      return false;
-    }
-  }
-
-  return true;
-};
-
 const openBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
   const part = clearOf(other, ctx) ? null : partBeside(t, other);
 
@@ -1147,14 +938,6 @@ const openBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
     ? clearBeside(other, t, ctx)
     : !mightBeHidden(other.el, part, ctx, [t.el]);
 };
-
-const clearPair = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
-  getComputedStyle(other.el).pointerEvents !== "none" &&
-  shieldedBy(t, other, ctx) === "no" &&
-  reachesShape(t, other) &&
-  !hoodedBy(t, other) &&
-  clearBeside(t, other, ctx) &&
-  openBeside(t, other, ctx);
 
 const NO_ENTRIES: readonly Entry[] = [];
 
@@ -1303,6 +1086,13 @@ const reachOf = (t: Entry, other: Entry): number => {
 
   return t.lines || (other.lines && !nearBox(centers, boxes)) ? LOOSE : FIRM;
 };
+
+const liveBoxesOf = (t: Entry): DOMRect[] =>
+  t.lines === undefined
+    ? [rectOf(t)]
+    : t.lines.map(
+        ({ h, w, x, y }) => new DOMRect(x - scrollX, y - scrollY, w, h)
+      );
 
 const LINKS = 'a[href], [role="link" i]';
 
@@ -1638,6 +1428,43 @@ const unlaid = (t: Entry, other: Entry): boolean => {
 const adrift = (t: Entry, other: Entry): boolean =>
   unlaid(t, other) || unlaid(other, t);
 
+const tapsBeside = (t: Entry, other: Entry, ctx: RuleContext): Taps => {
+  const small = under(other, AA_SIZE) ? centersOf(other) : [];
+
+  if (
+    nearCircle(centersOf(t), small) &&
+    getComputedStyle(other.el).pointerEvents !== "none"
+  ) {
+    return "free";
+  }
+
+  const spots = liveBoxesOf(t).flatMap(({ height, left, top, width }) =>
+    liveBoxesOf(other).flatMap((box) =>
+      spotsIn({ x: left + width / 2, y: top + height / 2 }, AA_SIZE / 2, box)
+    )
+  );
+  const taps = tapsOn(t.el, other.el, spots, ctx);
+
+  return taps === "none" && (t.lines ?? other.lines) !== undefined
+    ? "unsure"
+    : taps;
+};
+
+const clearPair = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
+  tapsBeside(t, other, ctx) === "free" &&
+  clearBeside(t, other, ctx) &&
+  openBeside(t, other, ctx);
+
+const togetherIn = (
+  t: Entry,
+  other: Entry,
+  live: Live,
+  ctx: RuleContext
+): number =>
+  live(other) && !adrift(t, other) && tapsBeside(t, other, ctx) !== "none"
+    ? togetherAt(t, other)
+    : NEVER_TOGETHER;
+
 const laidSince = ({ el, section }: Entry): boolean =>
   section !== undefined && skippedIn(el) !== section;
 
@@ -1665,10 +1492,7 @@ const conflictOf = (
 
       seen.add(other);
 
-      const together =
-        live(other) && !adrift(t, other) && shieldedBy(t, other, ctx) !== "yes"
-          ? togetherAt(t, other)
-          : NEVER_TOGETHER;
+      const together = togetherIn(t, other, live, ctx);
 
       if (together !== NEVER_TOGETHER) {
         const reason = softOf(t, other, reach, ctx);

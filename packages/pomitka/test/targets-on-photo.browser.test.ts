@@ -15,6 +15,14 @@ const card = (parts: string): string =>
 const badge = (style: string): string =>
   `<span style="position: absolute; background: #c00; color: #fff; ${style}">New</span>`;
 
+const onRim = (turn: number): string => {
+  const [x, y] = [Math.cos(turn), Math.sin(turn)].map(
+    (side) => 120 + side * 108 - 10
+  );
+
+  return `position: absolute; left: ${x}px; top: ${y}px`;
+};
+
 describe("a small button on top of a photo link", () => {
   let engine: Engine | null = null;
 
@@ -46,8 +54,8 @@ describe("a small button on top of a photo link", () => {
       `<div style="${AT}; padding: 6px; border-radius: 50%">${heart("", "display: block")}</div>`,
     ],
     [
-      "asks at the rim of a round wrapper",
-      `<div style="${AT}; padding: 4px 4px 20px 20px; border-radius: 50%">${heart("target:review", "display: block")}</div>`,
+      "fails at the rim of a round wrapper",
+      `<div style="${AT}; padding: 4px 4px 20px 20px; border-radius: 50%">${heart("target:certain", "display: block")}</div>`,
     ],
     [
       "fails when the wide wrapper lets the clicks through",
@@ -70,8 +78,8 @@ describe("a small button on top of a photo link", () => {
       `<div style="${AT}; clip-path: inset(12px)"><div style="padding: 12px">${heart("target:review", "display: block")}</div></div>`,
     ],
     [
-      "asks when one corner of the wide wrapper is round",
-      `<div style="${AT}; padding: 20px 2px 2px 20px; border-radius: 0 0 24px 0">${heart("target:review", "display: block")}</div>`,
+      "fails when one corner of the wide wrapper is round",
+      `<div style="${AT}; padding: 20px 2px 2px 20px; border-radius: 0 0 24px 0">${heart("target:certain", "display: block")}</div>`,
     ],
     [
       "asks when the wide wrapper scrolls",
@@ -98,8 +106,16 @@ describe("a small button on top of a photo link", () => {
       `<style>section > a { width: 100px; height: 100px !important; border-radius: 50% }</style>${heart("target:certain", "position: absolute; left: 0; top: 75px")}`,
     ],
     [
-      "asks beside the empty corner of a round card",
-      `<style>section { overflow: hidden; border-radius: 100px }</style>${heart("target:review", "position: absolute; left: 0; top: 180px")}`,
+      "fails when the wrapper only has an underline moved into place",
+      `<style>.line::after { content: ""; position: absolute; left: 50%; bottom: -2px; width: 10px; height: 2px; transform: translateX(-50%) }</style><div class="line" style="${AT}">${heart("target:certain", "display: block")}</div>`,
+    ],
+    [
+      "fails when the wrapper only has a background behind its content",
+      `<style>.back::before { content: ""; position: absolute; inset: 0; z-index: -1 }</style><div class="back" style="${AT}; z-index: 1">${heart("target:certain", "display: block")}</div>`,
+    ],
+    [
+      "passes when a gradient that lets clicks through lies on the photo",
+      `<style>section > a::after { content: ""; position: absolute; inset: 0; pointer-events: none }</style><div style="${AT}; padding: 12px">${heart("", "display: block")}</div>`,
     ],
   ])("%s", async (_name, parts) => {
     document.body.innerHTML = card(parts);
@@ -107,4 +123,28 @@ describe("a small button on top of a photo link", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("fails beside a wide round link", async () => {
+    document.body.innerHTML = [7, 22, 37, 52, 67, 82]
+      .map(
+        (degrees) =>
+          `<section style="position: relative; width: 240px; height: 240px"><a href="/${degrees}" aria-label="Chair ${degrees}" style="position: absolute; inset: 20px; border-radius: 50%"></a>${heart("target:certain", onRim((degrees * Math.PI) / 180)).replace("wishlist", String(degrees))}</section>`
+      )
+      .join("");
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([0, 45, 60])(
+    "fails in a round panel that is scrolled by %i pixels",
+    async (top) => {
+      document.body.innerHTML = `<section style="height: 120px; overflow: auto; border-radius: 24px"><div style="height: 400px; padding-top: 30px"><div style="display: flex">${heart("target:certain", "")}<a href="/chair" aria-label="Chair" style="width: 100px; height: 32px"></a></div></div></section>`;
+      document.querySelector("section")?.scrollTo({ top });
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });
