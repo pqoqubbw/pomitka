@@ -176,8 +176,8 @@ describe("targets", () => {
   });
 
   it.each([
-    ["hides its other slides", "hidden", 1, "review"],
-    ["scrolls to its other slides", "auto", 1, "review"],
+    ["hides its other slides", "hidden", 1, "certain"],
+    ["scrolls to its other slides", "auto", 1, "certain"],
     ["has one slide", "hidden", 0, "certain"],
   ])(
     "judges thin bars right under a carousel that %s (vans.com.br)",
@@ -212,11 +212,11 @@ describe("targets", () => {
     }
   );
 
-  it("asks under every slide of a carousel that a transform moves", async () => {
+  it("fails a thin bar under every slide of a carousel that a transform moves (toysrus.co.za)", async () => {
     const slide = `<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>`;
 
     for (const left of [0, -130, -300, -600]) {
-      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${slide.repeat(3)}</div></div><div style="display: flex"><button data-expect="target:review" aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button></div></section>`;
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${slide.repeat(3)}</div></div><div style="display: flex"><button data-expect="target:certain" aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button></div></section>`;
       engine?.stop();
       engine = await audit("aa", [target]);
 

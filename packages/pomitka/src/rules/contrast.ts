@@ -19075,14 +19075,15 @@ const atHome = (
       : found;
   }
 
+  const gone = !LAST.held && found === null && cutShort(el);
   const home =
-    LAST.held ||
-    found?.reason === MOVING_REASON ||
-    (found === null && cutShort(el))
+    LAST.held || found?.reason === MOVING_REASON || gone
       ? null
       : homeOf(el, ctx);
 
-  if (home !== null) {
+  if (gone) {
+    dropFrom(homedOf(ctx), el);
+  } else if (home !== null) {
     keepIn(homedOf(ctx), el, { found, home, target: ctx.target });
     HOMING.delete(el);
     UPROOTED.delete(el);

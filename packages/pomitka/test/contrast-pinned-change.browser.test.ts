@@ -367,6 +367,28 @@ describe("pinned text whose surroundings change while the page is scrolled", () 
     expect(seen).toStrictEqual([FADED, FADED]);
   });
 
+  it("stays silent about a menu that folded up at the top of the page (shop.vtwonen.nl)", async () => {
+    document.body.innerHTML = `<style>header.on { background: #fefefe }</style>${LONG}
+      <header style="${BAR}"><div style="background: #fff"><div id="menu" style="height: 40px; overflow: hidden">${words("#ccc")}</div></div></header>`;
+
+    window.addEventListener("scroll", spy);
+    engine = await audit("aa", [contrast]);
+
+    const seen = [await verdict(engine)];
+
+    setStyle("#menu", "height", "0")();
+    seen.push(await verdict(engine));
+
+    for (const top of [800, 0]) {
+      await scrolledTo(top);
+      seen.push(await verdict(engine));
+    }
+
+    window.removeEventListener("scroll", spy);
+
+    expect(seen).toStrictEqual(["certain", "", "", ""]);
+  });
+
   it("judges a header that turns pale long after the page stopped", async () => {
     document.body.innerHTML = `${LONG}<header style="${BAR}; background: #fff">${words("#222")}</header>`;
     engine = await audit("aa", [contrast]);

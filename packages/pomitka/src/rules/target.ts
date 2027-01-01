@@ -1496,7 +1496,7 @@ const togetherAt = (t: Entry, other: Entry): number => {
   const pair = { other, own, t, theirs };
 
   if (theirs.length > 0 && underCarousel(t, other)) {
-    return MAYBE_TOGETHER;
+    return SEEN_TOGETHER;
   }
 
   if (
