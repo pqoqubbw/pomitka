@@ -2190,39 +2190,55 @@ const marksWords = (s: CSSStyleDeclaration): boolean =>
 
 const LINE_PARTS = ["::first-letter", "::first-line"] as const;
 
-const inkedPlainly = (el: Element, s: CSSStyleDeclaration): boolean => {
-  if (leadingNumber(s.webkitTextStrokeWidth) > 0) {
-    return false;
-  }
+const marksOwnWords = (el: Element): boolean => {
+  const style = getComputedStyle(el);
 
-  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
-    const style = getComputedStyle(at);
+  return (
+    marksWords(style) ||
+    LINE_PARTS.some((part) => {
+      const { textShadow } = getComputedStyle(el, part);
 
-    if (marksWords(style)) {
-      return false;
-    }
-
-    for (const part of LINE_PARTS) {
-      const { textShadow } = getComputedStyle(at, part);
-
-      if (textShadow !== "" && textShadow !== style.textShadow) {
-        return false;
-      }
-    }
-
-    if (!style.display.startsWith("inline")) {
-      return true;
-    }
-  }
-
-  return true;
+      return textShadow !== "" && textShadow !== style.textShadow;
+    })
+  );
 };
 
-const shadedText = (el: Element, s: CSSStyleDeclaration): boolean =>
+const marksBelow = (el: Element, known: Map<Element, boolean>): boolean => {
+  const before = known.get(el);
+
+  if (before !== undefined) {
+    return before;
+  }
+
+  const parent = flatParentOf(el);
+  const marks =
+    marksOwnWords(el) || (parent !== null && marksBelow(parent, known));
+
+  known.set(el, marks);
+
+  return marks;
+};
+
+const inkedPlainly = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  !(leadingNumber(s.webkitTextStrokeWidth) > 0) &&
+  !marksBelow(
+    el,
+    ctx.pass("cover:marks-words", () => new Map<Element, boolean>())
+  );
+
+const shadedText = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
   !visibleShadow(s.textShadow) ||
   (shadeReach(s.textShadow) !== null &&
     drawnToScale(el) &&
-    inkedPlainly(el, s));
+    inkedPlainly(el, s, ctx));
 
 const wordRects = (el: Element): DOMRect[] => {
   const range = DOC.createRange(el.ownerDocument);
@@ -2270,7 +2286,7 @@ const addPaint = (
   ctx: RuleContext
 ): void => {
   const own = ownText(el);
-  const text = own && !paintsBox(el, s, ctx) && shadedText(el, s);
+  const text = own && !paintsBox(el, s, ctx) && shadedText(el, s, ctx);
   const whole = own || paintsBox(el, s, ctx);
 
   const frames = castingOf(index).get(el) ?? [];

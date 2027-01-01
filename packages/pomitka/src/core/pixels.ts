@@ -371,7 +371,9 @@ const probeCopy = (url: string, mode: CorsMode): HTMLImageElement => {
   return img;
 };
 
-const FETCHED = new Map<string, Set<number>>();
+type Answers = { all: Set<number>; styled: Set<number> };
+
+const FETCHED = new Map<string, Answers>();
 
 const FULL_LOG = 250;
 
@@ -381,19 +383,26 @@ const WATCH: {
   on: boolean;
 } = { full: false, observer: null, on: false };
 
-const statusOf = (entry: PerformanceEntry): number =>
-  (entry as PerformanceResourceTiming).responseStatus;
-
 const keepFetched = (entries: PerformanceEntryList): void => {
   for (const entry of entries) {
-    if (FETCHED.size >= MAX_TONES) {
+    if (FETCHED.size >= MAX_TONES && !FETCHED.has(entry.name)) {
       FETCHED.clear();
     }
 
-    const statuses = FETCHED.get(entry.name) ?? new Set();
+    const { initiatorType, responseStatus } =
+      entry as PerformanceResourceTiming;
+    const answers = FETCHED.get(entry.name) ?? {
+      all: new Set(),
+      styled: new Set(),
+    };
 
-    statuses.add(statusOf(entry));
-    FETCHED.set(entry.name, statuses);
+    answers.all.add(responseStatus);
+
+    if (initiatorType === "css") {
+      answers.styled.add(responseStatus);
+    }
+
+    FETCHED.set(entry.name, answers);
   }
 };
 
@@ -1155,28 +1164,27 @@ const decoded = async (url: string): Promise<HTMLImageElement | null> => {
     );
 };
 
-const statusesOf = (url: string): number[] => {
-  keepFetched(WATCH.observer?.takeRecords() ?? []);
+const NO_ANSWERS: Answers = { all: new Set(), styled: new Set() };
 
-  return [
-    ...(FETCHED.get(url) ?? []),
-    ...performance.getEntriesByName(url, "resource").map(statusOf),
-  ];
+const answersOf = (url: string): Answers => {
+  keepFetched([
+    ...(WATCH.observer?.takeRecords() ?? []),
+    ...performance.getEntriesByName(url, "resource"),
+  ]);
+
+  return FETCHED.get(url) ?? NO_ANSWERS;
 };
 
 const servedOk = (url: string): boolean =>
-  statusesOf(url).some((status) => status >= 200 && status < 300);
+  [...answersOf(url).all].some((status) => status >= 200 && status < 300);
 
 const REFUSED = 400;
 
-const neverServed = (url: string): boolean => {
-  const statuses = statusesOf(url);
-
-  return statuses.length > 0 && statuses.every((status) => status >= REFUSED);
-};
-
 const everServed = (url: string): boolean =>
-  statusesOf(url).some((status) => status < REFUSED);
+  [...answersOf(url).all].some((status) => status < REFUSED);
+
+const neverServed = (url: string): boolean =>
+  answersOf(url).styled.size > 0 && !everServed(url);
 
 const PASSING_URL = /^(?:blob|filesystem):/iu;
 
@@ -1968,6 +1976,7 @@ export {
   fetchedBytes,
   gridOf,
   imagesLoading,
+  watchFetches,
   naturalOf,
   LATE,
   markAlpha,

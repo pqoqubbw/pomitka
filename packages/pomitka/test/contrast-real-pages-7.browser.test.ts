@@ -98,6 +98,7 @@ const CASES: Record<string, string> = {
     css: ".first { text-decoration: underline 20px #000; }",
     own: FAILS,
   }),
+  "a line over a thick underline that the block around the paragraph draws": `<div style="text-decoration: underline 20px #000">${lines(UNSURE)}</div>`,
   "a line over words with emphasis marks below": lines(UNSURE, {
     css: ".first { text-emphasis: filled circle #000; text-emphasis-position: under right; }",
     own: `${FAILS} data-expect-webkit="contrast:review"`,
@@ -204,6 +205,27 @@ describe("contrast on real pages, part seven", () => {
 
     expect(reasons()).toHaveLength(2);
     expect(reasons()).not.toContain(before);
+  });
+
+  it("keeps the question of a section on its first text after the texts change places", async () => {
+    document.body.innerHTML = `<div style="height: 20000px"></div><section style="${LAZY}"><div style="height: 300px"></div>${["a", "b", "c", "d"].map((id) => `<p id="${id}" style="color: #999">Text ${id}</p>`).join("")}</section>`;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const asked = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ el }) => el.id);
+
+    expect(asked()).toStrictEqual(["a"]);
+
+    document
+      .querySelector("#b")
+      ?.before(document.querySelector("#d") ?? "no text");
+
+    await settle(engine);
+    document.querySelector("#a")?.remove();
+    await settle(engine);
+
+    expect(asked()).toStrictEqual(["d"]);
   });
 
   it("asks about text over a picture whose blob is gone", async () => {

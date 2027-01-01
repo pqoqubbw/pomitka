@@ -246,13 +246,16 @@ const joins = (row: Row, el: Element): void => {
 };
 
 const firstOf = (row: Row, ctx: RuleContext): Element | null => {
-  if (!row.inOrder) {
+  const sorted = ctx.pass("sentence:sorted", () => new Set<Row>());
+
+  if (!row.inOrder || !sorted.has(row)) {
     row.asking = new Set(
       inPageOrder([...row.asking].filter((el) => el.isConnected))
     );
 
     row.last = [...row.asking].at(-1) ?? null;
     row.inOrder = true;
+    sorted.add(row);
   }
 
   for (const el of row.asking) {
