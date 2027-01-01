@@ -630,6 +630,31 @@ describe("paint near a text", () => {
     await expect.poll(found, SETTLE).toBe(1);
   });
 
+  it("forgets nothing when a second layer joins a wrapper without size", async () => {
+    document.body.innerHTML = `<div class="box" style="position: relative; width: 300px; background: rgb(255, 255, 255)"><p style="margin: 0; font: 16px/24px Arial; color: rgb(204, 204, 204)">Words</p></div>`;
+
+    const running = await audit("aa", [contrast]);
+    const found = (): number => running.issues.size;
+    const wrapper = document.createElement("div");
+    const lid = document.createElement("div");
+
+    engine = running;
+    wrapper.innerHTML = `<div style="position: absolute; right: 0; top: 60px; width: 20px; height: 20px; background: rgb(255, 255, 255)"></div>`;
+
+    lid.setAttribute(
+      "style",
+      "position: absolute; inset: 0; background: rgb(255, 255, 255)"
+    );
+
+    document.querySelector(".box")?.append(wrapper);
+    await running.flushNow();
+    wrapper.append(lid);
+    await expect.poll(found, SETTLE).toBe(0);
+
+    wrapper.remove();
+    await expect.poll(found, SETTLE).toBe(1);
+  });
+
   it("checks the cells again when the highlight moves to another column", async () => {
     document.body.innerHTML = `
       <style>

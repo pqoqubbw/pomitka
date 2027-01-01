@@ -79,7 +79,7 @@ import {
   inkBox,
   meets,
   OUT_OF_FLOW,
-  reachOf,
+  paintOf,
   spreadOf,
   upOf,
 } from "./painted";
@@ -576,7 +576,7 @@ const LATE_TRIES = 3;
 
 const MAX_FLARED = 2000;
 
-const MAX_LAYER_SEARCH = 200;
+const NO_SKIPS: ReadonlySet<Element> = new Set();
 
 const TERMS = new Set(["dt", "dd"]);
 
@@ -908,7 +908,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const damage = new Set<Element>();
   const painters = new Map<Element, Element | null>();
   const arrived = new Set<string>();
-  const paintBoxes = new WeakMap<Element, Box | null>();
+  const paintBoxes = new WeakMap<Element, Box>();
   const layers = new Set<Element>();
   const moved = new Set<Element>();
   let reinserted = false;
@@ -943,7 +943,6 @@ const createEngine = (options: EngineOptions): Engine => {
   let documentDirty = true;
   let geometry = true;
   let running = false;
-  let turns = 0;
   let flushing = false;
   let stopped = false;
   const leaveCopies = joinCopies();
@@ -1384,27 +1383,6 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const addedIn = new WeakMap<Node, number>();
-  const cameAndWent = new WeakSet<Node>();
-
-  const noteVisit = ({ addedNodes, removedNodes }: MutationRecord): void => {
-    for (const removed of removedNodes) {
-      if (!running && addedIn.get(removed) === turns) {
-        cameAndWent.add(removed);
-      }
-
-      addedIn.delete(removed);
-    }
-
-    for (const added of addedNodes) {
-      cameAndWent.delete(added);
-
-      if (!running) {
-        addedIn.set(added, turns);
-      }
-    }
-  };
-
   const markPainter = (el: Element | null, around: Element | null): void => {
     if (el && !isOwn(el)) {
       painters.set(el, painters.get(el) ?? around);
@@ -1625,38 +1603,6 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const slotHosts = new Map<Element, boolean>();
-
-  const holdsLayer = (el: Element): boolean => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
-
-    for (let at = 0; at < MAX_LAYER_SEARCH; at += 1) {
-      const node = walker.currentNode;
-
-      if (node instanceof Element && layers.has(node)) {
-        return true;
-      }
-
-      if (walker.nextNode() === null) {
-        break;
-      }
-    }
-
-    return false;
-  };
-
-  const hadLayer = new WeakSet<Element>();
-
-  const markGone = (removed: Element, around: Element): void => {
-    if (cameAndWent.has(removed) && painters.get(removed) === null) {
-      painters.delete(removed);
-    } else {
-      if (!paintBoxes.has(removed) && holdsLayer(removed)) {
-        hadLayer.add(removed);
-      }
-
-      markPainter(removed, around);
-    }
-  };
 
   const markSlotHost = (host: Element): void => {
     if (shadowOf(host) !== null) {
@@ -2712,20 +2658,62 @@ const createEngine = (options: EngineOptions): Engine => {
     return null;
   };
 
-  const boxBefore = (el: Element, around: Element | null): Box | null => {
-    const known = paintBoxes.get(el);
+  const nodesOf = function* nodesOf(
+    scope: Scope,
+    skip: ReadonlySet<Element>
+  ): Generator<Element> {
+    const own = isElementNode(scope) ? shadowOf(scope) : null;
 
-    if (known) {
-      return known;
+    if (own) {
+      yield* nodesOf(own, skip);
     }
 
-    if (around === null || !inside(around)) {
-      return null;
+    let node = firstChildOf(scope);
+
+    while (node) {
+      if (skip.has(node) || matchesOf(node, ignoreSelector)) {
+        node = following(node, scope);
+
+        continue;
+      }
+
+      yield node;
+
+      const shadow = shadowOf(node);
+
+      if (shadow) {
+        yield* nodesOf(shadow, skip);
+      }
+
+      node = firstChildOf(node) ?? following(node, scope);
+    }
+  };
+
+  const contentBox = (el: Element, room: { left: number }): Box | null => {
+    const boxes: Box[] = [];
+
+    for (const node of isRendered(el) ? nodesOf(el, NO_SKIPS) : []) {
+      if (room.left <= 0) {
+        break;
+      }
+
+      const box = boxOf(node);
+
+      room.left -= 1;
+
+      if (box !== null) {
+        boxes.push(box);
+      }
     }
 
-    return known === undefined && (hadLayer.has(el) || holdsLayer(el))
-      ? boxAround(around)
-      : boxOf(around);
+    return boxes.length === 0
+      ? null
+      : {
+          bottom: Math.max(...boxes.map(({ bottom }) => bottom)),
+          left: Math.min(...boxes.map(({ left }) => left)),
+          right: Math.max(...boxes.map(({ right }) => right)),
+          top: Math.min(...boxes.map(({ top }) => top)),
+        };
   };
 
   const spotsOf = (painted: readonly [Element, Element | null][]): Spot[] => {
@@ -2738,25 +2726,28 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       const table = tableOf(el);
-      const now = el.isConnected ? reachOf(table ?? el, room) : null;
-      const known = paintBoxes.get(el) ?? null;
-      const before = boxBefore(el, around);
+      const now = el.isConnected ? paintOf(table ?? el, room) : null;
+      const known = paintBoxes.get(el);
+      const before =
+        known ?? (around !== null && inside(around) ? boxAround(around) : null);
       const from = el.isConnected ? (table ?? upOf(el)) : around;
 
-      if (el.isConnected) {
-        paintBoxes.set(el, now);
-      } else {
+      if (now === null) {
         paintBoxes.delete(el);
+      } else {
+        paintBoxes.set(el, now);
       }
 
-      const boxes = [now, before].filter((box) => box !== null);
+      const inner =
+        now === null && el.isConnected ? contentBox(el, room) : null;
+      const boxes = [now ?? inner, before].filter((box) => box !== null);
 
       if (boxes.length > 0 && from !== null && inside(from)) {
         spots.push({
           boxes,
           from,
           led: restyledByScroll(el),
-          past: known === null && now !== null ? spreadOf(now) : null,
+          past: known === undefined && now !== null ? spreadOf(now) : null,
         });
       }
     }
@@ -2799,37 +2790,6 @@ const createEngine = (options: EngineOptions): Engine => {
     });
 
     return outermost([...grounds, ...raised]);
-  };
-
-  const nodesOf = function* nodesOf(
-    scope: Scope,
-    skip: ReadonlySet<Element>
-  ): Generator<Element> {
-    const own = isElementNode(scope) ? shadowOf(scope) : null;
-
-    if (own) {
-      yield* nodesOf(own, skip);
-    }
-
-    let node = firstChildOf(scope);
-
-    while (node) {
-      if (skip.has(node) || matchesOf(node, ignoreSelector)) {
-        node = following(node, scope);
-
-        continue;
-      }
-
-      yield node;
-
-      const shadow = shadowOf(node);
-
-      if (shadow) {
-        yield* nodesOf(shadow, skip);
-      }
-
-      node = firstChildOf(node) ?? following(node, scope);
-    }
   };
 
   const flaggedIn = (
@@ -4321,7 +4281,6 @@ const createEngine = (options: EngineOptions): Engine => {
     const left = new Set(urls);
 
     running = true;
-    turns += 1;
     arrived.clear();
     world.bump();
     passMemo.clear();
@@ -4370,7 +4329,6 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     running = true;
-    turns += 1;
     stats.checking = true;
     options.onCheck?.();
     passMemo.clear();
@@ -4815,7 +4773,7 @@ const createEngine = (options: EngineOptions): Engine => {
         touchLinked(removed, record.target);
 
         if (!moves.has(removed)) {
-          markGone(removed, el);
+          markPainter(removed, el);
           markListAround(removed, el);
         }
       }
@@ -4920,8 +4878,6 @@ const createEngine = (options: EngineOptions): Engine => {
       if (!el || !(isOwn(el) || onlyOwn(record))) {
         world.note(record);
       }
-
-      noteVisit(record);
 
       for (const changed of changedBy(record)) {
         restyles.set(changed, {

@@ -95,42 +95,6 @@ const paintOf = (el: Element, room: Room): Box | null => {
   };
 };
 
-const reachOf = (el: Element, room: Room): Box | null => {
-  const own = paintOf(el, room);
-
-  if (own !== null) {
-    return own;
-  }
-
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
-  const boxes: Box[] = [];
-
-  for (let at = 0; at < FLARED && room.left > 0; at += 1) {
-    const inner = walker.nextNode();
-
-    if (!(inner instanceof Element)) {
-      break;
-    }
-
-    const box = boxOf(inner);
-
-    room.left -= 1;
-
-    if (box !== null) {
-      boxes.push(box);
-    }
-  }
-
-  return boxes.length === 0
-    ? null
-    : {
-        bottom: Math.max(...boxes.map(({ bottom }) => bottom)),
-        left: Math.min(...boxes.map(({ left }) => left)),
-        right: Math.max(...boxes.map(({ right }) => right)),
-        top: Math.min(...boxes.map(({ top }) => top)),
-      };
-};
-
 const FLARE = 48;
 
 const spreadOf = ({ bottom, left, right, top }: Box): Box => ({
@@ -214,7 +178,7 @@ export {
   inkBox,
   meets,
   OUT_OF_FLOW,
-  reachOf,
+  paintOf,
   spreadOf,
   upOf,
 };
