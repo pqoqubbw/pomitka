@@ -48,6 +48,7 @@ import {
   UNSURE_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
+import { spritesLoad } from "../core/sprite";
 import { filled, unloadedIn } from "../core/unloaded";
 import type {
   CardCopy,
@@ -471,12 +472,17 @@ const doubtOf = (
 const unnamed = (
   el: Element,
   role: string,
-  named: ReturnType<typeof accessibleName>
+  named: ReturnType<typeof accessibleName>,
+  ctx: RuleContext
 ): Finding | null => {
   const picture = pictureIn(el);
 
   if (picture !== null) {
     return picture === "loading" ? null : picture;
+  }
+
+  if (named.unsure && spritesLoad(el, ctx)) {
+    return null;
   }
 
   const reason = doubtOf(el, role, named);
@@ -693,7 +699,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
     }
   }
 
-  return unnamed(el, role, named);
+  return unnamed(el, role, named, ctx);
 };
 
 const headline = (issue: Issue): string =>

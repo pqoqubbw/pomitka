@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const frame = async (): Promise<void> => {
@@ -160,6 +160,23 @@ const CASES: Record<string, string> = {
   ),
 };
 
+const bannerOver = (fill: string, layer: string): string => `
+  <style>
+    html { overflow: auto scroll } body { overflow-x: hidden }
+    .pin { position: fixed; top: 0; left: 0 }
+    .bar { z-index: 9; width: 100%; height: 35px; background: ${fill} }
+    .arrow { z-index: 9; margin: 0; padding: 6px; font: 14px/20px Arial; color: #fff }
+    @keyframes pass { to { transform: translateY(-300px) } }
+  </style>
+  <div class="pin bar"></div>
+  ${layer}
+  <div class="pin arrow"><span>Previous offer</span></div>
+  <div style="height: 3000px"></div>`;
+
+const CONSENT = `<div class="pin" style="z-index: 5; width: 100%; height: 100%"><div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.2)"></div><div style="position: fixed; top: 200px; left: 40px; width: 300px; height: 100px; background: #fff"><button>Accept all</button></div></div>`;
+
+const PASSING = `<div class="pin" style="z-index: 9; width: 100%; height: 100%"><div style="position: absolute; top: 300px; left: 0; width: 300px; height: 40px; background: #fff; animation: pass 4s linear infinite"></div></div>`;
+
 describe("contrast on real pages, part seven", () => {
   let engine: Engine | null = null;
 
@@ -269,4 +286,26 @@ describe("contrast on real pages, part seven", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["reads the fill of a fixed bar", "#102a5c", CONSENT, []],
+    ["reports that fill when it fails", "#4376f7", CONSENT, ["certain 4.05"]],
+    ["asks when a box passes by", "#102a5c", PASSING, ["review"]],
+  ])(
+    "%s beside other fixed layers (sportovna.cz)",
+    async (_name, fill, layer, expected) => {
+      document.body.innerHTML = bannerOver(fill, layer);
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const arrow = document.querySelector(".arrow span");
+      const found = [...engine.issues.values()].flatMap(({ data, el, tier }) =>
+        el === arrow
+          ? [tier === "certain" ? `${tier} ${String(data?.ratio)}` : tier]
+          : []
+      );
+
+      expect(found).toStrictEqual(REPLAYS ? expected : ["review"]);
+    }
+  );
 });

@@ -481,6 +481,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text faded by `opacity` to just above the contrast threshold, such as 4.52:1, passes without a question.
 - Text below a sticky column no longer gets a question when both sit in a wrapper with `overflow: auto` that is taller than the window and has nothing to scroll.
 - Icon contrast asks about an icon that is clear on one end of a gradient and lost on the other. A dark icon on a button that runs from white to dark got no finding before.
+- `name` and `empty-heading` read icon sprites kept in their own SVG file on the same origin. A button or heading whose only content is such an icon now fails, and it was a question before. An icon with words or a title inside still gets a question, also when the words come from a `<text>` in a symbol on the page, which failed before.
+- Icon contrast no longer asks about an icon on its own opaque plate inside a carousel that sets `transform-style: preserve-3d` and `overflow: hidden`.
+- Contrast of text in a fixed bar no longer depends on a cookie dialog elsewhere in the window. The text got a question before, or a failure that named the wrong background and ratio.
 
 ## 0.0.4 (2026-12-26)
 

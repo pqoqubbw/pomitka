@@ -19,6 +19,7 @@ import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById, reflectedOf } from "./ids";
 import { HUMAN_TEXT } from "./keywords";
 import { placeholderOf } from "./placeholder";
+import { spritePart } from "./sprite";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
 type NameState = {
@@ -318,28 +319,35 @@ const controlValue = (el: Element, role: string) => {
 
 const NON_SPACE = /\S/u;
 
-const NAMING_PARTS = "title, [aria-label], [aria-labelledby]";
+const NAMING_PARTS = "text, title, use, [aria-label], [aria-labelledby]";
 
-const referenceMayName = (el: SVGUseElement): boolean => {
+const MAX_COPIES = 6;
+
+const referenceMayName = (el: Element, copies = 0): boolean => {
   const href = attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "";
 
   if (href === "") {
     return false;
   }
 
-  if (!href.startsWith("#")) {
+  const own = href.startsWith("#");
+
+  if (copies > MAX_COPIES || (!own && copies > 0)) {
     return true;
   }
 
-  const target = lookupById(el.getRootNode(), href.slice(1));
+  const root = el.getRootNode();
+  const target = own ? lookupById(root, href.slice(1)) : spritePart(el);
 
   if (target === null) {
-    return false;
+    return !own;
   }
 
   return [target, ...target.querySelectorAll(NAMING_PARTS)].some(
     (part) =>
-      (part.localName === "title" && NON_SPACE.test(part.textContent ?? "")) ||
+      (part.localName === "use" && referenceMayName(part, copies + 1)) ||
+      (["text", "title"].includes(part.localName) &&
+        NON_SPACE.test(part.textContent ?? "")) ||
       NON_SPACE.test(attrOf(part, "aria-label") ?? "") ||
       hasAttrOf(part, "aria-labelledby")
   );

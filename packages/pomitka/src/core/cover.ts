@@ -5556,15 +5556,34 @@ const settledIn = (pin: Pinned, index: Index): boolean =>
   still(pin.el, index) &&
   ![...roamingOf(index)].some((target) => holdsFlat(pin.el, target));
 
-const calm = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
-  settledIn(pin, index) &&
-  !panned(pin.el, getComputedStyle(pin.el)) &&
-  !sideways(ctx);
-
 type Steady = {
   calm: boolean;
   from: WeakMap<Element, boolean>;
   moves: boolean;
+  quiet: boolean;
+};
+
+const steadyPin = (pin: Pinned, index: Index, ctx: RuleContext): Steady => {
+  const all = ctx.slice("cover:steady", () => new WeakMap<Element, Steady>());
+  let known = all.get(pin.el);
+
+  if (known === undefined) {
+    const moves = !settledIn(pin, index);
+    const quiet = !moves && !panned(pin.el, getComputedStyle(pin.el));
+
+    known = {
+      calm: quiet && !sideways(ctx),
+      from: new WeakMap<Element, boolean>(),
+      moves,
+      quiet,
+    };
+
+    all.set(pin.el, known);
+  }
+
+  STIR.on ||= known.moves;
+
+  return known;
 };
 
 const steadyFor = (
@@ -5573,16 +5592,8 @@ const steadyFor = (
   index: Index,
   ctx: RuleContext
 ): boolean => {
-  const all = ctx.slice("cover:steady", () => new WeakMap<Element, Steady>());
-  const known = all.get(pin.el) ?? {
-    calm: calm(pin, index, ctx),
-    from: new WeakMap<Element, boolean>(),
-    moves: !settledIn(pin, index),
-  };
+  const known = steadyPin(pin, index, ctx);
   const parent = flatParentOf(el);
-
-  all.set(pin.el, known);
-  STIR.on ||= known.moves;
 
   if (!known.calm || parent === null) {
     return known.calm;
@@ -6018,9 +6029,7 @@ const fixedRoot = (
   index: Index
 ): boolean =>
   root !== null &&
-  (chain.length === 1
-    ? chain[0] === root
-    : chain.length === 0 && el === root && !scrolls(getComputedStyle(el))) &&
+  (el === root ? !scrolls(getComputedStyle(el)) : chain.at(-1) === root) &&
   index.pinned.some((pin) => pin.el === root && pin.fixed) &&
   viewFixed(root);
 
@@ -6053,10 +6062,17 @@ const metOn = (
   const band = travels
     ? trackUnder(pin, el, text, ctx)
     : bandOf(pin, el, text, ctx, stays);
+  const met = { at: meetAt(pin, band, ctx), swept: band };
+
+  if (stays && band === null) {
+    return {
+      ...met,
+      band: steadyPin(pin, index, ctx).quiet ? boxOf(text) : null,
+    };
+  }
 
   return {
-    at: meetAt(pin, band, ctx),
-    swept: band,
+    ...met,
     band:
       band === null || travels || whole || !steadyFor(pin, el, index, ctx)
         ? null

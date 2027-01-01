@@ -26,6 +26,8 @@ const NONE = new Set(["", "none"]);
 
 const SCROLLS = /auto|scroll/u;
 
+const FLATTENS = new Set(["auto", "hidden", "scroll"]);
+
 const ROUND = new Set(["", "round", "superellipse(1)"]);
 
 const holdsStill = (el: Element): boolean =>
@@ -50,7 +52,7 @@ const sitsFlat = (el: Element, style: CSSStyleDeclaration): boolean =>
   NONE.has(style.rotate) &&
   !style.scale.includes("-") &&
   UPRIGHT.test(style.transform) &&
-  style.transformStyle !== "preserve-3d" &&
+  (style.transformStyle !== "preserve-3d" || FLATTENS.has(style.overflowX)) &&
   plain(style, "offset-path") &&
   holdsStill(el);
 

@@ -14,6 +14,7 @@ import {
   UNLOADED_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
+import { spritesLoad } from "../core/sprite";
 import { unloadedIn } from "../core/unloaded";
 import type {
   CardCopy,
@@ -128,7 +129,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
   }
 
-  if (retypes(el, ctx)) {
+  if (retypes(el, ctx) || (unsure && spritesLoad(el, ctx))) {
     return null;
   }
 

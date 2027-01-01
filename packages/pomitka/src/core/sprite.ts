@@ -1,3 +1,6 @@
+import type { RuleContext } from "../types";
+import { nudged } from "./awaited";
+import { attrOf } from "./el";
 import { pageOrigin } from "./here";
 import { holdRechecks } from "./later";
 import { leadingNumber } from "./number";
@@ -8,6 +11,7 @@ type Reach = { em: number; stroke: number };
 
 type Sprite = {
   doc: Document | null | undefined;
+  plain: boolean;
   wakes: Set<() => void>;
 };
 
@@ -70,20 +74,23 @@ const parsed = async (url: string): Promise<Document | null> => {
     "image/svg+xml"
   );
 
-  return doc.documentElement.namespaceURI === SVG_NS &&
-    [...doc.querySelectorAll("style")].every(
-      (sheet) => !RESHAPES.test(sheet.textContent ?? "")
-    )
-    ? doc
-    : null;
+  return doc.documentElement.namespaceURI === SVG_NS ? doc : null;
 };
+
+const keepsShapes = (doc: Document): boolean =>
+  [...doc.querySelectorAll("style")].every(
+    (sheet) => !RESHAPES.test(sheet.textContent ?? "")
+  );
 
 const load = async (
   sprite: Sprite,
   url: string,
   release: () => void
 ): Promise<void> => {
-  sprite.doc = await parsed(url).catch(() => null);
+  const doc = await parsed(url).catch(() => null);
+
+  sprite.doc = doc;
+  sprite.plain = doc !== null && keepsShapes(doc);
 
   for (const wake of sprite.wakes) {
     wake();
@@ -93,10 +100,7 @@ const load = async (
   window.setTimeout(release, 0);
 };
 
-const spriteAt = (
-  url: string,
-  wake: () => void
-): Document | null | undefined => {
+const spriteAt = (url: string, wake: () => void): Sprite | null => {
   const known = SPRITES.get(url);
 
   if (known !== undefined) {
@@ -104,19 +108,66 @@ const spriteAt = (
       known.wakes.add(wake);
     }
 
-    return known.doc;
+    return known;
   }
 
   if (SPRITES.size >= MAX_SPRITES) {
     return null;
   }
 
-  const sprite: Sprite = { doc: undefined, wakes: new Set([wake]) };
+  const sprite: Sprite = {
+    doc: undefined,
+    plain: false,
+    wakes: new Set([wake]),
+  };
 
   SPRITES.set(url, sprite);
   void load(sprite, url, holdRechecks());
 
-  return undefined;
+  return sprite;
+};
+
+type Place = { id: string; url: string };
+
+const placeOf = (use: Element): Place | null => {
+  const href = attrOf(use, "href") ?? attrOf(use, "xlink:href") ?? "";
+  const [file = "", id = ""] = href.split("#", 2);
+
+  if (file === "" || id === "" || !URL.canParse(file, use.baseURI)) {
+    return null;
+  }
+
+  const url = new URL(file, use.baseURI);
+
+  return url.origin === pageOrigin() ? { id, url: url.href } : null;
+};
+
+const partAt = (doc: Document, id: string): Element | null =>
+  doc.querySelector(`#${CSS.escape(id)}`);
+
+const spritePart = (use: Element): Element | null => {
+  const place = placeOf(use);
+  const doc = place === null ? null : SPRITES.get(place.url)?.doc;
+
+  return place === null || !doc ? null : partAt(doc, place.id);
+};
+
+const spritesLoad = (el: Element, ctx: RuleContext): boolean => {
+  let loading = false;
+
+  for (const use of el.querySelectorAll("use")) {
+    const place = placeOf(use);
+
+    if (place !== null) {
+      const sprite = spriteAt(place.url, () => {
+        nudged(el, ctx);
+      });
+
+      loading ||= sprite !== null && sprite.doc === undefined;
+    }
+  }
+
+  return loading;
 };
 
 const stretchOf = (el: Element): number | null => {
@@ -231,21 +282,20 @@ const spriteReach = (
   style: CSSStyleDeclaration,
   wake: () => void
 ): Reach | null | undefined => {
-  const href = use.getAttribute("href") ?? use.getAttribute("xlink:href") ?? "";
-  const [file = "", id = ""] = href.split("#", 2);
+  const place = placeOf(use);
+  const sprite = place === null ? null : spriteAt(place.url, wake);
 
-  if (file === "" || id === "" || !URL.canParse(file, use.baseURI)) {
+  if (place === null || sprite === null) {
     return null;
   }
 
-  const url = new URL(file, use.baseURI);
-  const doc = url.origin === pageOrigin() ? spriteAt(url.href, wake) : null;
+  const { doc, plain } = sprite;
 
-  if (doc === null || doc === undefined) {
-    return doc;
+  if (doc === undefined) {
+    return undefined;
   }
 
-  const target = doc.querySelector(`#${CSS.escape(id)}`);
+  const target = doc !== null && plain ? partAt(doc, place.id) : null;
 
   return target === null
     ? null
@@ -261,4 +311,4 @@ const spriteReach = (
 };
 
 export type { Reach };
-export { spriteReach };
+export { spritePart, spriteReach, spritesLoad };
