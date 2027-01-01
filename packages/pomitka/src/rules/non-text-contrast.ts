@@ -4491,11 +4491,7 @@ const faintBox = (
   const reasons = boxReasons(kind, scene, look, shown, parts, sure);
   const allowed = owner === visual ? [visual] : [visual, owner];
 
-  if (
-    reasons.length === 0 &&
-    shown?.part === "fill" &&
-    picksColor(choice, ctx)
-  ) {
+  if (reasons.length === 0 && picksColor(choice, ctx)) {
     reasons.push(REASONS.sample);
   }
 
