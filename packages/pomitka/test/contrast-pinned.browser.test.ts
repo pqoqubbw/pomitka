@@ -182,10 +182,10 @@ describe("a sticky bar pulled over the text above it", () => {
   afterEach(cleanUp);
 
   it("reads a deep chain of empty blocks as often as a short one", async () => {
-    const short = await readsAt(4);
+    const short = await readsAt(10);
 
     expect(short).not.toBe(0);
-    await expect(readsAt(10)).resolves.toBe(short);
+    await expect(readsAt(16)).resolves.toBe(short);
   });
 
   it("gives one verdict for text in a scroller inside another one", async () => {

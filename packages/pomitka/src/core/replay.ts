@@ -79,6 +79,7 @@ import {
   outlines,
   TABLES,
   sizeOfPseudo,
+  tornOf,
 } from "./fills";
 import type { Free } from "./fills";
 import { focusRing } from "./focus-ring";
@@ -113,7 +114,7 @@ import { times, NATIVE_PROMISE, indexed } from "./native";
 import { leadingNumber } from "./number";
 import type { Fore, Painter } from "./order";
 import {
-  GAUGES,
+  isGauge,
   MEDIA,
   beforeEither,
   buriedUnder,
@@ -3694,6 +3695,32 @@ const torn = (el: Element, style: CSSStyleDeclaration): boolean =>
     style.clipPath !== "none" ||
     backdropOf(style) !== "none");
 
+const shredsOf = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  { ctx, frame }: Scene
+): readonly DOMRect[] | null => {
+  const parts =
+    frame === null ? (tornOf(el, style, true)?.parts ?? null) : null;
+
+  return parts !== null &&
+    el instanceof HTMLElement &&
+    !grouped(style) &&
+    !visibleShadow(style.boxShadow) &&
+    style.borderImageSource === "none" &&
+    !boxedPseudo(el, ctx, false, null) &&
+    split(style.backgroundImage).every(
+      (layer) => noImage(layer) || GRADIENT_LAYER.test(layer)
+    ) &&
+    split(style.backgroundAttachment).every((part) => part === "scroll") &&
+    parts.every(
+      ({ top, width }, at) =>
+        width > 0 && (at === 0 || top > (parts[at - 1]?.top ?? top))
+    )
+    ? parts
+    : null;
+};
+
 const marked = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -3796,7 +3823,7 @@ const gates = (
   backdropOf(style) === "none";
 
 const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
-  GAUGES.has(tagOf(el)) ||
+  isGauge(el) ||
   scene.request.native(el, style) ||
   cutFill(style) ||
   linedOver(style, rect, scene.reach) ||
@@ -3812,6 +3839,9 @@ const dropsBelow = ({ el, rect, style }: Node, scene: Scene): boolean =>
   roundHolds(style, rect, scene.reach) &&
   pinsWith(scene, el);
 
+const dropsInk = ({ el, style }: Node, scene: Scene): boolean =>
+  el === scene.el && casts(style) && !paintsBox(style);
+
 const unfit = (node: Node, scene: Scene): boolean => {
   const { el, style } = node;
 
@@ -3821,13 +3851,13 @@ const unfit = (node: Node, scene: Scene): boolean => {
     !(leveled(el, scene.frame) || spun(node, scene)) ||
     style.translate.split(" ").length > 2 ||
     oddShape(style, {
-      drops: dropsBelow(node, scene),
+      drops: dropsBelow(node, scene) || dropsInk(node, scene),
       gate: gates(el, style, scene) || idleMask(el, style, scene),
       soft: unscaled(scene) && !scene.inChain.has(el),
     }) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
-    torn(el, style)
+    (torn(el, style) && shredsOf(el, style, scene) === null)
   );
 };
 
@@ -6326,7 +6356,7 @@ const liftable = (node: Node, scene: Scene): boolean =>
   (node.style.display !== "inline" || node.el.getClientRects().length === 1);
 
 const lifterOf =
-  (node: Node, scene: Scene, facts: Facts) =>
+  (node: Node, scene: Scene, facts: Facts, drawn: DOMRect) =>
   (layer: Layer): Layer | null => {
     const { el, rect, style } = node;
     const reach = scene.raw ? viewOf() : scene.reach;
@@ -6349,7 +6379,12 @@ const lifterOf =
       return { ...layer, image: `url("${vector.data}")` };
     }
 
-    const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));
+    const shown = backdropIn(
+      el,
+      layer,
+      { reach, rect, spread: drawn !== rect, style },
+      wakeOf(scene)
+    );
 
     if (shown === "absent") {
       return { ...layer, image: "none" };
@@ -6388,8 +6423,8 @@ const lifterOf =
       origin: "border-box",
       repeat: "no-repeat",
       size: `${shown.width}px ${shown.height}px`,
-      x: `${shown.left + reach.left - rect.left}px`,
-      y: `${shown.top + reach.top - rect.top}px`,
+      x: `${shown.left + reach.left - drawn.left}px`,
+      y: `${shown.top + reach.top - drawn.top}px`,
     };
   };
 
@@ -6418,7 +6453,7 @@ const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
       node,
       facts,
       true,
-      liftable(node, scene) ? lifterOf(node, scene, facts) : null
+      liftable(node, scene) ? lifterOf(node, scene, facts, node.rect) : null
     ),
     ...edgesOf(style, false),
     ...columnUnder(node, scene),
@@ -7817,6 +7852,44 @@ const sheetNear = (node: Node, { raw, reach }: Scene): DOMRect => {
     : rect;
 };
 
+const shredded = (
+  { el, fore, group, style }: Node,
+  at: Point,
+  decl: readonly string[],
+  scene: Scene
+): string | null => {
+  const parts =
+    fore === null && !group && torn(el, style)
+      ? shredsOf(el, style, scene)
+      : null;
+
+  if (parts === null) {
+    return null;
+  }
+
+  const slip = slipFor(scene, el);
+  let wide = 0;
+  let html = "";
+  let past = 0;
+
+  for (const { width } of parts) {
+    wide += width;
+  }
+
+  for (const part of parts) {
+    const whole = new DOMRect(-past, 0, wide, part.height);
+
+    html += tagged(
+      [...placedAt(flatRect(part, null, slip), at), "overflow:hidden"],
+      tagged([...placedAt(whole, ORIGIN), ...decl], "")
+    );
+
+    past += part.width;
+  }
+
+  return html;
+};
+
 const drawnWhole = (
   node: Node,
   origin: Point,
@@ -7892,6 +7965,12 @@ const drawnWhole = (
     }
 
     decl.push(...clipOf(el, style));
+  }
+
+  const shreds = shredded(node, at, decl, scene);
+
+  if (shreds !== null) {
+    return `${open}${shreds}${close}`;
   }
 
   const tilt = tiltIn(node, scene);
@@ -9579,6 +9658,63 @@ const canvasLifts = (
   eachIs(style.backgroundClip, "border-box") &&
   !style.backgroundOrigin.includes("content-box");
 
+const canvasFill = ({ backgroundColor }: CSSStyleDeclaration): string =>
+  `<div style="${escaped(
+    `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${backgroundColor}`
+  )}"></div>`;
+
+const rasterOnly = (image: string): boolean => {
+  const url = soleUrl(image);
+
+  return (
+    image === "none" || (typeof url === "string" && vectorAt(url) === null)
+  );
+};
+
+const canvasSpreads = (
+  { style }: Node,
+  scene: Scene,
+  root: CSSStyleDeclaration
+): boolean =>
+  scene.frame === null &&
+  !scene.raw &&
+  !bordered(root) &&
+  !bordered(style) &&
+  !blendsLayers(style) &&
+  !style.backgroundOrigin.includes("content-box") &&
+  argsOfList(style.backgroundImage).every(rasterOnly);
+
+const spreadCanvas = (
+  node: Node,
+  scene: Scene,
+  facts: Facts,
+  { origin, root }: { origin: Point; root: CSSStyleDeclaration }
+): string => {
+  const { height, left, top, width } = scene.reach;
+  const drawn = new DOMRect(left, top, width, height);
+  const lift = lifterOf(node, scene, facts, drawn);
+  let read = canvasSpreads(node, scene, root);
+  const look = read
+    ? layersOf(node, facts, false, (layer) => {
+        const shown = lift(layer);
+
+        read &&= shown !== null;
+
+        return shown;
+      })
+    : [];
+
+  if (!read) {
+    facts.unknown += 1;
+
+    return UNKNOWN;
+  }
+
+  return (
+    canvasFill(node.style) + tagged([...placedAt(drawn, origin), ...look], "")
+  );
+};
+
 const canvasNode = (
   scene: Scene,
   facts: Facts,
@@ -9635,21 +9771,17 @@ const canvasNode = (
   }
 
   if (tiles === null) {
-    facts.unknown += 1;
-
-    return UNKNOWN;
+    return spreadCanvas(node, scene, facts, { origin, root });
   }
 
-  const fill = `<div style="${escaped(
-    `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${style.backgroundColor}`
-  )}"></div>`;
+  const fill = canvasFill(style);
 
   if (style.backgroundImage === "none") {
     return fill;
   }
 
   const lift = canvasLifts(node, scene, root)
-    ? lifterOf(node, scene, facts)
+    ? lifterOf(node, scene, facts, rect)
     : null;
   const blended = blendsLayers(style);
 

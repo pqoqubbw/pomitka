@@ -378,6 +378,79 @@ describe("live flash check", () => {
     expect(seen).toStrictEqual([]);
   });
 
+  it("measures a blinking pseudo-element by its own colors and box (graspop.be)", async () => {
+    const current = await run(`
+      <style>
+        .host { position: relative; width: 400px; height: 300px; background: #000 }
+        .host::after { content: ""; position: absolute; animation: blink 0.2s infinite }
+        #full::after { inset: 0; background: #fff }
+        #same::after { inset: 0; background: #000 }
+        #dot::after { top: 0; left: 0; width: 10px; height: 10px; background: #fff }
+        #cut { height: 20px; overflow: hidden }
+        #cut::after { top: 0; left: 0; width: 400px; height: 300px; background: #fff }
+        #photo::after { inset: 0; background: linear-gradient(#fff, #ccc) }
+        #none::after { content: none; inset: 0; background: #fff }
+        #clear { opacity: 0 }
+        #clear::after { inset: 0; background: #fff }
+        #two::before { content: ""; position: absolute; width: 10px; height: 10px; background: #fff; animation: blink 0.2s infinite }
+        #two::after { inset: 0; background: #fff }
+        #word::after { content: "WARNING"; position: static; font: 80px/300px Arial; background: #fff }
+        #tag::after { content: "REC"; position: static; font: 12px/20px Arial; background: #fff }
+        #sunk::after { inset: 0; z-index: -1; background: #fff }
+        #item { display: flex }
+        #item::after { position: static; flex: 1; z-index: -1; background: #fff }
+        #image::after { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='390' height='290'/%3E"); position: static; font-size: 2px; background: #fff }
+        #free { position: static; width: 0; height: 0; overflow: hidden }
+        #free::after { position: fixed; inset: 0; background: #fff }
+      </style>
+      ${[
+        "full",
+        "same",
+        "dot",
+        "cut",
+        "photo",
+        "none",
+        "clear",
+        "two",
+        "word",
+        "tag",
+        "sunk",
+        "item",
+        "image",
+        "free",
+      ]
+        .map((id) => `<div id="${id}" class="host"></div>`)
+        .join("")}
+    `);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual([
+        "free:certain:2.3.1:general",
+        "full:certain:2.3.1:general",
+        "image:review:2.3.1:general",
+        "photo:review:2.3.1:general",
+        "two:certain:2.3.1:general",
+        "word:review:2.3.1:general",
+      ]);
+  });
+
+  it("flags a toggled fade of an element with a small blinking dot", async () => {
+    const current = await run(`
+      <style>
+        #a { position: relative; transition: opacity 50ms }
+        #a::before { content: ""; position: absolute; width: 10px; height: 10px; background: #f00; animation: blink 0.2s infinite }
+      </style>
+      <div id="a" class="big"></div>
+    `);
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      el.style.opacity = String(step % 2 || 0.2);
+    });
+
+    expect(seen).toStrictEqual(["a:certain:2.3.1:general"]);
+  });
+
   it("flags a toggled fade on a page with a frame named timeline", async () => {
     const current = await run(
       '<div id="a" class="big" style="transition: opacity 50ms"></div><iframe name="timeline" title="t" sandbox srcdoc=""></iframe>'

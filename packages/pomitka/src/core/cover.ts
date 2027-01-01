@@ -18,6 +18,7 @@ import {
   attrOf,
   checkVisibilityOf,
   closestOf,
+  firstChildOf,
   flatClosestOf,
   flatParentOf,
   holdsFlat,
@@ -74,7 +75,7 @@ import {
   foreAbove,
   CLEAR,
   commonOf,
-  GAUGES,
+  isGauge,
   holdsSunk,
   isolates,
   MEDIA,
@@ -384,7 +385,7 @@ const paintsBox = (
 
   return (
     (media && !blank) ||
-    GAUGES.has(tagOf(el)) ||
+    isGauge(el) ||
     !CLEAR.has(s.backgroundColor) ||
     frosted(s) ||
     hasPicture(el, s) ||
@@ -890,6 +891,12 @@ const blocksClicks = (s: CSSStyleDeclaration): boolean =>
   s.pointerEvents !== "none" &&
   s.mixBlendMode === "normal";
 
+const pageAsleep = (): boolean => {
+  const body: Element | null = DOC.body(document);
+
+  return body !== null && getComputedStyle(body).pointerEvents === "none";
+};
+
 const shadeTones = (s: CSSStyleDeclaration): readonly Rgba[] => {
   if (s.backgroundImage.includes("-gradient(")) {
     return stopTones(s.backgroundImage) ?? [];
@@ -956,13 +963,21 @@ const lookOf = (el: Element, full: boolean): Look => {
     : "whole";
 };
 
+const alphaOf = (s: CSSStyleDeclaration): number =>
+  (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
+
+const dimsIdle = (s: CSSStyleDeclaration): boolean =>
+  s.position === "fixed" &&
+  s.mixBlendMode === "normal" &&
+  (alphaOf(s) >= SHADE || shadesAll(s)) &&
+  pageAsleep();
+
 const sheer = (s: CSSStyleDeclaration): boolean => {
   if (!fillsBox(s)) {
     return false;
   }
 
-  const alpha =
-    (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
+  const alpha = alphaOf(s);
 
   return (
     (alpha >= (blocksClicks(s) ? TRACE : FAINT) && alpha < 1) || shadesAll(s)
@@ -1033,7 +1048,9 @@ const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
     style: getComputedStyle(host, name),
   })).filter(
     ({ last, style }) =>
-      blocksClicks(style) && dimsAs(host, style) && !pulsesFore(host, last)
+      (blocksClicks(style) || dimsIdle(style)) &&
+      dimsAs(host, style) &&
+      !pulsesFore(host, last)
   );
   const by =
     fores.length > 0 && strengthOf(host) >= SHADE ? speakerFor(host) : null;
@@ -4792,7 +4809,7 @@ const touches = (
   return stirred;
 };
 
-type Travel = { up: number; down: number; sure: boolean };
+type Travel = { down: number; rest: number | null; up: number };
 
 const FREE_FLOW: ReadonlySet<string> = new Set(["visible", "clip"]);
 
@@ -4971,7 +4988,7 @@ const portOf = (
     bottom: top + node.clientHeight,
     moved: node.scrollTop,
     scroll: node.scrollHeight - node.clientHeight - node.scrollTop,
-    top,
+    top: top + (leadingNumber(s.paddingTop) || 0),
   };
 };
 
@@ -5030,7 +5047,10 @@ const pullOf = (margin: string): number =>
 
 const bareFrom = (el: Element, prev: Element | null): boolean => {
   for (let at = nodeBefore(el); at && at !== prev; at = nodeBefore(at)) {
-    if (at instanceof Text && at.data.trim() !== "") {
+    if (
+      (at instanceof Text && at.data.trim() !== "") ||
+      at instanceof HTMLBRElement
+    ) {
       return false;
     }
   }
@@ -5043,7 +5063,9 @@ const outOfFlow = (s: CSSStyleDeclaration): boolean =>
 
 const FROM_TOP: ReadonlySet<string> = new Set([
   "flex-start",
+  "flow-start",
   "normal",
+  "self-start",
   "start",
   "stretch",
 ]);
@@ -5096,51 +5118,312 @@ const roomyBefore = (el: Element): Element | null => {
   return prev;
 };
 
-type Home = { sure: boolean; top: number };
+type Home = { rest: number | null; top: number };
 
-const pulledTop = (el: Element, block: Element, pull: number): Home => {
-  const { top } = block.getBoundingClientRect();
-  const held = getComputedStyle(block);
-  const prev = sideBySide(el, held) ? null : roomyBefore(el);
+const topIn = (block: Element): number =>
+  block.getBoundingClientRect().top -
+  (viewportFlow(block) ? 0 : block.scrollTop);
 
-  if (prev !== null) {
-    const floor = flowFloor(el, block);
+const insideTop = (top: number, held: CSSStyleDeclaration): number =>
+  top +
+  leadingNumber(held.borderTopWidth) +
+  (leadingNumber(held.paddingTop) || 0);
 
-    return floor === null
-      ? { sure: false, top: top + pull }
-      : {
-          sure: true,
-          top:
-            floor +
-            leadingNumber(getComputedStyle(prev).marginBottom) +
-            (FLEXES.has(held.display) ? leadingNumber(held.rowGap) || 0 : 0) +
-            pull,
-        };
+const edgeKid = (el: Element, edge: "Bottom" | "Top"): Element | null => {
+  const last = edge === "Bottom";
+
+  for (
+    let kid = last ? el.lastChild : el.firstChild;
+    kid;
+    kid = last ? nodeBefore(kid) : nodeAfter(kid)
+  ) {
+    if (kid instanceof Text && kid.data.trim() !== "") {
+      return null;
+    }
+
+    if (kid instanceof Element && !takesNoRoom(kid, getComputedStyle(kid))) {
+      return kid;
+    }
   }
 
+  return null;
+};
+
+const MAX_HEM = 8;
+
+const freeHeight = (el: Element, s: CSSStyleDeclaration): boolean =>
+  ["", "auto", undefined].includes(s.aspectRatio) &&
+  typeof el.computedStyleMap === "function" &&
+  FREE_HEIGHTS.has(String(el.computedStyleMap().get("height")));
+
+const hemShut = (s: CSSStyleDeclaration, edge: "Bottom" | "Top"): boolean =>
+  !(s.display === "block" || s.display === "list-item") ||
+  !FREE_FLOW.has(s.overflowY) ||
+  leadingNumber(s[`border${edge}Width`]) > 0 ||
+  leadingNumber(s[`padding${edge}`]) > 0 ||
+  setApart(s);
+
+const inPlace = (s: CSSStyleDeclaration): boolean =>
+  s.float === "none" &&
+  s.display !== "contents" &&
+  holdsPlace(s) &&
+  unshifted(s);
+
+const hemOf = (el: Element, edge: "Bottom" | "Top"): number | null => {
+  const side = edge === "Top" ? "top" : "bottom";
+  let s = getComputedStyle(el);
+  let box = el.getBoundingClientRect();
+  let most = Math.max(0, leadingNumber(s[`margin${edge}`]) || 0);
+
+  for (let at = el, deep = 0; !hemShut(s, edge); deep += 1) {
+    const kid = edgeKid(at, edge);
+
+    if (kid === null) {
+      return most;
+    }
+
+    const inner = kid.getBoundingClientRect();
+    const style = getComputedStyle(kid);
+
+    if (
+      hidesKids(at) ||
+      deep === MAX_HEM ||
+      inner.height === 0 ||
+      !inPlace(style)
+    ) {
+      return null;
+    }
+
+    if (
+      !BLOCK_LEVEL.has(style.display) ||
+      Math.abs(inner[side] - box[side]) > SLACK
+    ) {
+      return most;
+    }
+
+    const hem = leadingNumber(style[`margin${edge}`]) || 0;
+
+    if (edge === "Bottom" && hem > most && !freeHeight(at, s)) {
+      return null;
+    }
+
+    most = Math.max(most, hem);
+    at = kid;
+    box = inner;
+    s = style;
+  }
+
+  return most;
+};
+
+const ROW_ONE: ReadonlySet<string> = new Set(["1", "auto"]);
+
+const startsHigh = (
+  s: CSSStyleDeclaration,
+  held: CSSStyleDeclaration
+): boolean => {
+  const { display, flexDirection, flexWrap } = held;
+  const aligned = s.alignSelf === "auto" ? held.alignItems : s.alignSelf;
+
+  if (!ITEMS_IN.has(display)) {
+    return (
+      inBlocks(s) &&
+      !setApart(held) &&
+      (FLOWS.has(display) ||
+        display === "inline-block" ||
+        (display === "table-cell" && held.verticalAlign === "top"))
+    );
+  }
+
+  if (s.order !== "0") {
+    return false;
+  }
+
+  if (!FLEXES.has(display)) {
+    return (
+      FROM_TOP.has(aligned) &&
+      FROM_TOP.has(held.alignContent) &&
+      ROW_ONE.has(s.gridRowStart)
+    );
+  }
+
+  return flexDirection.startsWith("column")
+    ? flexDirection === "column" && FROM_TOP.has(held.justifyContent)
+    : FROM_TOP.has(aligned) &&
+        (flexWrap === "nowrap" ||
+          (flexWrap === "wrap" && FROM_TOP.has(held.alignContent)));
+};
+
+const rowTop = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  held: CSSStyleDeclaration,
+  prev: Element
+): number | null => {
+  const before = getComputedStyle(prev);
+  const own = el.getBoundingClientRect();
+  const box = prev.getBoundingClientRect();
+  const rtl = held.direction === "rtl";
+  const apart = rtl ? box.left - own.right : own.left - box.right;
+  const between =
+    (rtl
+      ? leadingNumber(before.marginLeft) + leadingNumber(s.marginRight)
+      : leadingNumber(before.marginRight) + leadingNumber(s.marginLeft)) +
+    (leadingNumber(held.columnGap) || 0);
+  const lined = held.display.endsWith("grid")
+    ? held.gridAutoFlow === "row" && apart >= between - SLACK
+    : FLEXES.has(held.display) &&
+      held.flexDirection === "row" &&
+      Math.abs(apart - between) <= SLACK;
+
+  return lined &&
+    box.height > 0 &&
+    s.gridRowStart === "auto" &&
+    before.gridRowStart === "auto" &&
+    before.order === "0" &&
+    FROM_TOP.has(
+      before.alignSelf === "auto" ? held.alignItems : before.alignSelf
+    ) &&
+    holdsPlace(before) &&
+    unshifted(before)
+    ? box.top - leadingNumber(before.marginTop) + leadingNumber(s.marginTop)
+    : null;
+};
+
+const pastPrev = (
+  prev: Element,
+  held: CSSStyleDeclaration,
+  own: number,
+  under: number
+): number | null => {
+  const { marginBottom, marginTop } = getComputedStyle(prev);
+
+  if (ITEMS_IN.has(held.display)) {
+    return (
+      under +
+      leadingNumber(marginBottom) +
+      (leadingNumber(held.rowGap) || 0) +
+      own
+    );
+  }
+
+  if (prev.getBoundingClientRect().height === 0) {
+    return firstChildOf(prev) === null &&
+      Math.max(own, leadingNumber(marginBottom)) <= leadingNumber(marginTop)
+      ? under
+      : null;
+  }
+
+  const hem = hemOf(prev, "Bottom");
+
+  return hem === null ? null : under + Math.max(hem, own);
+};
+
+const outerSpan = (el: Element, s: CSSStyleDeclaration): number =>
+  el.getBoundingClientRect().width +
+  leadingNumber(s.marginLeft) +
+  leadingNumber(s.marginRight);
+
+const innerRoom = (block: Element, held: CSSStyleDeclaration): number =>
+  block.clientWidth -
+  leadingNumber(held.paddingLeft) -
+  leadingNumber(held.paddingRight);
+
+const besideFloat = (
+  el: Element,
+  block: Element,
+  s: CSSStyleDeclaration,
+  prev: Element
+): number | null => {
+  const before = getComputedStyle(prev);
+  const own = el.getBoundingClientRect();
+  const box = prev.getBoundingClientRect();
+
+  return before.float !== "none" &&
+    outerSpan(el, s) + outerSpan(prev, before) <=
+      innerRoom(block, getComputedStyle(block)) + SLACK &&
+    holdsPlace(before) &&
+    unshifted(before) &&
+    roomyBefore(prev) === null &&
+    (box.right <= own.left + SLACK || own.right <= box.left + SLACK)
+    ? box.top - leadingNumber(before.marginTop) + leadingNumber(s.marginTop)
+    : null;
+};
+
+const scaled = (el: Element): boolean =>
+  el instanceof HTMLElement &&
+  Math.abs(el.offsetWidth - el.getBoundingClientRect().width) > 1;
+
+const firstRest = (
+  block: Element,
+  held: CSSStyleDeclaration,
+  lead: number
+): number | null => {
   const fore = getComputedStyle(block, "::before");
   const plain = fore.content === "none" || outOfFlow(fore);
-  const clears = fore.display === "table" && leadingNumber(fore.height) === 0;
+  const clears =
+    fore.display === "table" &&
+    leadingNumber(fore.height) === 0 &&
+    !(leadingNumber(held.rowGap) > 0);
+
+  if (!(plain || clears)) {
+    return null;
+  }
+
+  const top = topIn(block);
+
+  return plain && joinsMargins(block, held) ? top : insideTop(top, held) + lead;
+};
+
+const homeRest = (
+  el: Element,
+  block: Element,
+  s: CSSStyleDeclaration,
+  under: number | null
+): number | null => {
+  const held = getComputedStyle(block);
+  const items = ITEMS_IN.has(held.display);
+  const beside = sideBySide(el, held);
+  const prev = beside ? null : roomyBefore(el);
 
   if (
     parentOf(el) !== block ||
-    !bareFrom(el, null) ||
-    !(plain || clears) ||
-    setApart(held)
+    s.clear !== "none" ||
+    !unshifted(s) ||
+    scaled(block)
   ) {
-    return { sure: false, top: top + pull };
+    return null;
   }
 
-  return {
-    sure: true,
-    top:
-      plain && joinsMargins(block, held)
-        ? top
-        : top +
-          leadingNumber(held.borderTopWidth) +
-          (leadingNumber(held.paddingTop) || 0) +
-          pull,
-  };
+  if (s.display === "table-cell" && held.display === "table-row") {
+    return topIn(block);
+  }
+
+  if (!items && s.float !== "none" && prev !== null) {
+    return bareFrom(el, prev) ? besideFloat(el, block, s, prev) : null;
+  }
+
+  if (!startsHigh(s, held) || !(beside || bareFrom(el, prev))) {
+    return null;
+  }
+
+  const own = items
+    ? Math.max(0, leadingNumber(s.marginTop))
+    : hemOf(el, "Top");
+
+  if (own === null) {
+    return null;
+  }
+
+  const pull = pullOf(s.marginTop);
+
+  if (prev !== null) {
+    return under === null
+      ? rowTop(el, s, held, prev)
+      : pastPrev(prev, held, own, under + pull);
+  }
+
+  return firstRest(block, held, own + pull);
 };
 
 const homeFloor = (
@@ -5148,27 +5431,24 @@ const homeFloor = (
   block: Element,
   s: CSSStyleDeclaration
 ): Home => {
-  const { top } = block.getBoundingClientRect();
+  const top = topIn(block);
   const pull = pullOf(s.marginTop);
-
-  if (pull < 0) {
-    return pulledTop(el, block, pull);
-  }
+  const under = s.bottom === "auto" ? flowFloor(el, block) : null;
 
   return {
-    sure: true,
-    top:
-      s.bottom === "auto" && leadingNumber(s.marginTop) >= 0
-        ? Math.max(top, flowFloor(el, block) ?? top)
-        : top,
+    rest: homeRest(el, block, s, under),
+    top: Math.max(top, under ?? top) + pull,
   };
 };
+
+const roamsIn = (el: Element, block: Element): Element =>
+  displayOf(el) === "table-cell" ? (closestOf(el, "table") ?? block) : block;
 
 const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const around = portAround(pin, outer);
 
   if (around === null || around === "still") {
-    return around === null ? null : { down: 0, sure: true, up: 0 };
+    return around === null ? null : { down: 0, rest: 0, up: 0 };
   }
 
   const { block, port } = around;
@@ -5179,6 +5459,16 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const { scroll } = port;
   const room = range.bottom - own.bottom - pullOf(style.marginBottom);
   const home = homeFloor(pin.el, block, style);
+  const held =
+    top === "auto" ? -Infinity : port.top + leadingNumber(top) - port.moved;
+  const last = roamsIn(pin.el, block).getBoundingClientRect().bottom;
+  const rest =
+    home.rest === null
+      ? null
+      : Math.max(
+          home.rest,
+          Math.min(held, last - range.bottom + own.top + room)
+        );
 
   return {
     down: Math.max(
@@ -5187,7 +5477,7 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
         ? room
         : Math.min(room, scroll + leadingNumber(top) - own.top + port.top)
     ),
-    sure: home.sure,
+    rest: rest === null ? null : Math.min(0, rest - own.top),
     up: Math.min(0, home.top - own.top),
   };
 };
@@ -6736,7 +7026,7 @@ const flowsDown = (s: CSSStyleDeclaration): boolean =>
   FLOWS.has(s.display) ||
   (s.display === "flex" &&
     s.flexDirection === "column" &&
-    ["flex-start", "normal", "start"].includes(s.justifyContent));
+    FROM_TOP.has(s.justifyContent));
 
 const PLAIN_ORDER = "0";
 const MAX_STACK = 20;
@@ -7861,39 +8151,6 @@ const tapsShut = (el: Element, ctx: RuleContext): boolean =>
     return closed;
   });
 
-const startsFlex = (s: CSSStyleDeclaration): boolean =>
-  (s.display === "flex" || s.display === "inline-flex") &&
-  s.flexDirection === "column" &&
-  (s.justifyContent === "normal" || s.justifyContent === "flex-start");
-
-const restOf = (el: Element): number | null => {
-  const block = parentOf(el);
-  const s = getComputedStyle(el);
-
-  if (block === null || s.bottom !== "auto" || leadingNumber(s.marginTop) < 0) {
-    return null;
-  }
-
-  const lift = Math.max(0, leadingNumber(s.top)) + leadingNumber(s.marginTop);
-  const b = getComputedStyle(block);
-
-  for (let prev = previousSiblingOf(el); prev; prev = previousSiblingOf(prev)) {
-    const p = getComputedStyle(prev);
-
-    if (takesNoRoom(prev, p)) {
-      continue;
-    }
-
-    return !FLOWS.has(b.display) || flowFloor(el, block) === null
-      ? null
-      : lift + leadingNumber(p.marginBottom);
-  }
-
-  return FLOWS.has(b.display) || startsFlex(b)
-    ? lift + leadingNumber(b.borderTopWidth) + leadingNumber(b.paddingTop)
-    : null;
-};
-
 const clearPath = (
   index: Index,
   {
@@ -7936,10 +8193,10 @@ const clearPath = (
     return true;
   }
 
-  const rest = rests ? restOf(root) : null;
-
   return (
-    rest !== null && clear(reach.top + range.up, reach.height + rest, true)
+    rests &&
+    range.rest !== null &&
+    clear(reach.top + range.rest, reach.height, true)
   );
 };
 
@@ -8091,7 +8348,7 @@ const stickyRest = (pin: Pinned, outer: Element | null): number | null => {
   if (style.bottom === "auto") {
     const range = travelOf(pin, outer);
 
-    return range?.sure === true ? range.up : null;
+    return range?.rest ?? null;
   }
 
   if (style.top !== "auto" || !style.bottom.endsWith("px")) {

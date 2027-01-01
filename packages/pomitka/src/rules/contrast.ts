@@ -269,12 +269,14 @@ import {
   commonOf,
   appleEngine,
   CLEAR,
-  GAUGES,
+  inkParent,
+  isGauge,
   MEDIA,
   foreAbove,
   flowsInline,
   isolates,
   paintsAbove,
+  paintsBefore,
   paintsBelow,
   paintsBetween,
   paintsOver,
@@ -2993,7 +2995,9 @@ const clearsInPort = (
     y: y === null ? null : y.port,
   });
 
-const UNFOLDS = "button, [role=button], summary";
+const UNFOLDS = "button, [role=button], summary, [aria-expanded]";
+
+const UNFOLD_GAP = 24;
 
 const UNFOLD_LEVELS = 3;
 
@@ -3012,7 +3016,7 @@ const unfoldsAt = (node: Element, box: DOMRect): boolean => {
         rect.right > box.left &&
         rect.left < box.right &&
         center > middle &&
-        rect.top <= box.bottom
+        rect.top <= box.bottom + UNFOLD_GAP
       );
     });
 
@@ -7583,6 +7587,46 @@ const seatOf = (
     : { box, line: null };
 };
 
+const runOf = (
+  node: Element,
+  seat: DOMRect | null,
+  text: DOMRect,
+  style: CSSStyleDeclaration
+): { box: DOMRect | null; text: DOMRect } => {
+  const { backgroundImage, writingMode } = style;
+
+  if (
+    seat === null ||
+    style.display !== "inline" ||
+    !backgroundImage.includes("gradient(") ||
+    style.getPropertyValue("box-decoration-break") === "clone" ||
+    style.getPropertyValue("-webkit-box-decoration-break") === "clone"
+  ) {
+    return { box: seat, text };
+  }
+
+  const parts = [...node.getClientRects()];
+
+  if (parts.length <= 1) {
+    return { box: seat, text };
+  }
+
+  if (backgroundImage.includes("url(") || writingMode !== "horizontal-tb") {
+    return { box: null, text };
+  }
+
+  let width = 0;
+
+  for (const part of parts) {
+    width += part.width;
+  }
+
+  return {
+    box: new DOMRect(seat.left, seat.top, width, seat.height),
+    text: new DOMRect(seat.left, text.top, width, text.height),
+  };
+};
+
 const NOTHING: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
 const laysUnder = (
@@ -7623,7 +7667,8 @@ const hullOf = (
       : placeOf(node, ctx),
     style
   );
-  const hull = hullAt(style, box, sweptText(chain, node, text, ctx), ctx, line);
+  const run = runOf(node, box, sweptText(chain, node, text, ctx), style);
+  const hull = hullAt(style, run.box, run.text, ctx, line);
 
   return hull !== null && leaves(chain, node, text, ctx)
     ? [...hull, NOTHING]
@@ -8703,10 +8748,20 @@ const stands = (fg: Rgba, tone: Rgba, need: number): boolean =>
 const lightens = (fg: Rgba, tone: Rgba): boolean =>
   luminance(inkedOver(fg, tone)) > luminance(tone);
 
+const dropsBy = ({ filter }: CSSStyleDeclaration): string[] =>
+  DROP_ONLY.test(filter)
+    ? [...filter.matchAll(DROPS)].map((match) => match.groups?.args ?? "")
+    : [];
+
+const castsBy = (style: CSSStyleDeclaration): string =>
+  [castBy(style), ...dropsBy(style)]
+    .filter((part) => part !== "none")
+    .join(",") || "none";
+
 const castsOf = (sample: Sample): Rgba[] | null =>
-  castBy(sample.style) === "none"
+  castsBy(sample.style) === "none"
     ? []
-    : (shadowsOf(castBy(sample.style))
+    : (shadowsOf(castsBy(sample.style))
         ?.filter(({ color }) => color.a > 0)
         .map(({ color }) => ({ ...color, a: 1 })) ?? null);
 
@@ -9396,7 +9451,8 @@ const touches = (
 
   return (
     intersects(rect, text) &&
-    !imageMisses(style, rect, text, null, tornOf(node, style, false))
+    (MEDIA_TAGS.has(tagOf(node)) ||
+      !imageMisses(style, rect, text, null, tornOf(node, style, false)))
   );
 };
 
@@ -9705,7 +9761,7 @@ const unreadHolds = (
   }: { away: boolean; clear: boolean; ctx: RuleContext; text: DOMRect }
 ): boolean => {
   const apart = !away && !touches(node, style, text, ctx);
-  const behind = away ? null : veiledHolds(node, judge, ctx);
+  const behind = veiledHolds(node, judge, ctx);
 
   if (judge.fails) {
     return (clear && apart) || behind === false;
@@ -11013,7 +11069,7 @@ const tintsOver = (node: Element, judge: Judge, ctx: RuleContext): Layer[] => {
   let washed = Number.POSITIVE_INFINITY;
 
   for (
-    let at: Element | null = judge.el;
+    let at: Element | null = inkParent(judge.el);
     at !== null &&
     at !== judge.floor &&
     (!holdsFlat(at, node) || buriedUnder(node, at));
@@ -11683,7 +11739,7 @@ const drawnBeside = (
     still: boolean;
   }
 ): boolean | null => {
-  if (GAUGES.has(tagOf(node)) || drawnNatively(node, style)) {
+  if (isGauge(node) || drawnNatively(node, style)) {
     return false;
   }
 
@@ -12416,6 +12472,7 @@ const groundTone = (
       (item) =>
         paintless(readLayer(item, ctx)) ||
         onCanvas(item, ctx) ||
+        (holdsFlat(item, node) && paintsBefore(item, node)) ||
         paintsAbove(node, item)
     ) &&
     tintsOver(node, judge, ctx).length === 0
@@ -13549,6 +13606,41 @@ const cloakHolds = (judge: Judge, pile: Pile, ctx: RuleContext): boolean => {
   );
 };
 
+const RANGED: { back: Rgba | null; ink: Rgba | null; ratio: number } = {
+  back: null,
+  ink: null,
+  ratio: 0,
+};
+
+const noteRange = (inks: readonly Rgba[], backs: readonly Rgba[]): void => {
+  for (const [at, back] of indexed(backs)) {
+    const ink = inks[at] ?? back;
+    const ratio = contrastRatio(ink, back);
+
+    if (RANGED.back === null || ratio > RANGED.ratio) {
+      RANGED.back = back;
+      RANGED.ink = ink;
+      RANGED.ratio = ratio;
+    }
+  }
+};
+
+const notePile = (
+  spread: typeof mixedOver,
+  base: Rgba,
+  { fg, need }: Judge,
+  { backs, fade, lids }: Pile
+): void => {
+  const beneath = spread([base, base], backs);
+  const ink = fadeBy(fg, fade);
+  const seen = spread(beneath, lids);
+  const inks = spread([onto(ink, beneath[0]), onto(ink, beneath[1])], lids);
+
+  if (seen.every((back, at) => contrastRatio(inks[at] ?? back, back) < need)) {
+    noteRange(inks, seen);
+  }
+};
+
 const pileHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -13584,13 +13676,16 @@ const pileHolds = (
     return false;
   }
 
-  if (pile.sheets === 1 && !sheet.swings && !sheet.several) {
-    return true;
+  const plain = pile.sheets === 1 && !sheet.swings && !sheet.several;
+  const spread = [mixedOver, stackedOver].find(
+    (way) => heldBy(way, base, fg, pile, need) === !fails
+  );
+
+  if (fails && (plain || spread !== undefined)) {
+    notePile(spread ?? mixedOver, base, judge, pile);
   }
 
-  return [mixedOver, stackedOver].some(
-    (spread) => heldBy(spread, base, fg, pile, need) === !fails
-  );
+  return plain || spread !== undefined;
 };
 
 const steadyTo = (from: Element, a: Element, b: Element): boolean => {
@@ -13613,19 +13708,6 @@ const steadyTo = (from: Element, a: Element, b: Element): boolean => {
   return true;
 };
 
-const RANGED: { back: Rgba | null; ratio: number } = { back: null, ratio: 0 };
-
-const noteRange = (inks: readonly Rgba[], backs: readonly Rgba[]): void => {
-  for (const [at, back] of indexed(backs)) {
-    const ratio = contrastRatio(inks[at] ?? back, back);
-
-    if (RANGED.back === null || ratio > RANGED.ratio) {
-      RANGED.back = back;
-      RANGED.ratio = ratio;
-    }
-  }
-};
-
 const rangedOf = (found: Finding | null): Finding | null =>
   found?.tier !== "certain" ||
   RANGED.back === null ||
@@ -13636,6 +13718,7 @@ const rangedOf = (found: Finding | null): Finding | null =>
         data: {
           ...found.data,
           bg: toCss(RANGED.back),
+          ...(RANGED.ink === null ? {} : { fg: toCss(RANGED.ink) }),
           ratio: Math.floor(RANGED.ratio * CENTS) / CENTS,
         },
       };
@@ -14046,7 +14129,7 @@ const linesAside = (
     paintsBox(style) ||
     outlines(style) ||
     MEDIA_TAGS.has(tagOf(node)) ||
-    GAUGES.has(tagOf(node)) ||
+    isGauge(node) ||
     hasOwnText(node) ||
     !mayHavePseudos(node, ctx)
   ) {
@@ -16389,12 +16472,13 @@ const laneOver = (
   ctx: RuleContext
 ): Course | null => {
   const words = wordsRect(el);
+  const from = inkParent(el);
   let low = words.left;
   let high = words.right;
   let rider: Element | null = null;
 
   for (
-    let at: Element | null = el;
+    let at: Element | null = from;
     at !== null && !holdsFlat(at, ground);
     at = flatParentOf(at)
   ) {
@@ -16424,7 +16508,8 @@ const laneOver = (
     }
   }
 
-  const whole = rider === null && low <= words.left && high >= words.right;
+  const whole =
+    from === el && rider === null && low <= words.left && high >= words.right;
 
   return Number.isFinite(low) && Number.isFinite(high) && high > low && !whole
     ? { rect: new DOMRect(low, words.top, high - low, words.height), rider }
@@ -16526,7 +16611,9 @@ const clearOnGround = (
     return false;
   }
 
-  const harmless = othersHold({ ...judge, base: () => tone }, ctx);
+  const holds = othersHold({ ...judge, base: () => tone }, ctx);
+  const harmless: typeof holds = (node, ...rest) =>
+    (sample.from === el || !paintsAbove(node, el)) && holds(node, ...rest);
 
   return (
     !underOthers(sample.from, wordsRect(el), ctx, harmless, false, true) &&
@@ -16569,7 +16656,7 @@ const onGround = (
 };
 
 const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
-  visibleShadow(castBy(sample.style)) &&
+  visibleShadow(castsBy(sample.style)) &&
   (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx), ctx));
 
 const replayable = (
@@ -16955,7 +17042,7 @@ const castUnseen = (
   sample: Sample,
   { worst }: Outcome,
   need: number
-): boolean => visibleShadow(castBy(sample.style)) && worst < need;
+): boolean => visibleShadow(castsBy(sample.style)) && worst < need;
 
 const ownFailure = (
   el: Element,

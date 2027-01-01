@@ -57,6 +57,41 @@ const BLACK =
 const pagePicture = (background: string): string =>
   `<style>body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: ${background}; }</style>`;
 
+const gallery = (label: string, verdict: string): string => `
+  <div style="position: relative; width: 300px; height: 120px; background: #fff">
+    <div style="display: flex; overflow-x: auto; height: 120px">
+      <img alt="" src="${BLACK}" style="flex: none; width: 300px; height: 120px"><img alt="" src="${BLACK}" style="flex: none; width: 300px; height: 120px">
+    </div>
+    <span style="position: absolute; left: 0; bottom: 20px; z-index: 2; padding: 4px 8px; font: 600 12px/16px Arial; ${label}" ${verdict}>Online price</span>
+  </div>`;
+
+const MOVING =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10'%3E%3Canimate attributeName='y' values='0;1' dur='1s' repeatCount='indefinite'/%3E%3C/rect%3E%3C/svg%3E";
+
+const SPINNER =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20' fill='%23ccc'/%3E%3C/svg%3E";
+
+const photoCard = (color: string): string => `
+  <div style="position: relative; width: 300px; height: 160px; background: #fff">
+    <img alt="" src="${MOVING}" style="display: block; width: 300px; height: 160px; background: url(&quot;${SPINNER}&quot;) center no-repeat">
+    <p style="${TYPE}; position: absolute; left: 20px; bottom: 20px; color: ${color}" ${UNSURE}>Last minute</p>
+  </div>`;
+
+const imageButton = (color: string): string => `
+  <div style="position: relative; width: 300px; height: 160px; background: #fff">
+    <input type="image" alt="Search" src="${BLACK}" style="position: absolute; inset: 0; width: 300px; height: 160px">
+    <p style="${TYPE}; position: absolute; left: 20px; bottom: 20px; color: ${color}" ${UNSURE}>Last minute</p>
+  </div>`;
+
+const badge = (color: string, label = ""): string => `
+  <style>@keyframes float { to { transform: translateY(-5px) } }</style>
+  <div style="animation: float 2s infinite alternate; width: 110px; margin: 40px">
+    <div style="position: relative; display: grid; place-items: center; width: 110px; height: 110px; overflow: hidden; transform: rotate(-24deg)">
+      <div style="position: absolute; inset: 0; background: ${color}; clip-path: circle(50%)"></div>
+      <div class="badge" style="position: relative; font: 700 13px/29px Arial; color: #fff; ${label}">Kids</div>
+    </div>
+  </div>`;
+
 const inner = (verdict: string): string =>
   `<div style="height: 100px; overflow: auto"><p style="${TYPE}; color: #999" ${verdict}>Our policy on privacy</p><div style="height: 400px"></div></div>`;
 
@@ -121,6 +156,20 @@ const CASES: Record<string, string> = {
     <p style="${TYPE}; color: #111" ${UNREAD}>We keep your data safe</p>`,
   "a page picture from a host that gives no answer": `${pagePicture("url(https://pictures.invalid/page.png) no-repeat")}
     <p style="${TYPE}; color: #999" ${UNSURE}>Our policy on privacy</p>`,
+  "eliteperfumes.cl: a label whose plate is dark enough for any photo of the gallery under it":
+    gallery("background: rgba(0, 0, 0, 0.72); color: #fff", PASSES),
+  "a label whose plate is too pale for any photo of the gallery under it":
+    gallery("background: rgba(255, 255, 255, 0.8); color: #aaa", FAILS),
+  "a label whose thin plate lets the gallery decide": gallery(
+    "background: rgba(0, 0, 0, 0.3); color: #fff",
+    UNSURE
+  ),
+  "invia.cz: pale text on a photo that has a small loading picture behind it":
+    photoCard("#fff"),
+  "dark text on a photo that has a small loading picture behind it":
+    photoCard("#111"),
+  "pale text on an image button": imageButton("#999"),
+  "dark text on an image button": imageButton("#111"),
   "a broken page picture over a dark fill": `${pagePicture("#000 url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(UNSURE)}`,
   "a dark page picture that loads": `${pagePicture(`url("${BLACK}") 0 0 / 100% 100%`)}
@@ -307,6 +356,35 @@ describe("contrast on real pages, part seven", () => {
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reports the color of a turned badge, not the page behind it (pampili.com.br)", async () => {
+    document.body.innerHTML = badge("rgb(226, 84, 152)");
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ data, tier }) => [
+        tier,
+        data?.bg,
+        data?.ratio,
+      ])
+    ).toStrictEqual([["certain", "rgb(226 84 152)", 3.52]]);
+  });
+
+  it("reports the faded color of a label on a turned badge", async () => {
+    document.body.innerHTML = badge("#111", "opacity: 0.35");
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ data, tier }) => [
+        tier,
+        data?.fg,
+        data?.bg,
+        data?.ratio,
+      ])
+    ).toStrictEqual([["certain", "rgb(100 100 100)", "rgb(17 17 17)", 3.2]]);
   });
 
   it("ignores pictures that meet a text only until their section is laid out (energievergelijk.nl)", async () => {

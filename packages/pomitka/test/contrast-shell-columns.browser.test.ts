@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const FLOOR = "#0b0f0c";
@@ -24,6 +24,9 @@ const picture = (left: string, right: string): string => {
 
   return canvas.toDataURL("image/png");
 };
+
+const plate = (color: string, more = ""): string =>
+  `<div style="position: absolute; inset: 0; background: ${color}; ${more}"></div>`;
 
 const link = (top: number, expects: string): string =>
   `<a href="#p${top}" style="position: absolute; left: 12px; top: ${top}px; font: 14px/20px Arial; color: #9ea3a2" ${expects}>Checkbox</a>`;
@@ -271,6 +274,237 @@ describe("text in the columns and bars of a docs page", () => {
         ({ el, tier }) => `${el.textContent}:${tier}`
       )
     ).toStrictEqual(["Send:certain"]);
+  });
+
+  it.each([
+    [
+      "at the end of a grid",
+      "display: grid",
+      "align-self: end; margin-bottom: 40px",
+      "",
+    ],
+    [
+      "in the second row of a grid",
+      "display: grid",
+      "",
+      '<div style="height: 300px"></div>',
+    ],
+    [
+      "under the padding of its section",
+      "box-sizing: border-box; padding-top: 320px",
+      "",
+      "",
+    ],
+    [
+      "below the margin of a paragraph inside the block before it",
+      "",
+      "",
+      '<div><p style="height: 100px; margin: 0 0 220px"></p></div>',
+    ],
+    [
+      "below a margin in a flex row",
+      "display: flex; align-items: flex-start",
+      "margin-top: 320px",
+      "",
+    ],
+  ])(
+    "judges a sticky caption %s on the banner it rests on (nerogiardini.it)",
+    async (_name, wrap, place, before) => {
+      document.body.innerHTML = `
+        <div style="background: #fff; height: 2600px">
+          <section style="position: relative; height: 600px; ${wrap}">
+            ${before}
+            <div style="position: absolute; inset: 300px 0 0; background: #111"></div>
+            <div style="position: sticky; top: 40px; height: 40px; ${place}"><p style="margin: 0; font: 16px/24px Arial; color: #fff">Borse Donna</p><p style="margin: 0; font: 16px/24px Arial; color: #444">Acquista</p></div>
+          </section>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      const verdicts: string[][] = [];
+
+      for (const top of [0, 380, 1400]) {
+        window.scrollTo(0, top);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+
+        verdicts.push(
+          [...engine.issues.values()].map(
+            ({ el, tier }) => `${el.textContent}:${tier}`
+          )
+        );
+      }
+
+      window.scrollTo(0, 0);
+
+      const want = REPLAYS
+        ? ["Acquista:certain"]
+        : ["Borse Donna:review", "Acquista:review"];
+
+      expect(verdicts).toStrictEqual([want, want, want]);
+    }
+  );
+
+  it.each([
+    [
+      "a block of fixed height that keeps a margin inside",
+      "position: relative",
+      '<div style="height: 200px"><p style="height: 24px; margin: 0 0 48px"></p></div>',
+    ],
+    [
+      "a clearfix row that ends in a paragraph",
+      "position: relative",
+      '<style>.row::after { content: ""; display: table; }</style><div class="row"><p style="height: 152px; margin: 0 0 48px"></p></div>',
+    ],
+    [
+      "a block that its last child fills",
+      "position: relative",
+      '<div style="height: 200px"><p style="height: 100%; margin: 0 0 48px"></p></div>',
+    ],
+    [
+      "a list whose last paragraph has a margin",
+      "position: relative",
+      '<ul style="margin: 0"><li><p style="height: 140px; margin: 0 0 60px"></p></li></ul>',
+    ],
+    [
+      "a header whose floats hang out",
+      "position: relative",
+      '<div><div style="float: left; width: 90px; height: 200px"></div></div>',
+      "0; clear: both",
+    ],
+    [
+      "a column on the flex line above",
+      "position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start",
+      '<div style="flex: 0 0 50%; height: 200px"></div>',
+      "0; flex: 0 0 50%; margin-left: 50%",
+    ],
+    [
+      "the padding of its own scroller, held below it",
+      "position: relative; box-sizing: border-box; height: 400px; padding-top: 100px; overflow: auto",
+      "",
+      "100px",
+    ],
+    [
+      "nothing, held below the top from the start",
+      "position: relative",
+      "",
+      "200px",
+    ],
+    [
+      "the padding of its own scroller",
+      "position: relative; box-sizing: border-box; height: 400px; padding-top: 200px; overflow: auto",
+      "",
+    ],
+  ])(
+    "never passes a failing sticky caption after %s, wherever the check starts",
+    async (_name, wrap, before, top = "0") => {
+      document.body.innerHTML = `
+        <div style="background: #fff; height: 3000px">
+          <section style="height: 1400px; ${wrap}">
+            <div style="position: absolute; inset: 180px 0 auto; height: 65px; background: #111"></div>
+            ${before}
+            <div style="position: sticky; top: ${top}"><p style="margin: 0; font: 16px/24px Arial; color: #444">Acquista</p></div>
+            <div style="height: 1000px"></div>
+          </section>
+        </div>`;
+
+      const caught: boolean[] = [];
+
+      for (const y of [0, 700]) {
+        window.scrollTo(0, y);
+        document.querySelector("section")?.scrollTo(0, y);
+        // eslint-disable-next-line no-await-in-loop
+        engine = await audit("aa", [contrast]);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+
+        caught.push(
+          [...engine.issues.values()].some(
+            ({ el }) => el.textContent === "Acquista"
+          )
+        );
+
+        engine.stop();
+      }
+
+      window.scrollTo(0, 0);
+
+      expect(caught).toStrictEqual([true, true]);
+    }
+  );
+
+  it("judges a sticky header cell where its table holds it from the start", async () => {
+    document.body.innerHTML = `
+      <div style="position: absolute; inset: 64px 0 auto; height: 30px; background: #111"></div>
+      <table style="position: relative; border-spacing: 0; font: 16px/24px Arial">
+        <thead><tr><th style="position: sticky; top: 64px; padding: 0; color: #444">Price</th></tr></thead>
+        <tbody><tr><td style="height: 2000px"></td></tr></tbody>
+      </table>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ el }) => el.textContent)
+    ).toStrictEqual(["Price"]);
+  });
+
+  it("never fails white text on a band below a float that hangs out of the block before it", async () => {
+    document.body.innerHTML = `
+      <section style="position: relative; height: 1300px; font: 16px/24px Arial">
+        <div style="position: absolute; inset: 221px 0 auto; height: 54px; background: #111"></div>
+        <div><div style="height: 200px"></div><a style="float: left">x</a></div>
+        <div style="position: sticky; top: 0; clear: both"><p style="margin: 0; color: #fff">White</p></div>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].filter(({ tier }) => tier === "certain")
+    ).toStrictEqual([]);
+  });
+
+  it("lays a label its component slots over a colored plate above that plate (thuiskompas.nl)", async () => {
+    const buttons = {
+      dark: [plate("#111"), ""],
+      faded: [plate("#111", "width: 40px"), ""],
+      striped: [plate("#111"), plate("#fff", "width: 40px")],
+      teal: [plate("#03a0ab"), ""],
+    };
+
+    document.body.replaceChildren(
+      ...Object.entries(buttons).map(([name, [under = "", over = ""]]) => {
+        const host = document.createElement("div");
+
+        host.style.cssText =
+          "width: 200px; margin: 20px; background: #fff; font: 600 16px/24px Arial";
+
+        host.textContent = name;
+
+        host
+          .attachShadow({ mode: "open" })
+          .append(
+            document
+              .createRange()
+              .createContextualFragment(
+                `<a href="#x" style="position: relative; display: block; color: #fff">${under}<div style="position: relative"><slot></slot></div>${over}</a>`
+              )
+          );
+
+        return host;
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(
+        ({ data, el, tier }) =>
+          `${el.textContent}:${tier}${tier === "certain" ? ` ${data?.ratio}` : ""}`
+      )
+    ).toStrictEqual(["faded:review", "striped:review", "teal:certain 3.17"]);
   });
 
   it("does not let a closed code sample cover the text after it, and checks it once open (element-plus.org)", async () => {

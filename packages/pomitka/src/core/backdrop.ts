@@ -705,12 +705,17 @@ const sourceOf = (
 ): CanvasImageSource | "sampling" | null =>
   foreign(url) ? copyOf({ referrer: "", url }, bitmap, wake) : image;
 
-type Place = { rect: Box; reach: Box; style: CSSStyleDeclaration };
+type Place = {
+  rect: Box;
+  reach: Box;
+  spread?: boolean;
+  style: CSSStyleDeclaration;
+};
 
 const placeOf = (
   layer: Layer,
   { naturalHeight, naturalWidth }: HTMLImageElement,
-  { rect, reach, style }: Place,
+  { rect, reach, spread = false, style }: Place,
   still: () => boolean
 ): { axes: readonly [Axis, Axis]; region: Box } | "absent" | null => {
   const shifted = {
@@ -720,8 +725,8 @@ const placeOf = (
     width: rect.width,
   };
   const area = boxIn(shifted, style, layer.origin);
-  const clip = boxIn(shifted, style, layer.clip);
   const frame = { height: reach.height, left: 0, top: 0, width: reach.width };
+  const clip = spread ? frame : boxIn(shifted, style, layer.clip);
 
   if (
     naturalWidth === 0 ||
@@ -763,9 +768,10 @@ type Unready = Exclude<Backdrop, Picture>;
 const laidIn = (
   el: Element,
   layer: Layer,
-  { rect, reach, style }: Place,
+  place: Place,
   wake?: () => void
 ): Laid | Unready | null => {
+  const { style } = place;
   const url = soleUrl(layer.image);
 
   if (
@@ -794,9 +800,7 @@ const laidIn = (
     return bitmap === undefined ? "sampling" : null;
   }
 
-  const placed = placeOf(layer, image, { reach, rect, style }, () =>
-    unposedUp(el, style)
-  );
+  const placed = placeOf(layer, image, place, () => unposedUp(el, style));
 
   if (placed === null || placed === "absent") {
     return placed;

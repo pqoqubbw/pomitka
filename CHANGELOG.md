@@ -486,6 +486,22 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Contrast of text in a fixed bar no longer depends on a cookie dialog elsewhere in the window. The text got a question before, or a failure that named the wrong background and ratio.
 - `contrast` no longer passes text in a fixed bar when an absolutely positioned box in another fixed layer leaves its scrolling parent and covers the text. It asks for a look instead.
 - On pages that use `content-visibility: auto` without a size, as WP Rocket does, `contrast` no longer asks about text that overlaps a picture from another section only because the browser has not laid out the sections yet. Those questions went away after a scroll.
+- `contrast` reads a page background picture below the first screen as well. On pages with `html { height: 100% }` and a picture on `body`, text further down got a question, because the browser repeats the picture past the root element.
+- The flash check measures a blinking `::before` or `::after` by its own colors and size. It used the colors and size of the element it belongs to.
+- A link or button whose only content is a picture from CSS, such as `content: url(pdf.gif)`, now fails for its missing name. It used to get a question.
+- `contrast` reads the photo under text that has a `drop-shadow()` filter, such as `drop-shadow-md` in Tailwind. White text with a dark drop shadow over a dark photo now passes. It always got a question before.
+- `contrast` measures inline text whose background breaks over several lines, such as a gradient underline or a marker pen under a long link. It was asked about as soon as the text wrapped. bpb.de went from 25 questions to 2.
+- `contrast` asks once about a page that a pseudo-element dims behind a cookie banner when the page takes no clicks meanwhile (`pointer-events: none` on `body`). On anglingdirect.co.uk 582 texts failed for the dimmed colors until the banner was closed.
+- `contrast` passes or fails a label whose half-transparent plate settles the contrast on its own, also when the photos under it sit in a gallery that scrolls sideways. On eliteperfumes.cl such labels got 58 questions.
+- `contrast` reads a sideways gradient behind text that wraps along the joined lines, the way the browser lays it out. A gradient with stops in pixels was read on the first line only, so text on a dark second line could pass.
+- The flash check measures both `::before` and `::after` of one element, skips one hidden behind the background of its element, and no longer cuts a fixed flashing layer to a small box that does not clip it. It asks when it can't tell how large flashing text in a pseudo-element is.
+- `contrast` no longer forgets a photo that has a small loading picture behind it. White titles on loaded photos failed with 1:1 on invia.cz, and dark text on such a photo could pass unchecked.
+- `contrast` judges a sticky caption on the banner it rests on when alignment, padding, a margin or an earlier row moves it down. It was measured where the top of the banner is, so white text over a photo failed with 1.06:1 on nerogiardini.it, and white text on black failed too. A caption that is held below the top of the window from the start is judged where it is held. White text on a dark band below a float failed with 1:1, and failing text below padding or a list could pass.
+- A failure that holds over a shape or a see-through photo beside the text reports the painted colors and ratio. White on a pink circle was listed as 1:1 on white on pampili.com.br instead of 3.52:1.
+- `contrast` puts text that a web component slots over its own colored plate above that plate. White text on a dark button passes instead of getting a question, and a failing one shows its real ratio (thuiskompas.nl).
+- `contrast` asks about the faded last line of a cut-off text when the "Show more" button stands a few pixels below the fade. The button had to touch the text before, so such a line failed on kurz-mal-weg.de.
+- `contrast` asks about text over an `<input type="image">`. It was judged as if the picture were not there.
+- Layout checks know the names `flow-start` and `flow-end`, which Chrome 161 reports for `flex-start` and `flex-end`. Until now they treated such items as if their place were unknown.
 
 ## 0.0.4 (2026-12-26)
 

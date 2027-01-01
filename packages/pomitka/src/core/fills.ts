@@ -2836,6 +2836,7 @@ const SEAT_SLACK = 0.5;
 
 const TOP_ALIGNED: ReadonlySet<string> = new Set([
   "flex-start",
+  "flow-start",
   "normal",
   "self-start",
   "start",
@@ -2845,6 +2846,7 @@ const TOP_ALIGNED: ReadonlySet<string> = new Set([
 const BOTTOM_ALIGNED: ReadonlySet<string> = new Set([
   "end",
   "flex-end",
+  "flow-end",
   "self-end",
 ]);
 
@@ -3153,6 +3155,7 @@ const leadsBlock = (host: Element, box: CSSStyleDeclaration): boolean =>
 
 const FROM_LEFT: ReadonlySet<string> = new Set([
   "flex-start",
+  "flow-start",
   "left",
   "normal",
   "start",
