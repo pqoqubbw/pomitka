@@ -60,7 +60,10 @@ const cutToClips = (el: Element, area: DOMRect, position: string): Area => {
 const sideOf = ({ h, w }: Area): number => Math.min(h, w);
 
 const touches = (a: Area, b: Area): boolean =>
-  a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+  a.x <= b.x + b.w + ROUND &&
+  b.x <= a.x + a.w + ROUND &&
+  a.y <= b.y + b.h + ROUND &&
+  b.y <= a.y + a.h + ROUND;
 
 const holdsAll = (outer: Area, inner: Area): boolean =>
   outer.x <= inner.x + ROUND &&

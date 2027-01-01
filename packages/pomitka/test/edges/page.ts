@@ -2009,6 +2009,12 @@ const TARGET: readonly EdgeCase[] = [
     name: "a tall narrow icon in a low link",
     why: "neither the icon nor the line holds a 24px square",
   },
+  {
+    expect: { "#a": "none", "#b": "certain" },
+    html: '<style>.x{display:grid;gap:2px;margin:40px 8px}.x>*{position:relative;width:16px;height:16px;padding:0;border:0;background:#048}.x i{position:absolute;left:16.03px;top:-14px;width:30px;height:30px}</style><div class="x"><button id="a" aria-label="up"><i></i></button><button id="b" aria-label="down"></button></div>',
+    name: "a part that starts a hair past the edge of its button",
+    why: "edges at fractions of a pixel move by less than that on scroll",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [
