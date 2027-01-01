@@ -1184,7 +1184,7 @@ const everServed = (url: string): boolean =>
   [...answersOf(url).all].some((status) => status < REFUSED);
 
 const neverServed = (url: string): boolean =>
-  answersOf(url).styled.size > 0 && !everServed(url);
+  !WATCH.full && answersOf(url).styled.size > 0 && !everServed(url);
 
 const PASSING_URL = /^(?:blob|filesystem):/iu;
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -162,6 +162,10 @@ const CASES: Record<string, string> = {
 
 describe("contrast on real pages, part seven", () => {
   let engine: Engine | null = null;
+
+  beforeAll(() => {
+    performance.clearResourceTimings();
+  });
 
   afterEach(() => {
     engine?.stop();
