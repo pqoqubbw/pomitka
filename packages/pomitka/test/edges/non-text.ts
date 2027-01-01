@@ -60,13 +60,14 @@ const svgLink = (shape: string): string =>
 const swatches = (
   fills: readonly string[],
   frame: string,
-  checked = -1
+  checked = -1,
+  rim = ""
 ): string =>
   page(
     `<fieldset style="display:flex;border:0">${fills
       .map(
         (fill, at) =>
-          `<label style="position:relative;display:block;width:24px;height:24px;box-sizing:border-box;padding:2px;margin:12px;${at === 0 ? frame : ""}"><input type="radio"${at === 0 ? ' id="t"' : ""} name="color" aria-label="Color ${at}"${at === checked ? " checked" : ""} style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><span style="display:block;width:18px;height:18px;background:${fill}"></span></label>`
+          `<label style="position:relative;display:block;width:24px;height:24px;box-sizing:border-box;padding:2px;margin:12px;${at === 0 ? frame : ""}"><input type="radio"${at === 0 ? ' id="t"' : ""} name="color" aria-label="Color ${at}"${at === checked ? " checked" : ""} style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><span style="display:block;width:18px;height:18px;background:${fill};${rim}"></span></label>`
       )
       .join("")}</fieldset>`
   );
@@ -517,6 +518,28 @@ const BOXES: readonly EdgeCase[] = [
     ),
     name: "orientelectric.com pale color swatch",
     why: "the fill is the color to pick, so 1.4.11 may not apply to it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: swatches(
+      ["#f9f0de", "#e3e3e3", "#444233"],
+      "",
+      -1,
+      "border:1px solid #0000001a"
+    ),
+    name: "homycasa.pt pale color swatch with a faint rim",
+    why: "the rim is a little darker than the fill, and the fill is still the color to pick",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: swatches(
+      ["#fff", "#f5f5f5", "#fff"],
+      "",
+      -1,
+      "border:1px solid #ddd"
+    ),
+    name: "drawn radios in two near-white fills with a faint rim",
+    why: "near-white fills are a style, not a set of colors to pick",
   },
   {
     expect: { "#t": "review" },

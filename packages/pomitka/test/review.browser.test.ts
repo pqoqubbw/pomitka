@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 
+import { createPomitka } from "../src";
 import { wait } from "../src/live/keyboard";
 import { autoplayAudio } from "../src/rules/autoplay-audio";
 import { fieldBoundary } from "../src/rules/field-boundary";
@@ -57,9 +58,10 @@ const LONG_TEXT =
 
 const TABINDEX_FIXTURE = `
   <section>
-    <div tabindex="3" data-expect="positive-tabindex:review">card</div>
+    <a href="#home">home</a>
+    <div tabindex="3">card</div>
     <button tabindex="1" data-expect="positive-tabindex:review">first</button>
-    <a href="#a" tabindex=" 2" data-expect="positive-tabindex:review">link</a>
+    <a href="#a" tabindex=" 2">link</a>
     <div tabindex="0">zero</div>
     <div tabindex="-1">minus</div>
     <div tabindex="abc">junk</div>
@@ -398,7 +400,42 @@ describe("review rules, batch D", () => {
 
     const issue = issueOf(current, "positive-tabindex");
 
-    expect(issue && positiveTabindex.value?.(issue)).toBe("tabindex 3");
+    expect(issue && positiveTabindex.value?.(issue)).toBe("tabindex 1");
+  });
+
+  it("leaves the page behind an open modal out of the tab order", async () => {
+    document.body.innerHTML =
+      '<a href="#x">home</a><dialog aria-label="Plan"><button tabindex="1">first</button></dialog>';
+
+    document.querySelector("dialog")?.showModal();
+
+    const instance = createPomitka({ rules: [positiveTabindex] });
+
+    await instance.settled();
+
+    const found = instance.issues().length;
+
+    instance.destroy();
+    expect(found).toBe(0);
+  });
+
+  it("drops the question once the positive tabindex is gone", async () => {
+    document.body.innerHTML =
+      '<a href="#x">home</a><button tabindex="1">first</button>';
+
+    const instance = createPomitka({ rules: [positiveTabindex] });
+
+    await instance.settled();
+
+    const before = instance.issues().length;
+
+    document.querySelector("button")?.setAttribute("tabindex", "0");
+    await instance.settled();
+
+    const after = instance.issues().length;
+
+    instance.destroy();
+    expect([before, after]).toStrictEqual([1, 0]);
   });
 
   it("flags invalid fields with no visible message", async () => {

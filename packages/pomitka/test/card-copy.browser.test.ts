@@ -2040,13 +2040,13 @@ const CASES: readonly Case[] = [
   },
   {
     at: "a",
-    html: '<a href="/" tabindex="5">Home</a>',
-    line: "Tab reaches it before the rest",
+    html: '<button>Menu</button><a href="/" tabindex="5">Home</a>',
+    line: "Tab jumps ahead to it",
     rule: positiveTabindex,
     sheet: [
       "− tabIndex={5}",
       "+ tabIndex={0}",
-      "// and move it where it belongs",
+      "// same for every other value above 0",
     ],
     title: 'Tabindex="5" reorders tabbing',
   },

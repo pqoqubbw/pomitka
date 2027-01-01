@@ -4459,13 +4459,27 @@ const restFills = (
 
 const FEWEST = { class: 3, name: 2 } as const;
 
-const picksColor = (choice: Choice, ctx: RuleContext): boolean =>
+const farApart = (fills: ReadonlySet<string>): boolean => {
+  const tones = [...fills].map(rgbaOf).filter((tone) => tone !== null);
+
+  return tones.some((tone) =>
+    tones.some((other) => contrastRatio(tone, other) >= NEED)
+  );
+};
+
+const picksColor = (
+  choice: Choice,
+  ofFill: boolean,
+  ctx: RuleContext
+): boolean =>
   (["name", "class"] as const).some((by) => {
     const key = fillsKey(choice, by);
+    const fills = key === null ? undefined : restFills(choice.el, ctx).get(key);
 
     return (
-      key !== null &&
-      (restFills(choice.el, ctx).get(key)?.size ?? 0) >= FEWEST[by]
+      fills !== undefined &&
+      fills.size >= FEWEST[by] &&
+      (ofFill || farApart(fills))
     );
   });
 
@@ -4491,11 +4505,7 @@ const faintBox = (
   const reasons = boxReasons(kind, scene, look, shown, parts, sure);
   const allowed = owner === visual ? [visual] : [visual, owner];
 
-  if (
-    reasons.length === 0 &&
-    shown?.part === "fill" &&
-    picksColor(choice, ctx)
-  ) {
+  if (reasons.length === 0 && picksColor(choice, shown?.part === "fill", ctx)) {
     reasons.push(REASONS.sample);
   }
 
