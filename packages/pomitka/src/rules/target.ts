@@ -49,6 +49,7 @@ import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { mayResize, skippedIn } from "../core/skipped";
+import { cutToClips, largestPart } from "../core/tap-area";
 import { discOf, spotsIn, tapsOn } from "../core/taps";
 import type { Spot, Taps } from "../core/taps";
 import { WIN } from "../core/win";
@@ -862,8 +863,13 @@ const readEntry = (
   const { left, top } = rect;
   const { sx, sy } = reading;
   const lines = linesOf(el, sx, sy);
-  const sh = lines ? Math.max(...lines.map((line) => line.h)) : height;
-  const sw = lines ? lines.reduce((sum, line) => sum + line.w, 0) : width;
+  const part = largestPart(el, TARGETS);
+
+  const sh =
+    part?.h ?? (lines ? Math.max(...lines.map((line) => line.h)) : height);
+
+  const sw =
+    part?.w ?? (lines ? lines.reduce((sum, line) => sum + line.w, 0) : width);
 
   const grows = mayGrow(el, sw, sh);
 
@@ -2385,51 +2391,6 @@ const looksUnstyled = (el: Element): boolean => {
     (NATIVE_BORDERS.has(style.borderTopStyle) ||
       faceOf(el) === probe(el, style.fontSize, faceOf))
   );
-};
-
-const cutToClips = (el: Element, area: DOMRect, position: string): Box => {
-  let { bottom, left, right, top } = area;
-  let escape = position;
-
-  for (let node: Element | null = el; node; node = flatParentOf(node)) {
-    const style = getComputedStyle(node);
-
-    if (!holds(escape, style)) {
-      continue;
-    }
-
-    if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
-      const rect = node.getBoundingClientRect();
-
-      if (style.overflowX === "hidden") {
-        left = Math.max(left, rect.left);
-        right = Math.min(right, rect.right);
-      }
-
-      if (style.overflowY === "hidden") {
-        bottom = Math.min(bottom, rect.bottom);
-        top = Math.max(top, rect.top);
-      }
-
-      break;
-    }
-
-    escape = escapeOf(style);
-
-    if (
-      canClip(node, style) &&
-      (style.overflowX !== "visible" || style.overflowY !== "visible")
-    ) {
-      const rect = node.getBoundingClientRect();
-
-      bottom = Math.min(bottom, rect.bottom);
-      left = Math.max(left, rect.left);
-      right = Math.min(right, rect.right);
-      top = Math.max(top, rect.top);
-    }
-  }
-
-  return { h: bottom - top, w: right - left, x: left, y: top };
 };
 
 const UNTURNED = ["clip-path", "filter", "rotate", "scale", "transform"];

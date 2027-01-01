@@ -1943,6 +1943,36 @@ const TARGET: readonly EdgeCase[] = [
     name: "carousel: buttons clipped away by overflow clip",
     why: "overflow clip cuts them off, nothing on screen to hit",
   },
+  {
+    expect: { "#a": "none", "#b": "certain" },
+    html: '<div style="width:200px;margin:40px 8px;font:14px/16px sans-serif"><a id="a" href="/shop/1"><svg role="img" aria-label="case" width="120" height="90" style="background:#048"></svg></a><br><a id="b" href="/shop/1/more">Phone case</a></div>',
+    name: "krytoland.cz: a picture link above its title",
+    why: "the picture belongs to the link and takes the click, so the link is 90px tall, and only the 16px title under it is too small",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px}.x button{position:relative;width:16px;height:16px;padding:0;border:0;background:#048}.x i{position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}</style><div class="x"><button id="a" aria-label="up"><i></i></button><button id="b" aria-label="down"></button></div>',
+    name: "catalyst: an empty child that widens the touch area",
+    why: "the child takes the click for its button, so the first button is 44px wide, and the second one keeps its 16px",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px}.x button{position:relative;width:16px;height:16px;padding:0;border:0;background:#048}.x i{position:absolute;inset:-14px;pointer-events:none}</style><div class="x"><button id="a" aria-label="up"><i></i></button><button id="b" aria-label="down"></button></div>',
+    name: "a ring around a small button that lets clicks through",
+    why: "clicks beside the button go past the ring, so the button is still 16px",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px}.x button{position:relative;width:16px;height:16px;padding:0;border:0;background:#048}.x i{position:absolute;inset:-14px;visibility:hidden}</style><div class="x"><button id="a" aria-label="up"><i></i></button><button id="b" aria-label="down"></button></div>',
+    name: "a hidden ring around a small button",
+    why: "a hidden box takes no clicks",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px}.x button{overflow:hidden;position:relative;width:16px;height:16px;padding:0;border:0;background:#048}.x i{position:absolute;inset:-14px}</style><div class="x"><button id="a" aria-label="up"><i></i></button><button id="b" aria-label="down"></button></div>',
+    name: "a wider child cut by its own small button",
+    why: "overflow: hidden cuts the child to the 16px button",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [
