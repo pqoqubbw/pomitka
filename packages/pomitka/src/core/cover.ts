@@ -8556,28 +8556,164 @@ const flowTop = (node: Element, section: Element): number | null => {
   return free === "" ? top : null;
 };
 
-const flowsAfter = (node: Element, section: Element): boolean => {
-  if (holdsFlat(section, node) || !precedes(section, node)) {
+const LINES_UP: ReadonlySet<string> = new Set([
+  "block",
+  "flow-root",
+  "inline",
+  "list-item",
+]);
+
+const pilesKids = (s: CSSStyleDeclaration): boolean =>
+  LINES_UP.has(s.display) ||
+  (s.display === "flex" &&
+    s.flexDirection === "column" &&
+    s.flexWrap === "nowrap");
+
+const SHIFTS = ["transform", "rotate", "scale", "translate"] as const;
+
+const inPile = (s: CSSStyleDeclaration): boolean =>
+  (s.position === "static" || s.position === "relative") &&
+  s.float === "none" &&
+  SHIFTS.every((name) => s[name] === undefined || s[name] === "none");
+
+const FREE_HEIGHTS: ReadonlySet<string> = new Set([
+  "auto",
+  "fit-content",
+  "max-content",
+  "min-content",
+]);
+
+const boxedAbove = (el: Element): Element | null => {
+  const above = flatParentOf(el);
+
+  return above !== null && getComputedStyle(above).display === "contents"
+    ? boxedAbove(above)
+    : above;
+};
+
+const growsFreely = (el: Element, s: CSSStyleDeclaration): boolean =>
+  CLIPS.has(s.overflowY) ||
+  s.display === "inline" ||
+  (s.maxHeight === "none" &&
+    typeof el.computedStyleMap === "function" &&
+    FREE_HEIGHTS.has(String(el.computedStyleMap().get("height"))));
+
+const pushesDown = (section: Element, other: Element): boolean => {
+  for (
+    let at: Element | null = section;
+    at !== null && !holdsFlat(at, other);
+    at = flatParentOf(at)
+  ) {
+    const s = getComputedStyle(at);
+
+    if (s.display !== "contents") {
+      const above = boxedAbove(at);
+
+      if (
+        above === null ||
+        !inPile(s) ||
+        !pilesKids(getComputedStyle(above)) ||
+        !(at === section || growsFreely(at, s))
+      ) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+};
+
+const comesAfter = (late: Element, early: Element, edge: number): boolean => {
+  if (holdsFlat(early, late) || !precedes(early, late)) {
     return false;
   }
 
-  const top = flowTop(node, section);
+  const top = flowTop(late, early);
 
-  return top !== null && top >= section.getBoundingClientRect().bottom - 1;
+  return top !== null && top >= edge - 1;
 };
 
-const flowsBefore = (node: Element, section: Element): boolean =>
-  !holdsFlat(node, section) &&
-  flowsAfter(section, node) &&
-  flowTop(node, section) !== null;
+const flowsUnder = (node: Element, section: Element): boolean =>
+  comesAfter(node, section, section.getBoundingClientRect().bottom) &&
+  pushesDown(section, node);
 
-const skipsApart = (node: Element, section: Element): boolean => {
-  const own = skippedIn(node);
+const flowsAbove = (
+  node: Element,
+  section: Element,
+  bottom = node.getBoundingClientRect().bottom
+): boolean =>
+  comesAfter(section, node, bottom) &&
+  flowTop(node, section) !== null &&
+  pushesDown(section, node);
+
+const paintedBands = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  shadow: boolean,
+  spill: Tones | undefined
+): readonly DOMRect[] | null => {
+  const own = getComputedStyle(node);
+  const pseudo = style.content !== "normal";
+
+  if (
+    spill !== undefined ||
+    (pseudo && shadow) ||
+    own.borderImageSource !== "none" ||
+    bendsPaint(node)
+  ) {
+    return null;
+  }
+
+  const box = node.getBoundingClientRect();
+
+  if (shadow) {
+    return haloBands(node, own, box, []);
+  }
+
+  const reach = pseudoReach(node);
+
+  return pseudo && reach.length === 0 && style.position !== "static"
+    ? null
+    : reach;
+};
+
+const hangsBy = (node: Element): number =>
+  getComputedStyle(node).overflowY === "visible"
+    ? Math.max(0, node.scrollHeight - node.clientHeight - 1)
+    : 0;
+
+const clearsLater = (
+  node: Element,
+  section: Element,
+  bands: readonly DOMRect[]
+): boolean => {
+  const edge = section.getBoundingClientRect().bottom - 1;
+  const { bottom } = node.getBoundingClientRect();
 
   return (
-    own !== null &&
-    !holdsFlat(own, section) &&
-    (flowsAfter(section, own) || flowsAfter(own, section))
+    (bands.every((band) => band.top >= edge) && flowsUnder(node, section)) ||
+    flowsAbove(
+      node,
+      section,
+      Math.max(bottom + hangsBy(node), ...bands.map((band) => band.bottom))
+    )
+  );
+};
+
+const skipsApart = (
+  node: Element,
+  section: Element | null,
+  el: Element
+): boolean => {
+  const own = skippedIn(node);
+
+  if (own === null || holdsFlat(own, section ?? el)) {
+    return false;
+  }
+
+  return (
+    flowsUnder(section ?? el, own) ||
+    (section === null ? flowsAbove(el, own) : flowsUnder(own, section))
   );
 };
 
@@ -8593,10 +8729,25 @@ const pastLazy = (
     return harmless;
   }
 
+  const settles = (
+    node: Element,
+    style: CSSStyleDeclaration,
+    shadow: boolean,
+    spill: Tones | undefined
+  ): boolean => {
+    const bands =
+      section === null ? null : paintedBands(node, style, shadow, spill);
+
+    return (
+      (section !== null &&
+        bands !== null &&
+        clearsLater(node, section, bands)) ||
+      skipsApart(node, section, el)
+    );
+  };
+
   return (node, style, shadow, away, spill, at) =>
-    (section !== null &&
-      (flowsAfter(node, section) || flowsBefore(node, section))) ||
-    skipsApart(node, section ?? el) ||
+    settles(node, style, shadow, spill) ||
     harmless?.(node, style, shadow, away, spill, at) === true;
 };
 
