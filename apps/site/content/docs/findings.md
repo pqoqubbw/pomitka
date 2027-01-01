@@ -135,7 +135,7 @@ pomitka can't judge some elements until the page is ready. It checks them again 
 
 ## One finding for many elements
 
-When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that dims or blurs the page, a block under a blur, a list or code block that fades at its edge, a card that looks disabled, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
+When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that dims or blurs the page, a block under a blur, a list or code block that fades at its edge, a card that looks disabled, a long section the browser has not laid out yet, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
 
 ## Settings and tiers
 

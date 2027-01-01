@@ -58,6 +58,7 @@ import {
   underOthers,
   upright,
   veiled,
+  viewFixed,
   viewportFlow,
   lazyBoxes,
 } from "../core/cover";
@@ -9442,12 +9443,39 @@ const sunkUnder = (node: Element, floor: Element): boolean => {
   return below;
 };
 
+type Fallen = { caps: readonly number[] | null; soft: boolean };
+
+const SOFT_BLUR = 24;
+
+const oneShade = (tones: readonly Rgba[]): boolean =>
+  tones.length > 0 &&
+  tones.every((tone) =>
+    CHANNELS.every((channel) => tone[channel] === tones[0]?.[channel])
+  );
+
+const inStep = (
+  texts: readonly Rgba[],
+  backs: readonly Rgba[],
+  need: number
+): boolean | null => {
+  const held = new Set(
+    texts
+      .slice(1)
+      .map((_, at) =>
+        holdsAll(texts.slice(at, at + 2), backs.slice(at, at + 2), need)
+      )
+  );
+  const [first = null] = held;
+
+  return held.size === 1 ? first : null;
+};
+
 const shadowHolds = (
   node: Element,
   judge: Judge,
   tones: Tones,
   alpha: number,
-  caps: readonly number[] | null = null
+  { caps = null, soft = false }: Partial<Fallen> = {}
 ): boolean => {
   const { el, fails, fg, floor, need } = judge;
   const above = paintsAbove(node, el);
@@ -9481,7 +9509,14 @@ const shadowHolds = (
   const texts = above
     ? BLUR_STEPS.map((step) => shade(ink, step))
     : backs.map((back) => (fg.a < 1 ? onto(fg, back) : fg));
-  const holds = holdsAll(texts, backs, need);
+  const apart = holdsAll(texts, backs, need);
+  const holds =
+    apart === null &&
+    above &&
+    soft &&
+    oneShade(tones.filter((tone) => tone.a > 0))
+      ? inStep(texts, backs, need)
+      : apart;
 
   return fails ? holds === false : holds === true;
 };
@@ -10091,12 +10126,6 @@ const spillRange = (judge: Judge, tones: readonly Rgba[]): boolean | null => {
     need
   );
 };
-
-const oneShade = (tones: readonly Rgba[]): boolean =>
-  tones.length > 0 &&
-  tones.every((tone) =>
-    CHANNELS.every((channel) => tone[channel] === tones[0]?.[channel])
-  );
 
 const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
   const { el, fails, floor } = judge;
@@ -11130,7 +11159,7 @@ type Beside = {
   spill: Parameters<Harmless>[4];
 };
 
-type Shaded = { caps: number[] | null; tones: (Rgba[] | null)[] };
+type Shaded = Fallen & { tones: (Rgba[] | null)[] };
 
 const HAIR_REACH = 1.5;
 
@@ -11180,6 +11209,11 @@ const shadedBy = (
       caps === null || inner.length === 0
         ? caps
         : [...caps, ...inner.map(() => 1)],
+    soft:
+      inner.length === 0 &&
+      drops.every(
+        ({ blur }, index) => blur >= SOFT_BLUR || outer[0]?.[index]?.a === 0
+      ),
     tones: outer.map((tones) => tones && [...tones, ...inner]),
   };
 };
@@ -11246,7 +11280,7 @@ const besideHolds = (
     return fillHolds(node, style, judge, { away, ctx, murky });
   }
 
-  const { caps, tones } = shadedBy(
+  const { tones, ...cast } = shadedBy(
     node,
     style,
     { at, el: judge.el, text: judge.text },
@@ -11257,7 +11291,7 @@ const besideHolds = (
 
   return (
     halo !== null &&
-    tones.every((tone) => shadowHolds(node, judge, tone, alpha, caps)) &&
+    tones.every((tone) => shadowHolds(node, judge, tone, alpha, cast)) &&
     (halo.length === 0 || shadowHolds(node, judge, halo.flat(), alpha))
   );
 };
@@ -15437,6 +15471,7 @@ const LAST: {
   slides: boolean;
   strays: Set<Element>;
   tinted: boolean;
+  unlaid: Element | null;
 } = {
   blocker: null,
   ground: null,
@@ -15451,6 +15486,7 @@ const LAST: {
   strays: new Set(),
   tinted: false,
   shaded: false,
+  unlaid: null,
 };
 
 const keptOf = (ctx: RuleContext): WeakMap<Element, Kept> => {
@@ -19632,6 +19668,24 @@ type Later = { beside: boolean; sections: readonly Element[] };
 
 const NOT_LATER: Later = { beside: false, sections: [] };
 
+const setsInset = (el: Element): boolean =>
+  typeof el.computedStyleMap === "function" &&
+  ["top", "bottom"].some(
+    (side) => String(el.computedStyleMap().get(side)) !== "auto"
+  );
+
+const fixedApart = (el: Element, sections: readonly Element[]): boolean => {
+  const pin = pinHolder(el);
+
+  return (
+    pin !== null &&
+    getComputedStyle(pin).position === "fixed" &&
+    viewFixed(pin) &&
+    setsInset(pin) &&
+    !sections.some((section) => holdsFlat(pin, section))
+  );
+};
+
 const movedBy = (el: Element, ctx: RuleContext): Later => {
   const unlaid = unlaidIn(ctx).filter((section) => !holdsFlat(section, el));
 
@@ -19644,11 +19698,16 @@ const movedBy = (el: Element, ctx: RuleContext): Later => {
     [...strays, blocker, ground?.node ?? null].filter((node) => node !== null)
   );
   const beside = layersOver(el, ctx);
+  const apart = fixedApart(el, unlaid);
 
   for (const node of painters) {
     const shared = sharedWith(el, node);
 
-    if (shared !== null && !steadyUnder(node, shared, ctx)) {
+    if (
+      shared !== null &&
+      !(apart && fixedApart(node, unlaid)) &&
+      !steadyUnder(node, shared, ctx)
+    ) {
       beside.push(shared);
     }
   }
@@ -20099,6 +20158,8 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
 
   const unlaid = outgrown(el, () => rectOf(el, ctx), ctx);
 
+  LAST.unlaid = null;
+
   if (unlaid === null) {
     LAST.blocker = null;
     LAST.ground = null;
@@ -20159,6 +20220,12 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const { rect, section } = unlaid;
+
+  LAST.unlaid = section;
+
+  if (section.getRootNode() instanceof ShadowRoot) {
+    wakeOnShown(section, el, ctx);
+  }
 
   try {
     if (ownFloor(el, rect, section, ctx)) {
@@ -20281,6 +20348,27 @@ const blurredBy = (el: Element, least: number): Element | null => {
 const smearedBy = (el: Element): Element | null =>
   blurredBy(el, leadingNumber(getComputedStyle(el).fontSize) * SMEARS);
 
+const CAUSES: ReadonlyMap<
+  string,
+  { host: (el: Element) => Element | null; kind: string }
+> = new Map([
+  [DISABLED_REASON, { host: offHost, kind: "disabled" }],
+  [FILTER_REASON, { host: (el) => blurredBy(el, HAZES), kind: "blur" }],
+  [LAZY_REASON, { host: () => LAST.unlaid, kind: "unlaid" }],
+]);
+
+const causeOf = (
+  el: Element,
+  reason: string
+): { host: Element; kind: string } | null => {
+  const cause = CAUSES.get(reason);
+  const host = cause?.host(el) ?? null;
+
+  return cause === undefined || host === null
+    ? null
+    : { host, kind: cause.kind };
+};
+
 const oncePerCause = (
   el: Element,
   found: Finding | null,
@@ -20300,16 +20388,10 @@ const oncePerCause = (
     return leadsSentence(el, reason, ctx) ? found : null;
   }
 
-  const haze = reason === FILTER_REASON ? blurredBy(el, HAZES) : null;
+  const cause = causeOf(el, reason);
 
-  if (haze !== null) {
-    return leadsAmong(el, { host: haze, kind: "blur" }, ctx) ? found : null;
-  }
-
-  const off = reason === DISABLED_REASON ? offHost(el) : null;
-
-  if (off !== null) {
-    return leadsAmong(el, { host: off, kind: "disabled" }, ctx) ? found : null;
+  if (cause !== null) {
+    return leadsAmong(el, cause, ctx) ? found : null;
   }
 
   const host = fadeHost(el, reason, ctx);

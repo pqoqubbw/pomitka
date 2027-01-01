@@ -139,6 +139,7 @@ import type { Box, Drawn, Levels, Picture } from "./picture";
 import { pinsAt } from "./pinned";
 import {
   drawingAt,
+  neverDrawn,
   stillAt,
   pause,
   soleUrl,
@@ -4485,6 +4486,39 @@ const awaited = (scene: Scene, url: string): boolean => {
   return loading;
 };
 
+const unprinted = (
+  style: CSSStyleDeclaration,
+  scene: Scene,
+  facts: Facts
+): boolean => {
+  if (
+    style.content !== '""' ||
+    alphaOf(style.backgroundColor) > 0 ||
+    backdropOf(style) !== "none" ||
+    bordered(style) ||
+    outlines(style) ||
+    visibleShadow(style.boxShadow)
+  ) {
+    return false;
+  }
+
+  return split(style.backgroundImage)
+    .map(soleUrl)
+    .every((url) => {
+      facts.loading ||= url !== undefined && awaited(scene, url);
+
+      return url !== undefined && neverDrawn(url);
+    });
+};
+
+const pseudoBlocks = (el: Element, scene: Scene, facts: Facts): boolean =>
+  boxedPseudo(el, scene.ctx, true) &&
+  !PSEUDOS.every((side) => {
+    const style = getComputedStyle(el, side);
+
+    return EMPTY.has(style.content) || unprinted(style, scene, facts);
+  });
+
 const grainOf = (scene: Scene, style: CSSStyleDeclaration): Haze | null => {
   const url = soleUrl(style.backgroundImage);
 
@@ -7522,6 +7556,12 @@ const printed = (node: Node, scene: Scene, facts: Facts): string | null => {
       ].join("");
 };
 
+const lostFore = (node: Node, scene: Scene, facts: Facts): boolean =>
+  node.fore !== null &&
+  node.kids.length === 0 &&
+  node.veils.length === 0 &&
+  unprinted(node.style, scene, facts);
+
 const apartFrom = (
   node: Node,
   scene: Scene,
@@ -7558,6 +7598,10 @@ const apartFrom = (
 
     if (print !== null) {
       return print;
+    }
+
+    if (lostFore(node, scene, facts)) {
+      return "";
     }
 
     facts.unknown += 1;
@@ -9069,7 +9113,7 @@ const rimmedOnly = (style: CSSStyleDeclaration): boolean =>
   style.backgroundImage === "none" &&
   !style.boxShadow.includes("inset");
 
-const bareRoot = (el: Element, ctx: RuleContext): boolean => {
+const bareRoot = (el: Element, scene: Scene, facts: Facts): boolean => {
   const style = getComputedStyle(el);
 
   return (
@@ -9079,14 +9123,14 @@ const bareRoot = (el: Element, ctx: RuleContext): boolean => {
     !visibleShadow(style.boxShadow) &&
     style.contain === "none" &&
     style.backgroundImage === "none" &&
-    !boxedPseudo(el, ctx, true)
+    !pseudoBlocks(el, scene, facts)
   );
 };
 
-const canvasFloor = ({ ctx, request }: Scene): string | null => {
+const canvasFloor = (scene: Scene, facts: Facts): string | null => {
   const html = DOC.documentElement(document);
   const body: Element | null = DOC.body(document);
-  const { canvas } = request;
+  const { canvas } = scene.request;
 
   if (
     canvas === null ||
@@ -9095,8 +9139,8 @@ const canvasFloor = ({ ctx, request }: Scene): string | null => {
     [html, body].every(
       (el) => alphaOf(getComputedStyle(el).backgroundColor) > 0
     ) ||
-    !bareRoot(html, ctx) ||
-    !bareRoot(body, ctx)
+    !bareRoot(html, scene, facts) ||
+    !bareRoot(body, scene, facts)
   ) {
     return null;
   }
@@ -9109,7 +9153,7 @@ const canvasFloor = ({ ctx, request }: Scene): string | null => {
 };
 
 const groundOnCanvas = (dig: Dig, scene: Scene): Ground | null => {
-  const canvas = canvasFloor(scene);
+  const canvas = canvasFloor(scene, dig.facts);
 
   return canvas === null
     ? null
@@ -9160,7 +9204,7 @@ const mixesGround = (
 };
 
 const groundOf = (scene: Scene, facts: Facts): Ground | null => {
-  const { ctx, scope } = scene;
+  const { scope } = scene;
   const dig: Dig = {
     bed: { hazes: [], tones: [] },
     box: scope.getBoundingClientRect(),
@@ -9192,7 +9236,7 @@ const groundOf = (scene: Scene, facts: Facts): Ground | null => {
     if (
       frost === null ||
       mixesGround(scene, dig, at, el) ||
-      (el !== scope && boxedPseudo(el, ctx, true))
+      (el !== scope && pseudoBlocks(el, scene, facts))
     ) {
       return null;
     }
@@ -11120,6 +11164,15 @@ const pinOf = (
   return style.position === "sticky" && !atRest() ? "unrested" : el;
 };
 
+const flooredPin = (chain: readonly Element[], area: DOMRect): boolean => {
+  const from = scopeOf(chain);
+
+  return (
+    floorIn(chain.slice(from + 1), area) !== null &&
+    glassIn(chain, from)?.el === null
+  );
+};
+
 const drifting = (el: Element, ctx: RuleContext): boolean => {
   const drift = driftOf(el, ctx);
 
@@ -11949,7 +12002,9 @@ const planned = (request: Request, ctx: RuleContext): Plan | Unready | null => {
     return read.letters;
   };
 
-  const pin = pinOf(chain, frame);
+  const pin = flooredPin(chain, pageRect(win, frame, slip))
+    ? null
+    : pinOf(chain, frame);
 
   if (pin === "unrested") {
     const anywhere = drafted(

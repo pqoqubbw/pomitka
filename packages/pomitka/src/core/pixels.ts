@@ -371,11 +371,40 @@ const probeCopy = (url: string, mode: CorsMode): HTMLImageElement => {
   return img;
 };
 
-const FETCHED = new Set<string>();
+type Answers = { all: Set<number>; styled: Set<number> };
+
+const FETCHED = new Map<string, Answers>();
 
 const FULL_LOG = 250;
 
-const WATCH: { full: boolean; on: boolean } = { full: false, on: false };
+const WATCH: {
+  full: boolean;
+  observer: PerformanceObserver | null;
+  on: boolean;
+} = { full: false, observer: null, on: false };
+
+const keepFetched = (entries: PerformanceEntryList): void => {
+  for (const entry of entries) {
+    if (FETCHED.size >= MAX_TONES && !FETCHED.has(entry.name)) {
+      FETCHED.clear();
+    }
+
+    const { initiatorType, responseStatus } =
+      entry as PerformanceResourceTiming;
+    const answers = FETCHED.get(entry.name) ?? {
+      all: new Set(),
+      styled: new Set(),
+    };
+
+    answers.all.add(responseStatus);
+
+    if (initiatorType === "css") {
+      answers.styled.add(responseStatus);
+    }
+
+    FETCHED.set(entry.name, answers);
+  }
+};
 
 const watchFetches = (): void => {
   if (WATCH.on || typeof PerformanceObserver !== "function") {
@@ -386,15 +415,11 @@ const watchFetches = (): void => {
   WATCH.full = performance.getEntriesByType("resource").length >= FULL_LOG;
 
   try {
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        if (FETCHED.size >= MAX_TONES) {
-          FETCHED.clear();
-        }
+    WATCH.observer = new PerformanceObserver((list) => {
+      keepFetched(list.getEntries());
+    });
 
-        FETCHED.add(entry.name);
-      }
-    }).observe({ buffered: true, type: "resource" });
+    WATCH.observer.observe({ buffered: true, type: "resource" });
   } catch {
     WATCH.on = false;
   }
@@ -1139,18 +1164,38 @@ const decoded = async (url: string): Promise<HTMLImageElement | null> => {
     );
 };
 
-const servedOk = (url: string): boolean =>
-  performance.getEntriesByName(url, "resource").some((entry) => {
-    const status = (entry as PerformanceResourceTiming).responseStatus;
+const NO_ANSWERS: Answers = { all: new Set(), styled: new Set() };
 
-    return status >= 200 && status < 300;
-  });
+const answersOf = (url: string): Answers => {
+  keepFetched([
+    ...(WATCH.observer?.takeRecords() ?? []),
+    ...performance.getEntriesByName(url, "resource"),
+  ]);
+
+  return FETCHED.get(url) ?? NO_ANSWERS;
+};
+
+const servedOk = (url: string): boolean =>
+  [...answersOf(url).all].some((status) => status >= 200 && status < 300);
+
+const REFUSED = 400;
+
+const everServed = (url: string): boolean =>
+  [...answersOf(url).all].some((status) => status < REFUSED);
+
+const neverServed = (url: string): boolean =>
+  !WATCH.full && answersOf(url).styled.size > 0 && !everServed(url);
+
+const PASSING_URL = /^(?:blob|filesystem):/iu;
+
+const failsToLoad = async (url: string): Promise<boolean> =>
+  !PASSING_URL.test(url) && !servedOk(url) && (await decoded(url)) === null;
 
 const loadSize = async (url: string): Promise<boolean> => {
   const img = await decoded(url);
 
   if (img === null) {
-    if (servedOk(url) || (await decoded(url)) !== null) {
+    if (!(await failsToLoad(url))) {
       return false;
     }
 
@@ -1843,15 +1888,34 @@ const wakeStill = (url: string): void => {
   }
 };
 
+const NOTHING_DRAWN: Drawing = {
+  blur: 0,
+  dark: null,
+  data: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG_NS}" width="1" height="1"></svg>`)}`,
+  sides: [1, 1],
+  strength: 0,
+  tones: ANY_SHADE,
+  view: null,
+};
+
 const loadStill = async (url: string, key: string): Promise<void> => {
+  watchFetches();
+
   await copiedFor(url, key);
 
   const bytes = await bytesOf(url, AS_IMAGE).catch(() => null);
   const kind = bytes === null ? null : kindOf(bytes);
-  const drawing =
+  const drawn =
     bytes === null || kind === "raster" || !(await nested())
       ? null
       : await sizedDrawing(bytes).catch(() => null);
+  const drawing =
+    kind === null &&
+    drawn === null &&
+    (await failsToLoad(url)) &&
+    neverServed(url)
+      ? NOTHING_DRAWN
+      : drawn;
 
   if (drawing !== null && drawing.dark !== null) {
     await askScheme();
@@ -1884,8 +1948,17 @@ const stillAt = (url: string): boolean | undefined => {
 
 const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 
-const drawingAt = (url: string): Drawing | null | undefined =>
-  stillAt(url) === undefined ? undefined : DRAWINGS.get(url);
+const drawingAt = (url: string): Drawing | null | undefined => {
+  if (stillAt(url) === undefined) {
+    return undefined;
+  }
+
+  const drawing = DRAWINGS.get(url);
+
+  return drawing === NOTHING_DRAWN && everServed(url) ? null : drawing;
+};
+
+const neverDrawn = (url: string): boolean => drawingAt(url) === NOTHING_DRAWN;
 
 const vectorAt = (url: string): Drawing | null => {
   const drawing = drawingAt(url);
@@ -1899,9 +1972,11 @@ export type { Drawing, Grid, Natural };
 export {
   askAnew,
   drawingAt,
+  neverDrawn,
   fetchedBytes,
   gridOf,
   imagesLoading,
+  watchFetches,
   naturalOf,
   LATE,
   markAlpha,

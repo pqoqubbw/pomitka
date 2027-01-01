@@ -201,7 +201,12 @@ const sentenceOf = (el: Element, ctx: RuleContext): Element | null => {
     : sentence;
 };
 
-type Row = { asking: Set<Element>; lead: Element | null };
+type Row = {
+  asking: Set<Element>;
+  inOrder: boolean;
+  last: Element | null;
+  lead: Element | null;
+};
 
 type Rows = {
   of: WeakMap<Element, Row>;
@@ -227,25 +232,48 @@ const SEEN = { visibilityProperty: true } as const;
 const present = (el: Element, ctx: RuleContext): boolean =>
   el.isConnected && ctx.audits?.(el) !== false && checkVisibilityOf(el, SEEN);
 
-const firstOf = (asking: Set<Element>, ctx: RuleContext): Element | null => {
-  let first: Element | null = null;
+const inPageOrder = (els: Iterable<Element>): Element[] =>
+  [...els].toSorted((one, other) => (isBefore(one, other) ? -1 : 1));
 
-  for (const el of asking) {
-    if (!present(el, ctx)) {
-      asking.delete(el);
-    } else if (first === null || isBefore(el, first)) {
-      first = el;
-    }
+const joins = (row: Row, el: Element): void => {
+  if (!row.asking.has(el)) {
+    row.inOrder &&=
+      row.last === null || (row.last.isConnected && isBefore(row.last, el));
+
+    row.last = el;
+    row.asking.add(el);
+  }
+};
+
+const firstOf = (row: Row, ctx: RuleContext): Element | null => {
+  const sorted = ctx.pass("sentence:sorted", () => new Set<Row>());
+
+  if (!row.inOrder || !sorted.has(row)) {
+    row.asking = new Set(
+      inPageOrder([...row.asking].filter((el) => el.isConnected))
+    );
+
+    row.last = [...row.asking].at(-1) ?? null;
+    row.inOrder = true;
+    sorted.add(row);
   }
 
-  return first;
+  for (const el of row.asking) {
+    if (present(el, ctx)) {
+      return el;
+    }
+
+    row.asking.delete(el);
+  }
+
+  return null;
 };
 
 const led = (row: Row, el: Element, ctx: RuleContext): boolean => {
   const was = row.lead;
 
   if (was === null || !row.asking.has(was) || !present(was, ctx)) {
-    row.lead = firstOf(row.asking, ctx);
+    row.lead = firstOf(row, ctx);
   } else if (row.asking.has(el) && isBefore(el, was)) {
     row.lead = el;
   }
@@ -277,7 +305,12 @@ const leadsAmong = (
 ): boolean => {
   const { of, rows } = rowsOf(ctx);
   const known = rows.get(host) ?? new Map<string, Row>();
-  const row = known.get(kind) ?? { asking: new Set(), lead: null };
+  const row = known.get(kind) ?? {
+    asking: new Set(),
+    inOrder: true,
+    last: null,
+    lead: null,
+  };
 
   if (of.get(el) !== row) {
     leavesSentence(el, ctx);
@@ -286,7 +319,7 @@ const leadsAmong = (
   known.set(kind, row);
   rows.set(host, known);
   of.set(el, row);
-  row.asking.add(el);
+  joins(row, el);
 
   return led(row, el, ctx);
 };
