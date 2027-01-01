@@ -52,7 +52,8 @@ const sitsFlat = (el: Element, style: CSSStyleDeclaration): boolean =>
   NONE.has(style.rotate) &&
   !style.scale.includes("-") &&
   UPRIGHT.test(style.transform) &&
-  (style.transformStyle !== "preserve-3d" || FLATTENS.has(style.overflowX)) &&
+  (style.transformStyle !== "preserve-3d" ||
+    (FLATTENS.has(style.overflowX) && tagOf(el) !== "body")) &&
   plain(style, "offset-path") &&
   holdsStill(el);
 

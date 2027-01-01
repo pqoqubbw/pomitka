@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, unsureName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, hidesWords, isUnexposed, tagOf } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
@@ -14,7 +14,6 @@ import {
   UNLOADED_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
-import { spritesLoad } from "../core/sprite";
 import { unloadedIn } from "../core/unloaded";
 import type {
   CardCopy,
@@ -107,7 +106,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const { name, parked, unsure } = accessibleName(el);
+  const named = accessibleName(el);
+  const { name, parked } = named;
 
   if (name !== "") {
     heard(el, ctx);
@@ -129,7 +129,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
   }
 
-  if (retypes(el, ctx) || (unsure && spritesLoad(el, ctx))) {
+  const unsure = unsureName(el, named, ctx);
+
+  if (unsure === null || retypes(el, ctx)) {
     return null;
   }
 

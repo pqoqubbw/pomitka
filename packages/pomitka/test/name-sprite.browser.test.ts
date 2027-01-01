@@ -78,6 +78,24 @@ describe("names from a sprite in its own file", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("gives a control named through its label the same answer in every check", async () => {
+    const file = fileOf(SPRITE);
+    const field = (id: string, verdict: string): string =>
+      `<label for="${id}">${icon(`${file}#${id}`)}</label><input id="${id}" data-expect="name:${verdict}"><span id="${id}-by">${icon(`${file}#${id}`)}</span><button type="button" aria-labelledby="${id}-by" data-expect="name:${verdict}"></button>`;
+
+    document.body.innerHTML = `${field("plain", "certain")}${field("titled", "review")}`;
+
+    for (const _round of ["cold", "loaded"]) {
+      engine?.stop();
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [name]);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
   it("reads the file for a heading too", async () => {
     const file = fileOf(SPRITE);
 

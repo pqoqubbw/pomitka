@@ -4610,6 +4610,84 @@ const pinCasts = ({ el }: Pinned): Box[] => {
   );
 };
 
+const freed = (free: Free, s: CSSStyleDeclaration): Free =>
+  free !== "" && holds(free, s) ? "" : free;
+
+const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
+  if (s.position === "fixed") {
+    return "fixed";
+  }
+
+  return s.position === "absolute" && free === "" ? "absolute" : free;
+};
+
+const paintersOf = (
+  index: Index,
+  island: Island,
+  ctx: RuleContext
+): readonly Painter[] =>
+  sliced(ctx, "cover:painters", island, () => [
+    ...new Set([...(index.bands.get(island)?.values() ?? [])].flat()),
+  ]);
+
+const newInner = (): Map<Element, readonly Painter[]> => new Map();
+
+const innerPainters = (
+  pin: Element,
+  index: Index,
+  ctx: RuleContext
+): readonly Painter[] => {
+  const known = ctx.slice("cover:inner", newInner);
+  let painters = known.get(pin);
+
+  if (painters === undefined) {
+    painters = [...index.islands].flatMap((island) =>
+      island !== pin && holdsFlat(pin, island)
+        ? paintersOf(index, island, ctx)
+        : []
+    );
+
+    known.set(pin, painters);
+  }
+
+  return painters;
+};
+
+const homeFrom = (node: Element | null, free: Free, index: Index): Island =>
+  node === null
+    ? null
+    : sliceIn(`cover:home:${free}`, node, () => {
+        const s = getComputedStyle(node);
+        const up = flatParentOf(node);
+
+        if (s.display === "contents") {
+          return homeFrom(up, free, index);
+        }
+
+        const held = freed(free, s);
+
+        return held === "" && index.islands.has(node)
+          ? node
+          : homeFrom(up, freeOf(held, s), index);
+      });
+
+const homeIn = ({ el }: Painter, pin: Element, index: Index): Island => {
+  const home = homeFrom(
+    flatParentOf(el),
+    freeOf("", getComputedStyle(el)),
+    index
+  );
+
+  return home !== null && home !== pin && holdsFlat(pin, home) ? home : null;
+};
+
+const seenBox = (painter: Painter, ctx: RuleContext): Box => {
+  const { box, island } = painter;
+  const o = sliced(ctx, "cover:origins", island, () => islandOrigin(island));
+
+  return shift(box, -o.x, -o.y);
+};
+
 const boxesIn = (
   pin: Pinned,
   index: Index,
@@ -4635,15 +4713,22 @@ const boxesIn = (
     holdsFlat(pin.el, target)
   );
 
-  const held = [...inner]
-    .filter(
-      (painter) =>
-        !empty(painter.box) &&
-        !(painter.shadow && painter.el === pin.el) &&
-        (!ghostOf(painter, index, seen) ||
-          movers.some((target) => holdsFlat(target, painter.el)))
-    )
-    .map((painter) => ({ box: shift(painter.box, -o.x, -o.y), painter }));
+  const shown = (painter: Painter): boolean =>
+    !empty(painter.box) &&
+    !(painter.shadow && painter.el === pin.el) &&
+    (!ghostOf(painter, index, seen) ||
+      movers.some((target) => holdsFlat(target, painter.el)));
+
+  const held = [
+    ...[...inner]
+      .filter(shown)
+      .map((painter) => ({ box: shift(painter.box, -o.x, -o.y), painter })),
+    ...innerPainters(pin.el, index, ctx)
+      .filter(
+        (painter) => homeIn(painter, pin.el, index) === null && shown(painter)
+      )
+      .map((painter) => ({ box: seenBox(painter, ctx), painter })),
+  ];
 
   return [
     ...own,
@@ -5561,6 +5646,7 @@ type Steady = {
   from: WeakMap<Element, boolean>;
   moves: boolean;
   quiet: boolean;
+  soon: boolean;
 };
 
 const steadyPin = (pin: Pinned, index: Index, ctx: RuleContext): Steady => {
@@ -5576,12 +5662,17 @@ const steadyPin = (pin: Pinned, index: Index, ctx: RuleContext): Steady => {
       from: new WeakMap<Element, boolean>(),
       moves,
       quiet,
+      soon:
+        moves &&
+        [...movingOf(index)].some(
+          (target) =>
+            (holdsFlat(pin.el, target) || holdsFlat(target, pin.el)) &&
+            playingOn(target).some(endsSoon)
+        ),
     };
 
     all.set(pin.el, known);
   }
-
-  STIR.on ||= known.moves;
 
   return known;
 };
@@ -5594,6 +5685,8 @@ const steadyFor = (
 ): boolean => {
   const known = steadyPin(pin, index, ctx);
   const parent = flatParentOf(el);
+
+  STIR.on ||= known.moves;
 
   if (!known.calm || parent === null) {
     return known.calm;
@@ -5633,19 +5726,54 @@ const opensBehind = (ctx: RuleContext): boolean =>
     })
   );
 
-const offBand = (
+const bendsPaint = (el: Element): boolean =>
+  sliceIn("cover:bends", el, () => {
+    const s = getComputedStyle(el);
+    const reflect = s.getPropertyValue("-webkit-box-reflect");
+    const above = flatParentOf(el);
+
+    return (
+      s.filter.includes("url(") ||
+      !(reflect === "" || reflect === "none") ||
+      (above !== null && bendsPaint(above))
+    );
+  });
+
+const TALL = 1.2;
+
+const overflowOf = ({ style, text }: Painter): number =>
+  text
+    ? Math.max(
+        0,
+        leadingNumber(style.fontSize) * TALL -
+          (leadingNumber(style.lineHeight) || Number.POSITIVE_INFINITY)
+      )
+    : 0;
+
+const clearsBand = (
   painter: Painter,
-  pin: Pinned,
-  band: Box | null,
-  index: Index
+  { bottom, left, right, top }: Box,
+  band: Box | null
 ): boolean => {
-  if (band === null || painter.shadow || painter.spill !== undefined) {
-    return false;
-  }
+  const { el, shadow, spill, style } = painter;
+  const over = overflowOf(painter);
 
-  const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
-
-  return !meets(shift(painter.box, -o.x, -o.y), band);
+  return (
+    band !== null &&
+    !shadow &&
+    spill === undefined &&
+    !meets(
+      {
+        bottom: bottom + over,
+        left: left - over,
+        right: right + over,
+        top: top - over,
+      },
+      band
+    ) &&
+    style.borderImageSource === "none" &&
+    !bendsPaint(el)
+  );
 };
 
 type Bared = {
@@ -5657,43 +5785,6 @@ type Bared = {
   swept: Box | null;
 };
 
-const paintersOf = (
-  index: Index,
-  island: Island,
-  ctx: RuleContext
-): readonly Painter[] =>
-  sliced(ctx, "cover:painters", island, () => [
-    ...new Set([...(index.bands.get(island)?.values() ?? [])].flat()),
-  ]);
-
-const islandOffBand = ({ island }: Painter, band: Box | null): boolean =>
-  band !== null &&
-  island !== null &&
-  !meets(boxOf(island.getBoundingClientRect()), band);
-
-const newInner = (): Map<Element, readonly Painter[]> => new Map();
-
-const innerPainters = (
-  pin: Element,
-  index: Index,
-  ctx: RuleContext
-): readonly Painter[] => {
-  const known = ctx.slice("cover:inner", newInner);
-  let painters = known.get(pin);
-
-  if (painters === undefined) {
-    painters = [...index.islands].flatMap((island) =>
-      island !== pin && holdsFlat(pin, island)
-        ? paintersOf(index, island, ctx)
-        : []
-    );
-
-    known.set(pin, painters);
-  }
-
-  return painters;
-};
-
 const CROWD = 200;
 
 const slipsBy = (box: Box, rest: Box | null): boolean =>
@@ -5701,6 +5792,19 @@ const slipsBy = (box: Box, rest: Box | null): boolean =>
   (box.right - box.left < WIN.innerWidth - SLACK ||
     box.bottom - box.top < WIN.innerHeight - SLACK) &&
   !meets(box, rest);
+
+const homeOffBand = (
+  home: Element,
+  band: Box | null,
+  rest: Box | null
+): boolean => {
+  const box = boxOf(home.getBoundingClientRect());
+
+  return (
+    (band !== null && !meets(box, band) && !bendsPaint(home)) ||
+    slipsBy(box, rest)
+  );
+};
 
 const bare = (
   pin: Pinned,
@@ -5736,10 +5840,12 @@ const bare = (
 
   return (
     (pin.fixed || near.length + inner.length <= CROWD) &&
-    near.every(
-      (painter) =>
-        offBand(painter, pin, band, index) ||
-        slipsBy(shift(painter.box, -o.x, -o.y), rest) ||
+    near.every((painter) => {
+      const box = shift(painter.box, -o.x, -o.y);
+
+      return (
+        clearsBand(painter, box, band) ||
+        slipsBy(box, rest) ||
         harmless(
           painter.el,
           painter.style,
@@ -5748,21 +5854,26 @@ const bare = (
           painter.spill,
           meetIn(painter, pin, { at, swept }, index)
         )
-    ) &&
-    inner.every(
-      (painter) =>
-        islandOffBand(painter, band) ||
-        (painter.island !== null &&
-          slipsBy(boxOf(painter.island.getBoundingClientRect()), rest)) ||
+      );
+    }) &&
+    inner.every((painter) => {
+      const home = homeIn(painter, pin.el, index);
+      const box = seenBox(painter, ctx);
+
+      return (
+        (home === null
+          ? clearsBand(painter, box, band) || slipsBy(box, rest)
+          : homeOffBand(home, band, rest)) ||
         harmless(
           painter.el,
           painter.style,
           painter.shadow,
-          true,
+          home !== null || !deep,
           painter.spill,
           at
         )
-    )
+      );
+    })
   );
 };
 
@@ -5813,17 +5924,6 @@ const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
   }
 
   return false;
-};
-
-const freed = (free: Free, s: CSSStyleDeclaration): Free =>
-  free !== "" && holds(free, s) ? "" : free;
-
-const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
-  if (s.position === "fixed") {
-    return "fixed";
-  }
-
-  return s.position === "absolute" && free === "" ? "absolute" : free;
 };
 
 const shut = (s: CSSStyleDeclaration): boolean =>
@@ -6065,10 +6165,11 @@ const metOn = (
   const met = { at: meetAt(pin, band, ctx), swept: band };
 
   if (stays && band === null) {
-    return {
-      ...met,
-      band: steadyPin(pin, index, ctx).quiet ? boxOf(text) : null,
-    };
+    const { quiet, soon } = steadyPin(pin, index, ctx);
+
+    STIR.on ||= soon;
+
+    return { ...met, band: quiet ? boxOf(text) : null };
   }
 
   return {
@@ -8426,40 +8527,57 @@ const pastCut = (
     harmless?.(node, style, shadow, away, spill, at) === true;
 };
 
-const flowsAfter = (node: Element, section: Element): boolean => {
-  if (
-    holdsFlat(section, node) ||
-    !precedes(section, node) ||
-    node.getBoundingClientRect().top <
-      section.getBoundingClientRect().bottom - 1
-  ) {
-    return false;
-  }
+const flowTop = (node: Element, section: Element): number | null => {
+  let { top } = node.getBoundingClientRect();
+  let free: Free = "";
 
   for (
     let at: Element | null = node;
     at !== null && !holdsFlat(at, section);
     at = flatParentOf(at)
   ) {
-    const { position } = getComputedStyle(at);
+    const s = getComputedStyle(at);
 
-    if (position !== "static" && position !== "relative") {
-      return false;
+    if (s.position === "sticky") {
+      return null;
     }
+
+    if (at !== node && s.display !== "contents") {
+      free = freed(free, s);
+
+      if (free === "" && CLIPS.has(s.overflowY)) {
+        top = Math.max(top, at.getBoundingClientRect().top);
+      }
+    }
+
+    free = freeOf(free, s);
   }
 
-  return true;
+  return free === "" ? top : null;
 };
 
-const spillsBefore = (node: Element, section: Element): boolean => {
+const flowsAfter = (node: Element, section: Element): boolean => {
+  if (holdsFlat(section, node) || !precedes(section, node)) {
+    return false;
+  }
+
+  const top = flowTop(node, section);
+
+  return top !== null && top >= section.getBoundingClientRect().bottom - 1;
+};
+
+const flowsBefore = (node: Element, section: Element): boolean =>
+  !holdsFlat(node, section) &&
+  flowsAfter(section, node) &&
+  flowTop(node, section) !== null;
+
+const skipsApart = (node: Element, section: Element): boolean => {
   const own = skippedIn(node);
 
   return (
     own !== null &&
     !holdsFlat(own, section) &&
-    flowsAfter(section, own) &&
-    node.getBoundingClientRect().bottom >
-      section.getBoundingClientRect().top + 1
+    (flowsAfter(section, own) || flowsAfter(own, section))
   );
 };
 
@@ -8471,14 +8589,15 @@ const pastLazy = (
 ): Harmless | null => {
   const section = outgrown(el, () => rect, ctx)?.section ?? skippedIn(el);
 
-  if (section === null) {
+  if (section === null && (harmless === null || indexOf(ctx).lazy.size === 0)) {
     return harmless;
   }
 
   return (node, style, shadow, away, spill, at) =>
-    flowsAfter(node, section) ||
-    spillsBefore(node, section) ||
-    harmless?.(node, style, shadow, away, spill, at) === true;
+    harmless?.(node, style, shadow, away, spill, at) === true ||
+    (section !== null &&
+      (flowsAfter(node, section) || flowsBefore(node, section))) ||
+    skipsApart(node, section ?? el);
 };
 
 const innerBar = (node: Element, root: Element): Element | null =>

@@ -484,6 +484,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` and `empty-heading` read icon sprites kept in their own SVG file on the same origin. A button or heading whose only content is such an icon now fails, and it was a question before. An icon with words or a title inside still gets a question, also when the words come from a `<text>` in a symbol on the page, which failed before.
 - Icon contrast no longer asks about an icon on its own opaque plate inside a carousel that sets `transform-style: preserve-3d` and `overflow: hidden`.
 - Contrast of text in a fixed bar no longer depends on a cookie dialog elsewhere in the window. The text got a question before, or a failure that named the wrong background and ratio.
+- `contrast` no longer passes text in a fixed bar when an absolutely positioned box in another fixed layer leaves its scrolling parent and covers the text. It asks for a look instead.
+- On pages that use `content-visibility: auto` without a size, as WP Rocket does, `contrast` no longer asks about text that overlaps a picture from another section only because the browser has not laid out the sections yet. Those questions went away after a scroll.
 
 ## 0.0.4 (2026-12-26)
 

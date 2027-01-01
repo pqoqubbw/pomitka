@@ -1,4 +1,4 @@
-import { accessibleName, labelsOf } from "../core/accname";
+import { accessibleName, labelsOf, unsureName } from "../core/accname";
 import {
   FIELD_INPUTS,
   NAME_FROM_CONTENT,
@@ -48,7 +48,6 @@ import {
   UNSURE_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
-import { spritesLoad } from "../core/sprite";
 import { filled, unloadedIn } from "../core/unloaded";
 import type {
   CardCopy,
@@ -481,11 +480,13 @@ const unnamed = (
     return picture === "loading" ? null : picture;
   }
 
-  if (named.unsure && spritesLoad(el, ctx)) {
+  const unsure = unsureName(el, named, ctx);
+
+  if (unsure === null) {
     return null;
   }
 
-  const reason = doubtOf(el, role, named);
+  const reason = doubtOf(el, role, { ...named, unsure });
 
   return reason === null
     ? { data: { role }, rule: RULE_ID, tier: "certain" }

@@ -11,6 +11,7 @@ type Reach = { em: number; stroke: number };
 
 type Sprite = {
   doc: Document | null | undefined;
+  done: boolean;
   plain: boolean;
   wakes: Set<() => void>;
 };
@@ -60,6 +61,8 @@ const MAX_PARTS = 2000;
 
 const MAX_DEPTH = 6;
 
+const PATIENCE_MS = 3000;
+
 const SPRITES = new Map<string, Sprite>();
 
 const parsed = async (url: string): Promise<Document | null> => {
@@ -87,24 +90,33 @@ const load = async (
   url: string,
   release: () => void
 ): Promise<void> => {
+  const tell = (doc: Document | null): void => {
+    sprite.doc = doc;
+    sprite.plain = doc !== null && keepsShapes(doc);
+
+    for (const wake of sprite.wakes) {
+      wake();
+    }
+
+    window.setTimeout(release, 0);
+  };
+
+  const late = window.setTimeout(() => {
+    tell(null);
+  }, PATIENCE_MS);
   const doc = await parsed(url).catch(() => null);
 
-  sprite.doc = doc;
-  sprite.plain = doc !== null && keepsShapes(doc);
-
-  for (const wake of sprite.wakes) {
-    wake();
-  }
-
+  window.clearTimeout(late);
+  sprite.done = true;
+  tell(doc);
   sprite.wakes.clear();
-  window.setTimeout(release, 0);
 };
 
 const spriteAt = (url: string, wake: () => void): Sprite | null => {
   const known = SPRITES.get(url);
 
   if (known !== undefined) {
-    if (known.doc === undefined) {
+    if (!known.done) {
       known.wakes.add(wake);
     }
 
@@ -117,6 +129,7 @@ const spriteAt = (url: string, wake: () => void): Sprite | null => {
 
   const sprite: Sprite = {
     doc: undefined,
+    done: false,
     plain: false,
     wakes: new Set([wake]),
   };
@@ -152,10 +165,14 @@ const spritePart = (use: Element): Element | null => {
   return place === null || !doc ? null : partAt(doc, place.id);
 };
 
-const spritesLoad = (el: Element, ctx: RuleContext): boolean => {
+const spritesLoad = (
+  uses: readonly Element[],
+  el: Element,
+  ctx: RuleContext
+): boolean => {
   let loading = false;
 
-  for (const use of el.querySelectorAll("use")) {
+  for (const use of uses) {
     const place = placeOf(use);
 
     if (place !== null) {
