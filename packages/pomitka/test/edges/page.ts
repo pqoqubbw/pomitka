@@ -2148,6 +2148,18 @@ const POSITIVE: readonly EdgeCase[] = [
     why: "tab does not stop at the two buttons before it",
   },
   {
+    expect: { "#a": "none", "#b": "review" },
+    html: '<img src="/__pomitka/no-such-picture.png" alt="rooms" usemap="#rooms" width="200" height="100"><map name="rooms"><area id="a" shape="rect" coords="0,0,99,99" href="#a" alt="hall" tabindex="2"><area id="b" shape="rect" coords="100,0,199,99" href="#b" alt="kitchen" tabindex="1"></map>',
+    name: "areas of an image map out of order",
+    why: "tab goes to the second area first",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div contenteditable="true" aria-label="note">text</div><button id="a" tabindex="1">send</button>',
+    name: "positive value after an editable box",
+    why: "an editable box is a tab stop without a tabindex",
+  },
+  {
     expect: { "#a": "review", "#b": "none" },
     html: '<x-bar><template shadowrootmode="open"><slot></slot></template><a href="#x">home</a><button id="a" tabindex="1">in the bar</button></x-bar><x-box><template shadowrootmode="open"><slot></slot></template><button id="b" tabindex="1">alone in its slot</button></x-box>',
     name: "positive values in slots",

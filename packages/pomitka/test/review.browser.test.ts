@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 
+import { createPomitka } from "../src";
 import { wait } from "../src/live/keyboard";
 import { autoplayAudio } from "../src/rules/autoplay-audio";
 import { fieldBoundary } from "../src/rules/field-boundary";
@@ -400,6 +401,25 @@ describe("review rules, batch D", () => {
     const issue = issueOf(current, "positive-tabindex");
 
     expect(issue && positiveTabindex.value?.(issue)).toBe("tabindex 1");
+  });
+
+  it("drops the question once the positive tabindex is gone", async () => {
+    document.body.innerHTML =
+      '<a href="#x">home</a><button tabindex="1">first</button>';
+
+    const instance = createPomitka({ rules: [positiveTabindex] });
+
+    await instance.settled();
+
+    const before = instance.issues().length;
+
+    document.querySelector("button")?.setAttribute("tabindex", "0");
+    await instance.settled();
+
+    const after = instance.issues().length;
+
+    instance.destroy();
+    expect([before, after]).toStrictEqual([1, 0]);
   });
 
   it("flags invalid fields with no visible message", async () => {

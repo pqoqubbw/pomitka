@@ -47,6 +47,7 @@ import { rechecksPending } from "../core/later";
 import { modalsMoved } from "../core/modal";
 import { ENDING_MS, leftOf, tints } from "../core/motion";
 import { NATIVE_PROMISE, indexed, microtask } from "../core/native";
+import { leadingNumber } from "../core/number";
 import { picturesOn } from "../core/pictured";
 import { imagesLoading } from "../core/pixels";
 import { CHANGED_REASON, OVERLAP_REASON } from "../core/reasons";
@@ -271,14 +272,18 @@ const STYLE_ATTRS: ReadonlySet<string> = new Set(["class", "style"]);
 
 const CLICK_ATTRS: ReadonlySet<string> = new Set(["onclick", "tabindex"]);
 
+const isAhead = (index: string | null): boolean =>
+  index !== null && leadingNumber(index) > 0;
+
 const startsOrStops = (
   el: Element,
   name: string,
   old: string | null
 ): boolean =>
-  (old !== null) !== hasAttrOf(el, name) &&
-  (name === "aria-activedescendant" ||
-    (CLICK_ATTRS.has(name) && hasAttrOf(el, "role")));
+  (name === "tabindex" && (isAhead(old) || isAhead(attrOf(el, name)))) ||
+  ((old !== null) !== hasAttrOf(el, name) &&
+    (name === "aria-activedescendant" ||
+      (CLICK_ATTRS.has(name) && hasAttrOf(el, "role"))));
 
 const EMBEDS: ReadonlySet<string> = new Set(["iframe", "object"]);
 

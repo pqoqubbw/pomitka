@@ -1,12 +1,20 @@
+import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
-  behindModal,
   describe,
   isInert,
   isRendered,
+  isFocusable,
   takesFocus,
 } from "../core/dom";
-import { parentOf, rootNodeOf, slotOf } from "../core/el";
+import {
+  attrOf,
+  closestOf,
+  flatParentOf,
+  parentOf,
+  rootNodeOf,
+  slotOf,
+} from "../core/el";
 import { precedes } from "../core/order";
 import { foundAcross, selectIn } from "../core/roots";
 import { code, note } from "../core/sheet";
@@ -33,12 +41,37 @@ const turnOf = (el: Element): number => {
   return index > 0 ? index : Number.POSITIVE_INFINITY;
 };
 
-const isStop = (el: Element): boolean =>
-  indexOf(el) >= 0 &&
-  takesFocus(el) &&
-  isRendered(el) &&
+const isPicked = (area: Element): boolean => {
+  const map = closestOf(area, "map");
+  const name = map === null ? null : attrOf(map, "name");
+  const root = rootNodeOf(area);
+
+  return (
+    name !== null &&
+    (root instanceof Document || root instanceof ShadowRoot) &&
+    selectIn(root, "img[usemap]").some(
+      (img) =>
+        attrOf(img, "usemap")?.endsWith(`#${name}`) === true && isRendered(img)
+    )
+  );
+};
+
+const isWithin = (el: Element, outer: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (at === outer) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const isStop = (el: Element, modal: Element | null): boolean =>
+  (el.localName === "area"
+    ? isFocusable(el) && isPicked(el)
+    : takesFocus(el) && isRendered(el)) &&
   !isInert(el) &&
-  !behindModal(el);
+  (modal === null || isWithin(el, modal));
 
 const scopeOwner = (el: Element): Node => {
   for (let at: Element | null = el; at !== null; at = parentOf(at)) {
@@ -100,19 +133,30 @@ const jumpsIn = (scope: Scope): Element[] => {
   return jumps;
 };
 
-const check = (root: Element, ctx: RuleContext): Finding[] => {
-  const found = (what: string): Element[] =>
-    [
-      ...foundAcross(`positive-tabindex:${what}`, root, ctx, (at) =>
-        selectIn(at, what)
-      ),
-    ].filter((el) => !ctx.isOwn(el) && isStop(el));
+const allOf = (what: string, root: Element, ctx: RuleContext): Element[] =>
+  foundAcross(`positive-tabindex:${what}`, root, ctx, (at) =>
+    selectIn(at, what)
+  ).filter((el) => !ctx.isOwn(el));
 
-  if (!found("[tabindex]").some((el) => indexOf(el) > 0)) {
+const steps = function* steps(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Finding[], undefined> {
+  const modal = DOC.querySelector(ctx.doc, "dialog:modal");
+  const stops: Element[] = [];
+
+  if (!allOf("[tabindex]", root, ctx).some((el) => indexOf(el) > 0)) {
     return [];
   }
 
-  const stops = found(FOCUSABLE);
+  for (const el of allOf(FOCUSABLE, root, ctx)) {
+    yield 1;
+
+    if (isStop(el, modal)) {
+      stops.push(el);
+    }
+  }
+
   const real = new Set(stops);
 
   return [...scopesOf(stops).values()]
@@ -131,11 +175,11 @@ const headline = (issue: Issue): string =>
   `tabindex="${issue.data?.index}" reorders tabbing`;
 
 const card = (issue: Issue): CardCopy => ({
-  line: "Tab reaches it before the rest",
+  line: "Tab jumps ahead to it",
   sheet: [
     code("-", `tabIndex={${issue.data?.index}}`),
     code("+", "tabIndex={0}"),
-    note("and move it where it belongs"),
+    note("same for every other value above 0"),
   ],
 });
 
@@ -157,7 +201,6 @@ const evidence = (issue: Issue): Evidence => ({
 
 const positiveTabindex: Rule = {
   card,
-  check,
   evidence,
   fix,
   headline,
@@ -174,6 +217,7 @@ const positiveTabindex: Rule = {
     wcag: "2.4.3",
   },
   scope: "page",
+  steps,
   value,
 };
 
