@@ -1,6 +1,7 @@
 import type { RuleContext } from "../types";
 import { DOC } from "./doc";
 import { rootNodeOf } from "./el";
+import { paintsBox } from "./fills";
 
 type Root = Document | ShadowRoot;
 
@@ -71,10 +72,17 @@ const flatWords = (el: Element, ctx: RuleContext): string =>
     .join("");
 
 const drawsPseudo = (el: Element): boolean =>
-  ["::before", "::after"].some(
-    (pseudo) =>
-      !["none", "normal"].includes(getComputedStyle(el, pseudo).content)
-  );
+  ["::before", "::after"].some((pseudo) => {
+    const style = getComputedStyle(el, pseudo);
+
+    return (
+      !["none", "normal"].includes(style.content) &&
+      style.display !== "none" &&
+      (style.content !== '""' ||
+        style.outlineStyle !== "none" ||
+        paintsBox(style))
+    );
+  });
 
 const isPassing = (el: Element, ctx: RuleContext): boolean =>
   getComputedStyle(el).display === "contents" &&

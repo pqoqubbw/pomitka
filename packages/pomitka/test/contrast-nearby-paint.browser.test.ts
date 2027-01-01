@@ -612,6 +612,24 @@ describe("paint near a text", () => {
     }
   );
 
+  it("follows a layer that comes and goes in a wrapper without size", async () => {
+    document.body.innerHTML = `<div style="position: relative; width: 300px; background: rgb(255, 255, 255)"><p style="margin: 0; font: 16px/24px Arial; color: rgb(204, 204, 204)">Words</p><div class="port"></div></div>`;
+
+    const running = await audit("aa", [contrast]);
+    const found = (): number => running.issues.size;
+    const wrapper = document.createElement("div");
+
+    engine = running;
+    wrapper.innerHTML = `<div style="position: absolute; inset: 0; background: rgb(255, 255, 255)"></div>`;
+    expect(found()).toBe(1);
+
+    document.querySelector(".port")?.append(wrapper);
+    await expect.poll(found, SETTLE).toBe(0);
+
+    wrapper.remove();
+    await expect.poll(found, SETTLE).toBe(1);
+  });
+
   it("checks the cells again when the highlight moves to another column", async () => {
     document.body.innerHTML = `
       <style>

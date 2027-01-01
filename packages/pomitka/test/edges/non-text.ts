@@ -3104,6 +3104,22 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
     why: "the wrapper has no box, the one inside it is dark",
   },
   {
+    expect: { "#t": "none", "#u": "none" },
+    html: page(
+      `<style>.off::after{content:"";display:none}.empty::before{content:""}</style>${[
+        "t",
+        "u",
+      ]
+        .map(
+          (id) =>
+            `<div role="checkbox" aria-checked="true" tabindex="0" id="${id}" aria-label="Pick" style="display:block;box-sizing:border-box;width:20px;height:20px;margin:8px;border:1px solid #ddd"><span class="${id === "t" ? "off" : "empty"}" style="display:contents"><span style="display:block;box-sizing:border-box;width:10px;height:10px;border:2px solid #222"></span></span></div>`
+        )
+        .join("")}`
+    ),
+    name: "dark box inside a display contents wrapper whose pseudo-element paints nothing",
+    why: "a clearfix or a hidden pseudo-element adds no picture of its own",
+  },
+  {
     expect: { "#t": "none" },
     html: spectrumBox("7px solid #464646", "#fdfdfd"),
     name: "checked box filled by its own thick border (spectrum)",
