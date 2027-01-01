@@ -38,7 +38,7 @@ const MODAL_REASON =
   "an aria-modal dialog is open and usually keeps focus out of the page behind it";
 
 const LAYER_REASON =
-  "an open list or menu hides the page behind it, and tab usually closes it or stays inside";
+  "an open layer hides the page behind it, and tab usually closes it or stays inside";
 
 const ENGINE_STOPS: Record<string, string> = {
   audio:

@@ -388,6 +388,23 @@ const verdictsOf = (engine: Engine): string[] =>
     ({ el, tier }) => `${el.textContent}:${tier}`
   );
 
+const slides = (
+  first: string,
+  second: string,
+  verdict: string,
+  strip = ""
+): string => `
+  <style>
+    body { margin: 0; overflow-x: hidden; }
+    .strip { display: flex; width: 300vw; }
+    .strip > div { flex: 0 0 var(--slide, 100vw); background: #fff; }
+  </style>
+  <div style="${strip}"><div class="strip">
+    <div style="opacity: ${first}"><p style="${TYPE}">Free returns</p></div>
+    <div id="next" style="opacity: ${second}"><p style="${TYPE}; color: #888" ${verdict}>Free delivery</p></div>
+    <div><p style="${TYPE}">Free samples</p></div>
+  </div></div>`;
+
 describe("quiet pages", () => {
   let engine: Engine | null = null;
 
@@ -587,5 +604,58 @@ describe("quiet pages", () => {
     }
 
     expect(seen).toStrictEqual([[], [], []]);
+  });
+
+  it("judges a slide that is dimmed past the edge of the page once it slides in (voyo.markiza.sk)", async () => {
+    document.body.innerHTML = slides("1", "0.6", PASSES);
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const waiting = mismatches(engine, "aa");
+    const strip = document.querySelector<HTMLElement>(".strip");
+    const next = document.querySelector<HTMLElement>("#next");
+
+    if (strip !== null && next !== null) {
+      strip.style.transform = "translateX(-100vw)";
+      next.style.opacity = "1";
+
+      for (const words of next.querySelectorAll("p")) {
+        words.dataset.expect = "contrast:certain";
+      }
+    }
+
+    await settle(engine);
+
+    expect([waiting, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it.each([
+    ["every slide on the page is as dim", slides("0.6", "0.6", FAILS)],
+    ["the strip scrolls", slides("1", "0.6", FAILS, "overflow-x: auto")],
+    [
+      "it shows beside the active one",
+      slides("1", "0.6", FAILS, "--slide: 40vw"),
+    ],
+  ])("fails a dim slide when %s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a link that only says it is not disabled (voyo.markiza.sk)", async () => {
+    document.body.innerHTML = `
+      <div style="padding: 8px; background: #fff">
+        <a href="#join" disabled="false" style="${TYPE}; color: #aaa" ${FAILS}>Join</a>
+        <a href="#leave" disabled style="${TYPE}; color: #aaa; pointer-events: none" ${UNSURE}>Leave</a>
+        <button disabled="false" style="${TYPE}; border: 0; background: #fff; color: #aaa"><span data-expect="contrast:review">Save</span></button>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

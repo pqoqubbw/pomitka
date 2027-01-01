@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
 import { start } from "../src";
-import { behindModal, isFocusable } from "../src/core/dom";
+import { behindModal, isFocusable, textOf } from "../src/core/dom";
 import { contrast } from "../src/rules/contrast";
 import { imageAlt } from "../src/rules/image-alt";
 import { langValid } from "../src/rules/lang-valid";
@@ -182,6 +182,16 @@ describe("dom helpers", () => {
     expect(isFocusable(elementById("inner"))).toBe(true);
     expect(isFocusable(elementById("outer"))).toBe(true);
     expect(isFocusable(elementById("second"))).toBe(false);
+  });
+
+  it("reads the words of markup with deep indentation", () => {
+    const indent = `\n${" ".repeat(80)}`;
+
+    document.body.innerHTML = `<p>${indent}<b>${indent}Photo</b>${indent}<i>by${indent}Ana</i>${indent}</p>`;
+
+    const words = document.querySelector("p");
+
+    expect(words && textOf(words)).toBe("Photo by Ana");
   });
 
   it("finds a modal dialog in the element's own document", () => {

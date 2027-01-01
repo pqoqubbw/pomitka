@@ -426,6 +426,16 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Contrast reads the see-through colors of a page background fixed to the viewport at their real strength when text sits on a glass bar above it (emitlo.com). It took them for much brighter colors before.
 - Contrast draws a blurred glow inside a wrapper with `opacity` below 1 at its own colors instead of any color from black to white.
 - Contrast keeps the failure of a text over a photo when a style sheet arrives late. On gocar.gr the dates of the news cards turned into questions after the first scroll.
+- Contrast blends the layers of a page background that sets `background-blend-mode`. It used to paint them plainly, which could report a failure that was not there or miss a real one.
+- Contrast draws a faint pattern from another host under a blend mode at the strength its `opacity` allows, so text over it mostly passes instead of asking (oplatisanaladitsa.sk, 77 questions before, 12 now).
+- `hidden-focus` asks once when an open dialog that does not use `aria-modal` hides the page behind it with `aria-hidden`. On biorex.fi it reported 251 failures behind an open city picker, one for each control.
+- `non-text-contrast` measures a one-character icon drawn by `::before` in the middle of a round button. On 4fence.it 40 white arrows on orange, 2.57:1, turned from questions into failures.
+- `meaningful-sequence` no longer asks when CSS moves a `figure`, because HTML defines a figure as content that can move without changing the meaning (mediapart.fr).
+- Findings no longer show an empty or cut text when the markup is deeply indented.
+- Contrast stays silent about a dimmed slide past the edge of the page until it slides in. On voyo.markiza.sk it asked about 130 texts.
+- Contrast no longer takes a link with `disabled="false"` for disabled.
+- `name` accepts a button that shares a `label` with a field and takes its name from the field's `aria-label` or `title`, as Chrome does (justnails.pl).
+- `field-boundary` no longer asks in the short gaps between hints that a script types over an empty search field (bergzeit.it).
 
 ## 0.0.4 (2026-12-26)
 

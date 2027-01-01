@@ -56,6 +56,8 @@ const INDEPENDENT =
 
 const UNITS = `${FOCUSABLE}, h1, h2, h3, h4, h5, h6, [role~="heading" i], ${INDEPENDENT}`;
 
+const FIGURE = 'figure, [role~="figure" i]';
+
 const LETTERS = /\p{L}/gu;
 
 const MIN_LETTERS = 12;
@@ -220,8 +222,14 @@ const precedes = (later: DOMRect, earlier: DOMRect, rtl: boolean): boolean => {
     : later.right <= earlier.left + TOLERANCE;
 };
 
+const isFigure = (el: Element): boolean => {
+  const figure = matchesOf(el, FIGURE) ? el : el.querySelector(FIGURE);
+
+  return figure !== null && figure.textContent.trim() === el.textContent.trim();
+};
+
 const isUnit = (el: Element): boolean =>
-  matchesOf(el, UNITS) || el.querySelector(UNITS) !== null;
+  matchesOf(el, UNITS) || el.querySelector(UNITS) !== null || isFigure(el);
 
 const meaningful = (first: Item, second: Item): boolean =>
   first.letters >= MIN_LETTERS &&

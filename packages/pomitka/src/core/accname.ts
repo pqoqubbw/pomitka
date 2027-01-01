@@ -283,7 +283,14 @@ const selectedOptions = (el: Element): string =>
 
 const controlValue = (el: Element, role: string) => {
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    return hasText(el.value) ? el.value : placeholderOf(el);
+    return (
+      [
+        el.value,
+        attrOf(el, "aria-label") ?? "",
+        placeholderOf(el),
+        attrOf(el, "title") ?? "",
+      ].find(hasText) ?? ""
+    );
   }
 
   if (el instanceof HTMLSelectElement) {

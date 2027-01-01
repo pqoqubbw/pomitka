@@ -106,6 +106,9 @@ const PHOTO = `<img alt="" src="data:image/svg+xml,${encodeURIComponent('<svg xm
 const playOn = (id: string, look: string, before = ""): string =>
   `<div class="shot">${PHOTO}${before}<div role="button" tabindex="0" id="${id}" aria-label="Play" ${look}><svg style="display:block" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M4 2l18 10L4 22z"/></svg></div></div>`;
 
+const spotOn = (id: string, look: string): string =>
+  `<div style="background:#fff">${PHOTO}<a href="/go" id="${id}" aria-label="Open" class="spot"><i style="${look}"></i></a></div>`;
+
 const ICON_BUTTON = [
   "display:inline-flex",
   "align-items:center",
@@ -1192,6 +1195,52 @@ const ICONS: readonly EdgeCase[] = [
     ].join("")}`,
     name: "play button with its own white plate on a photo",
     why: "an opaque plate hides the photo, #ddd on white is 1.35:1; a see-through or pulsing plate, one whose round corners cut the icon, one under the photo or a scrim, and a box that is compared with what lies around it prove nothing",
+  },
+  {
+    expect: {
+      "#big": "review",
+      "#edge": "review",
+      "#late": "review",
+      "#left": "review",
+      "#over": "review",
+      "#padded": "review",
+      "#raised": "review",
+      "#round": "certain",
+      "#second": "review",
+      "#shown": "review",
+      "#spaced": "review",
+      "#stretched": "review",
+      "#tall": "review",
+      "#upper": "review",
+      "#upright": "review",
+      "#wide": "review",
+    },
+    html: `<style>@font-face{font-family:late;src:url("data:font/woff2;base64,AAAA")}.spot{position:relative;display:block;width:48px;height:48px;margin-top:-24px;border-radius:50%;background:#e48e00;color:#fff}.spot i{display:inline-block;box-sizing:border-box;width:48px;font:20px/48px icomoon,serif;text-align:center}.spot i::before{content:"H"}#second i::after{content:"H"}#upper i::before{content:"\\df"}#big i::before{font-size:16px}#padded i::before{padding-left:26px}#raised i::before{vertical-align:14px}#shown i::before{display:inline-block;width:46px;text-align:right}</style>${[
+      spotOn("round", ""),
+      spotOn("left", "text-align:left"),
+      spotOn("tall", "height:48px;line-height:20px"),
+      spotOn("wide", "text-indent:22px"),
+      spotOn("edge", "padding-left:24px;font-size:14px;line-height:16px"),
+      spotOn("second", ""),
+      spotOn("big", "height:48px;font-size:60px"),
+      spotOn("padded", ""),
+      spotOn("late", "font-family:icomoon,late"),
+      spotOn("over", "padding:0 22px"),
+      spotOn("upper", "font-size:44px;text-transform:uppercase"),
+      spotOn("raised", "height:48px"),
+      spotOn("shown", ""),
+      spotOn("spaced", "letter-spacing:26px"),
+      spotOn(
+        "upright",
+        "height:30px;line-height:30px;writing-mode:vertical-rl"
+      ),
+      spotOn(
+        "stretched",
+        "width:16px;transform:scaleX(3);transform-origin:0 0"
+      ),
+    ].join("")}`,
+    name: "4fence.it: a glyph centered in a box that fills its round button",
+    why: "the glyph is drawn in the middle of the orange circle, white on #e48e00 is 2.57:1; a glyph that is not in the middle can reach past the round edge",
   },
   {
     expect: {
