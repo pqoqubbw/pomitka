@@ -810,6 +810,18 @@ const MEANINGFUL_SEQUENCE: readonly EdgeCase[] = [
     why: "the role says the same as the element",
   },
   {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:grid;grid-template-columns:200px 1fr"><p style="grid-column:2;grid-row:1">Written by our correspondent in Paris</p><div style="grid-column:1;grid-row:1"><figure style="margin:0"><img alt="" width="200" height="100"><span>Photo by the news agency in Paris</span></figure></div></div>`,
+    name: "a box that holds only a figure",
+    why: "the box moves nothing but the figure",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div id="a" style="display:flex;flex-direction:row-reverse"><div>First melt the butter in a pan<figure style="margin:0"><img alt="" width="100" height="50"></figure></div><div>Then add the flour and stir well<figure style="margin:0"><img alt="" width="100" height="50"></figure></div></div>`,
+    name: "two steps that each hold a figure",
+    why: "the steps move with their own words, and those have an order",
+  },
+  {
     expect: { "#a": "review" },
     html: `<div id="a" style="display:grid;grid-template-columns:200px 1fr"><p style="grid-column:2;grid-row:1">Written by our correspondent in Paris</p><div style="grid-column:1;grid-row:1;margin:0"><img alt="" width="200" height="100"><span>Photo by the news agency in Paris</span></div></div>`,
     name: "a photo with a credit in a plain box",

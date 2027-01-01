@@ -247,7 +247,13 @@ const inkInMiddle = (
     return null;
   }
 
-  context.font = fontOf(style);
+  const font = fontOf(style);
+
+  if (!DOC.fonts(el.ownerDocument).check(font, mark)) {
+    return null;
+  }
+
+  context.font = font;
 
   const {
     actualBoundingBoxAscent: above,
@@ -258,6 +264,11 @@ const inkInMiddle = (
     fontBoundingBoxDescent: down,
     width,
   } = context.measureText(mark);
+
+  if (width > rect.width - left - right) {
+    return null;
+  }
+
   const start = (rect.left + left + rect.right - right - width) / 2;
   const base = rect.top + top + (line - up - down) / 2 + up;
 
