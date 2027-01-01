@@ -290,6 +290,18 @@ describe("text in the columns and bars of a docs page", () => {
       '<div style="height: 300px"></div>',
     ],
     [
+      "under the padding of its section",
+      "box-sizing: border-box; padding-top: 320px",
+      "",
+      "",
+    ],
+    [
+      "below the margin of a paragraph inside the block before it",
+      "",
+      "",
+      '<div><p style="height: 100px; margin: 0 0 220px"></p></div>',
+    ],
+    [
       "below a margin in a flex row",
       "display: flex; align-items: flex-start",
       "margin-top: 320px",

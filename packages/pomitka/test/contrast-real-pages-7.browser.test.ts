@@ -83,12 +83,12 @@ const imageButton = (color: string): string => `
     <p style="${TYPE}; position: absolute; left: 20px; bottom: 20px; color: ${color}" ${UNSURE}>Last minute</p>
   </div>`;
 
-const badge = (color: string): string => `
+const badge = (color: string, label = ""): string => `
   <style>@keyframes float { to { transform: translateY(-5px) } }</style>
   <div style="animation: float 2s infinite alternate; width: 110px; margin: 40px">
     <div style="position: relative; display: grid; place-items: center; width: 110px; height: 110px; overflow: hidden; transform: rotate(-24deg)">
       <div style="position: absolute; inset: 0; background: ${color}; clip-path: circle(50%)"></div>
-      <div class="badge" style="position: relative; font: 700 13px/29px Arial; color: #fff">Kids</div>
+      <div class="badge" style="position: relative; font: 700 13px/29px Arial; color: #fff; ${label}">Kids</div>
     </div>
   </div>`;
 
@@ -370,6 +370,21 @@ describe("contrast on real pages, part seven", () => {
         data?.ratio,
       ])
     ).toStrictEqual([["certain", "rgb(226 84 152)", 3.52]]);
+  });
+
+  it("reports the faded color of a label on a turned badge", async () => {
+    document.body.innerHTML = badge("#111", "opacity: 0.35");
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ data, tier }) => [
+        tier,
+        data?.fg,
+        data?.bg,
+        data?.ratio,
+      ])
+    ).toStrictEqual([["certain", "rgb(100 100 100)", "rgb(17 17 17)", 3.2]]);
   });
 
   it("ignores pictures that meet a text only until their section is laid out (energievergelijk.nl)", async () => {

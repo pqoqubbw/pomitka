@@ -13606,14 +13606,20 @@ const cloakHolds = (judge: Judge, pile: Pile, ctx: RuleContext): boolean => {
   );
 };
 
-const RANGED: { back: Rgba | null; ratio: number } = { back: null, ratio: 0 };
+const RANGED: { back: Rgba | null; ink: Rgba | null; ratio: number } = {
+  back: null,
+  ink: null,
+  ratio: 0,
+};
 
 const noteRange = (inks: readonly Rgba[], backs: readonly Rgba[]): void => {
   for (const [at, back] of indexed(backs)) {
-    const ratio = contrastRatio(inks[at] ?? back, back);
+    const ink = inks[at] ?? back;
+    const ratio = contrastRatio(ink, back);
 
     if (RANGED.back === null || ratio > RANGED.ratio) {
       RANGED.back = back;
+      RANGED.ink = ink;
       RANGED.ratio = ratio;
     }
   }
@@ -13712,6 +13718,7 @@ const rangedOf = (found: Finding | null): Finding | null =>
         data: {
           ...found.data,
           bg: toCss(RANGED.back),
+          ...(RANGED.ink === null ? {} : { fg: toCss(RANGED.ink) }),
           ratio: Math.floor(RANGED.ratio * CENTS) / CENTS,
         },
       };
