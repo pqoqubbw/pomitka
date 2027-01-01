@@ -859,10 +859,28 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "30% black is #b3b3b3, 2.1:1",
   },
   {
-    expect: { "#t": "safe" },
-    html: `<div style="background:#fff"><p id="t" style="${BASE}color:#999;transform:scale(2);transform-origin:0 0">scaled up</p></div>`,
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff"><p id="t" style="${BASE}color:#888;transform:scale(2);transform-origin:0 0">scaled up</p></div>`,
     name: "transform makes small text look large",
-    why: "rendered size is ambiguous; review at most",
+    why: "16px at scale 2 looks like 32px, and #888 on white is 3.54:1, so the size decides",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;transform:scale(2);transform-origin:0 0"><p id="t" style="${BASE}color:#888">scaled up</p></div>`,
+    name: "transform on a wrapper makes small text look large",
+    why: "16px at scale 2 looks like 32px, and #888 on white is 3.54:1, so the size decides",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;transform:scale(2);transform-origin:0 0"><p id="t" style="${BASE}color:#999">scaled up</p></div>`,
+    name: "enlarged text too faint for large text",
+    why: "#999 on white is 2.84:1, below 3:1 for large text",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;transform:scale(1.2);transform-origin:0 0"><p id="t" style="${BASE}color:#888">scaled up</p></div>`,
+    name: "transform leaves text small",
+    why: "16px at scale 1.2 looks like 19.2px and needs 4.5:1",
   },
   {
     expect: { "#t": "none" },

@@ -5846,6 +5846,25 @@ const waitOut = (el: Element, ctx: RuleContext): void => {
   }
 };
 
+const ENLARGED_REASON =
+  "a transform scales it up to large text, which needs less contrast";
+
+const sizeReason = (
+  { axis, el, size, weight }: Measured,
+  ratio: number,
+  threshold: Threshold
+): string | null => {
+  if (ratio < threshold.large) {
+    return null;
+  }
+
+  if (isSemiboldLarge(size, weight, axis)) {
+    return `${weight >= SEMIBOLD_WEIGHT ? "semibold" : "variable-weight"} large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`;
+  }
+
+  return isLarge(size * growthOf(el), weight) ? ENLARGED_REASON : null;
+};
+
 const verdict = (
   sample: Measured,
   ratio: number,
@@ -5876,13 +5895,10 @@ const verdict = (
     return null;
   }
 
-  if (
-    isSemiboldLarge(sample.size, sample.weight, sample.axis) &&
-    ratio >= threshold.large
-  ) {
-    return review(
-      `${sample.weight >= SEMIBOLD_WEIGHT ? "semibold" : "variable-weight"} large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`
-    );
+  const sized = large ? null : sizeReason(sample, ratio, threshold);
+
+  if (sized !== null) {
+    return review(sized);
   }
 
   if (sample.exact !== true && ratio > need - MARGIN) {

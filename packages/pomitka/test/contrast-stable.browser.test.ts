@@ -64,6 +64,10 @@ const snapshot = (engine: Engine): string[] =>
     )
     .toSorted();
 
+const SURE = "gray:contrast:certain:";
+
+const ASKED = `gray:contrast:review:${COVERED_REASON}`;
+
 describe("contrast decided without the viewport", () => {
   afterEach(cleanUp);
 
@@ -1157,20 +1161,24 @@ describe("contrast decided without the viewport", () => {
     [
       "a folded menu in a glass header",
       '<header style="position:absolute;top:0;left:0;width:100%;height:56px;overflow:hidden;backdrop-filter:blur(4px)"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:#fff"></div></header>',
+      REPLAYS ? SURE : ASKED,
     ],
     [
       "a folded menu in a header with paint containment",
       '<header style="position:absolute;top:0;left:0;width:100%;height:56px;contain:paint"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:#fff"></div></header>',
+      REPLAYS ? SURE : ASKED,
     ],
     [
       "a folded dim layer",
       '<header style="position:absolute;top:0;left:0;width:100%;height:56px;overflow:hidden;transform:translateZ(0)"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:rgba(0,0,0,.5)"></div></header>',
+      SURE,
     ],
     [
       "a dim pseudo-element that is almost faded out",
       '<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><div style="position:fixed;inset:0;z-index:9;pointer-events:none"><div style="opacity:.05"><div class="w" style="position:fixed;inset:0"></div></div></div>',
+      SURE,
     ],
-  ])("judges the page beside %s", async (_, layer) => {
+  ])("judges the page beside %s", async (_, layer, want) => {
     document.body.innerHTML = `<div style="height:100px"></div><main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p></main>${layer}`;
 
     const engine = await audit("aa", [contrast]);
@@ -1178,7 +1186,7 @@ describe("contrast decided without the viewport", () => {
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual(["gray:contrast:certain:"]);
+    expect(snapshot(engine)).toStrictEqual([want]);
   });
 
   it("does not ask about the whole page for a layer whose pseudo-element dims only its top", async () => {

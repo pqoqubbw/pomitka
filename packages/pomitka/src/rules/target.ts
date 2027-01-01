@@ -1417,7 +1417,11 @@ const alongLane = (box: Box, { from, side, to }: Lane): Box =>
     ? { ...box, w: to - from, x: from }
     : { ...box, h: to - from, y: from };
 
-const inOneRow = (boxes: readonly Box[], lane: Lane): boolean => {
+const inOneRow = (
+  boxes: readonly Box[],
+  lane: Lane,
+  reach: number
+): boolean => {
   const row = boxes
     .map((box) => stretchOf(box, lane))
     .toSorted((a, b) => a.from - b.from);
@@ -1428,64 +1432,121 @@ const inOneRow = (boxes: readonly Box[], lane: Lane): boolean => {
     return (
       last === undefined ||
       (Math.abs(next.across - last.across) <= 1 &&
-        Math.abs(next.from - last.to) < AA_SIZE)
+        Math.abs(next.from - last.to) <= reach * 2)
     );
   });
 };
 
-const VISIBLE = { visibilityProperty: true } as const;
+const PRESSABLE = { opacityProperty: true, visibilityProperty: true } as const;
 
 const slideTarget = (t: Entry, slide: Element, lane: Lane): Box | undefined =>
   [slide, ...slide.querySelectorAll(TARGETS)]
-    .filter((el) => matchesOf(el, TARGETS) && checkVisibilityOf(el, VISIBLE))
+    .filter(
+      (el) =>
+        matchesOf(el, TARGETS) &&
+        checkVisibilityOf(el, PRESSABLE) &&
+        getComputedStyle(el).pointerEvents !== "none"
+    )
     .map(boxOn)
     .find(
       (box) =>
         fillsLane(box, lane) && nearBox(centersOf(t), [alongLane(box, lane)])
     );
 
-const roomAtEnds = (
-  kids: readonly Element[],
+const paddedUpTo = (
   node: Element,
   strip: Element,
-  { side }: Lane
+  side: "Bottom" | "Left" | "Right" | "Top"
 ): number => {
-  const [lead, trail] =
-    side === "x" ? (["Left", "Right"] as const) : (["Top", "Bottom"] as const);
-  const margins = kids.map((kid) => {
-    const s = getComputedStyle(kid);
-
-    return Math.max(
-      leadingNumber(s[`margin${lead}`]),
-      leadingNumber(s[`margin${trail}`])
-    );
-  });
-  let room = Math.max(0, ...margins);
+  let room = 0;
 
   for (let at: Element | null = node; at; at = flatParentOf(at)) {
     const s = getComputedStyle(at);
 
-    room += Math.max(
-      leadingNumber(s[`padding${lead}`]),
-      leadingNumber(s[`padding${trail}`])
-    );
+    if (at !== node) {
+      room += leadingNumber(s[`padding${side}`]);
+    }
 
     if (at === strip) {
       break;
     }
+
+    room += Math.max(0, leadingNumber(s[`margin${side}`]));
   }
 
   return room;
 };
+
+const reachAcross = (t: Entry, boxes: readonly Box[], lane: Lane): number => {
+  const far = Math.max(
+    ...centersOf(t).flatMap(({ x, y }) =>
+      boxes.map((box) => distanceToBox(x, y, alongLane(box, lane)))
+    )
+  );
+
+  return Math.sqrt(Math.max(0, (AA_SIZE / 2 - ROUND) ** 2 - far ** 2));
+};
+
+const clearOfEnds = (
+  t: Entry,
+  boxes: readonly Box[],
+  {
+    lane,
+    node,
+    reach,
+    strip,
+  }: { lane: Lane; node: Element; reach: number; strip: Element }
+): boolean => {
+  const flat = lane.side === "x";
+  const own = stretchOf(boxOn(node), lane);
+  const scrolled = node === strip;
+  const from = scrolled
+    ? own.from - (flat ? node.scrollLeft : node.scrollTop)
+    : own.from;
+  const to = scrolled
+    ? from + (flat ? node.scrollWidth : node.scrollHeight)
+    : own.to;
+  const row = boxes.map((box) => stretchOf(box, lane));
+  const lead =
+    Math.min(...row.map((box) => box.from)) -
+    from +
+    paddedUpTo(node, strip, flat ? "Left" : "Top");
+  const trail =
+    to -
+    Math.max(...row.map((box) => box.to)) +
+    paddedUpTo(node, strip, flat ? "Right" : "Bottom");
+
+  return centersOf(t).every((spot) => {
+    const at = spot[lane.side];
+
+    return at >= lane.from + lead - reach && at <= lane.to - trail + reach;
+  });
+};
+
+const inTheRow = (kid: Element, lane: Lane): boolean => {
+  const box = boxOn(kid);
+  const { from, to } = stretchOf(box, lane);
+
+  return (
+    box.h > 0 &&
+    box.w > 0 &&
+    (fillsLane(box, lane) ||
+      (to - from >= AA_SIZE / 2 &&
+        !OUT_OF_FLOW.has(getComputedStyle(kid).position)))
+  );
+};
+
+const holdsTarget = (el: Element): boolean =>
+  matchesOf(el, TARGETS) || el.querySelector(TARGETS) !== null;
 
 const carouselAt = (
   t: Entry,
   other: Entry,
   strip: Element,
   lane: Lane
-): boolean => {
+): number => {
   if (!fillsLane(boxOn(other.el), lane)) {
-    return false;
+    return NEVER_TOGETHER;
   }
 
   for (
@@ -1493,40 +1554,48 @@ const carouselAt = (
     node && strip.contains(node);
     node = flatParentOf(node)
   ) {
-    const kids = [...node.children].filter((kid) => {
-      const { h, w } = boxOn(kid);
-
-      return h > 0 && w > 0;
-    });
+    const kids = [...node.children].filter((kid) => inTheRow(kid, lane));
     const slides = kids.filter((kid) => fillsLane(boxOn(kid), lane));
 
     if (slides.length > 1) {
       const boxes = slides
         .map((slide) => slideTarget(t, slide, lane))
         .filter((box) => box !== undefined);
+      const reach = reachAcross(t, boxes, lane);
 
-      return (
-        boxes.length === kids.length &&
-        inOneRow(boxes, lane) &&
-        roomAtEnds(kids, node, strip, lane) <= AA_SIZE / 2
-      );
+      if (
+        boxes.length < slides.length ||
+        !kids.every(holdsTarget) ||
+        !clearOfEnds(t, boxes, { lane, node, reach, strip })
+      ) {
+        return NEVER_TOGETHER;
+      }
+
+      return kids.length === slides.length && inOneRow(boxes, lane, reach)
+        ? SEEN_TOGETHER
+        : MAYBE_TOGETHER;
     }
   }
 
-  return false;
+  return NEVER_TOGETHER;
 };
 
-const underCarousel = (t: Entry, other: Entry): boolean => {
+const underCarousel = (t: Entry, other: Entry): number => {
   const shared = new Set(clipsOf(t));
+  const answers = new Set(
+    clipsOf(other).flatMap((strip) => {
+      const clip = shared.has(strip) ? null : clipOf(strip, t.reading);
 
-  return clipsOf(other).some((strip) => {
-    const clip = shared.has(strip) ? null : clipOf(strip, t.reading);
+      return clip === null
+        ? []
+        : lanesOf(clip).map((lane) => carouselAt(t, other, strip, lane));
+    })
+  );
 
-    return (
-      clip !== null &&
-      lanesOf(clip).some((lane) => carouselAt(t, other, strip, lane))
-    );
-  });
+  return (
+    [SEEN_TOGETHER, MAYBE_TOGETHER].find((answer) => answers.has(answer)) ??
+    NEVER_TOGETHER
+  );
 };
 
 const togetherAt = (t: Entry, other: Entry): number => {
@@ -1534,8 +1603,10 @@ const togetherAt = (t: Entry, other: Entry): number => {
   const theirs = clipsBeside(other, t);
   const pair = { other, own, t, theirs };
 
-  if (theirs.length > 0 && underCarousel(t, other)) {
-    return SEEN_TOGETHER;
+  const atSlides = theirs.length > 0 ? underCarousel(t, other) : NEVER_TOGETHER;
+
+  if (atSlides !== NEVER_TOGETHER) {
+    return atSlides;
   }
 
   if (

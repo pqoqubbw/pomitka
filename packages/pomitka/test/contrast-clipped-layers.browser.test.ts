@@ -17,11 +17,11 @@ const page = (clip: string, wrap: string, veil: string): string => `
 
 const CORNER = "inset(calc(100% - 84px) 0px 0px calc(100% - 84px))";
 
-const chat = (clip: string, expects: string): string => `
+const chat = (clip: string, expects: string, own = ""): string => `
   <main style="height: 3000px; padding-top: 1200px; background: #fff">
     <div style="overflow: auto"><pre style="width: 1400px; margin: 0; font: 14px/24px monospace; color: #888"><span data-expect="${expects}">import type</span></pre></div>
   </main>
-  <div id="shape" style="position: fixed; inset: 0; z-index: 9; background: #ff6347; clip-path: ${clip}"></div>`;
+  <div id="shape" data-expect="${own}" style="position: fixed; inset: 0; z-index: 9; background: #ff6347; clip-path: ${clip}"></div>`;
 
 const drawer = `
   <main style="height: 3700px; padding-top: 380px; background: #fff">
@@ -57,8 +57,8 @@ describe("text under a fixed layer that a clip path cuts", () => {
       name: "fails pale code that scrolls past a chat widget cut to its corner (heroui.com)",
     },
     {
-      html: chat("none", "contrast:review"),
-      name: "asks about the same code once the widget fills the screen",
+      html: chat("none", "", "contrast:review"),
+      name: "asks once about the widget when it fills the screen",
     },
     {
       html: drawer,

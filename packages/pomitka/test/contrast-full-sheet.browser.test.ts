@@ -51,8 +51,8 @@ describe("text behind a menu that fills the screen", () => {
       name: "asks about the page when the menu has cut corners",
     },
     {
-      html: page(ASK) + sheet(""),
-      name: "asks about the page while it can still scroll, since a script may fade the menu in",
+      html: page("") + sheet("", FAIL, ASK),
+      name: "asks once about the menu while the page can still scroll, since a script may fade the menu in",
     },
     {
       html: `${page("")}<div aria-hidden="true" data-expect="${ASK}" style="position: fixed; inset: 0; z-index: 1; background: rgba(2, 6, 23, 0.05)"></div>`,

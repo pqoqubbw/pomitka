@@ -7365,7 +7365,9 @@ const keepsRoom = (pin: Element): boolean => {
 const PAINT_HELD = /content|paint|strict/u;
 
 const clipsTaps = (s: CSSStyleDeclaration): boolean =>
-  s.clipPath !== "none" || s.getPropertyValue("clip") !== "auto";
+  s.clipPath !== "none" ||
+  ((s.position === "absolute" || s.position === "fixed") &&
+    s.getPropertyValue("clip") !== "auto");
 
 const shapedAbove = (el: Element): boolean => {
   for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
@@ -7387,7 +7389,7 @@ const shownPart = (el: Element): DOMRect => {
 
     if (clips && !viewportFlow(node)) {
       const box = node.getBoundingClientRect();
-      const held = PAINT_HELD.test(s.contain);
+      const held = PAINT_HELD.test(s.contain) || s.contentVisibility === "auto";
       const across = held || s.overflowX !== "visible";
       const down = held || s.overflowY !== "visible";
 
@@ -7449,6 +7451,28 @@ const backsPage = (pin: Element, ctx: RuleContext): boolean => {
   );
 };
 
+const upTo = (el: Element, top: Element | null): Element[] => {
+  const line: Element[] = [];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    line.push(at);
+
+    if (at === top) {
+      break;
+    }
+  }
+
+  return line;
+};
+
+const NUMBERS = /[\d.]+/gu;
+
+const roundsLittle = (s: CSSStyleDeclaration): boolean =>
+  !s.borderRadius.includes("%") &&
+  (s.borderRadius.match(NUMBERS) ?? []).every(
+    (size) => Number(size) <= MAX_ROUND
+  );
+
 const LOCKS: ReadonlySet<string> = new Set(["clip", "hidden"]);
 
 const pageLocked = (): boolean => {
@@ -7490,23 +7514,27 @@ const sheetsOver = (ctx: RuleContext): readonly Element[] =>
   );
 
 const hidesPage = (pin: Pinned, ctx: RuleContext): boolean =>
-  hidesView(pin, MAX_ROUND, ctx) && !pageLocked();
+  hidesView(pin, MAX_ROUND, ctx) &&
+  !pageLocked() &&
+  !upTo(pin.el, null).some((at) => playingOn(at).some(fadesOnScroll));
 
 const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
   ctx.pass("cover:veils", () => {
     const index = indexOf(ctx);
 
+    const glazes = index.glazes.filter((veil) => staysWhole(veil, ctx));
     const pins = index.pinned
       .filter(
         (pin) =>
-          (pin.veil || dimsInside(pin, index, ctx) || hidesPage(pin, ctx)) &&
+          (pin.veil ||
+            hidesPage(pin, ctx) ||
+            (dimsInside(pin, index, ctx) &&
+              !glazes.some(({ el }) => pin.el.contains(el)))) &&
           showsWhole(pin, ctx) &&
           !keepsRoom(pin.el) &&
           !backsPage(pin.el, ctx)
       )
       .map(({ el }): Glaze => ({ by: el, el, fore: null, low: false }));
-
-    const glazes = index.glazes.filter((veil) => staysWhole(veil, ctx));
 
     return [...pins, ...glazes].filter((veil) => dimsWords(veil, ctx));
   });
@@ -7602,28 +7630,6 @@ const shaded = (
 
 const veiled = (el: Element, ctx: RuleContext): boolean =>
   shaded(el, ctx, () => true);
-
-const upTo = (el: Element, top: Element | null): Element[] => {
-  const line: Element[] = [];
-
-  for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    line.push(at);
-
-    if (at === top) {
-      break;
-    }
-  }
-
-  return line;
-};
-
-const NUMBERS = /[\d.]+/gu;
-
-const roundsLittle = (s: CSSStyleDeclaration): boolean =>
-  !s.borderRadius.includes("%") &&
-  (s.borderRadius.match(NUMBERS) ?? []).every(
-    (size) => Number(size) <= MAX_ROUND
-  );
 
 const wholeShape = (s: CSSStyleDeclaration): boolean =>
   s.clipPath === "none" && roundsLittle(s);

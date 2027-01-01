@@ -193,7 +193,7 @@ describe("targets", () => {
   );
 
   it.each(["auto", "hidden"])(
-    "answers the same for every slide when one of them is no link and the strip has overflow %s",
+    "says the same at every slide when one of them is no link and the strip has overflow %s",
     async (overflow) => {
       const slide = `flex: none; width: 300px; height: 120px; background: #ddd`;
 
@@ -220,23 +220,42 @@ describe("targets", () => {
         3
       ),
       "margin-left: 0",
+      "",
     ],
     [
       "ends with a block that is no link",
       "",
       `${'<a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd">Summer</a>'.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div>`,
       "margin-left: 250px",
+      "",
+    ],
+    [
+      "has a prev button in its track",
+      "",
+      `${'<a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd">Summer</a>'.repeat(3)}<button style="flex: none; width: 40px; height: 40px">Back</button>`,
+      "margin-left: 150px",
+      "target:review",
+    ],
+    [
+      "has padding and a gap",
+      "padding: 0 16px; gap: 16px",
+      '<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>'.repeat(
+        3
+      ),
+      "margin-left: 150px",
+      "target:certain",
     ],
     [
       "holds a hidden slide",
       "",
       '<a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd">Summer</a><a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd; visibility: hidden">Summer</a>',
       "margin-left: 150px",
+      "",
     ],
   ])(
     "gives one answer at every slide to a dot under a carousel that %s",
-    async (_, strip, slides, dot) => {
-      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${dot}"></button></section>`;
+    async (_, strip, slides, dot, expects) => {
+      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button data-expect="${expects}" aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${dot}"></button></section>`;
 
       for (const left of [0, 320, 520]) {
         document
