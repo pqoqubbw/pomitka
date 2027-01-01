@@ -57,6 +57,14 @@ const BLACK =
 const pagePicture = (background: string): string =>
   `<style>body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: ${background}; }</style>`;
 
+const gallery = (label: string, verdict: string): string => `
+  <div style="position: relative; width: 300px; height: 120px; background: #fff">
+    <div style="display: flex; overflow-x: auto; height: 120px">
+      <img alt="" src="${BLACK}" style="flex: none; width: 300px; height: 120px"><img alt="" src="${BLACK}" style="flex: none; width: 300px; height: 120px">
+    </div>
+    <span style="position: absolute; left: 0; bottom: 20px; z-index: 2; padding: 4px 8px; font: 600 12px/16px Arial; ${label}" ${verdict}>Online price</span>
+  </div>`;
+
 const inner = (verdict: string): string =>
   `<div style="height: 100px; overflow: auto"><p style="${TYPE}; color: #999" ${verdict}>Our policy on privacy</p><div style="height: 400px"></div></div>`;
 
@@ -121,6 +129,14 @@ const CASES: Record<string, string> = {
     <p style="${TYPE}; color: #111" ${UNREAD}>We keep your data safe</p>`,
   "a page picture from a host that gives no answer": `${pagePicture("url(https://pictures.invalid/page.png) no-repeat")}
     <p style="${TYPE}; color: #999" ${UNSURE}>Our policy on privacy</p>`,
+  "eliteperfumes.cl: a label whose plate is dark enough for any photo of the gallery under it":
+    gallery("background: rgba(0, 0, 0, 0.72); color: #fff", PASSES),
+  "a label whose plate is too pale for any photo of the gallery under it":
+    gallery("background: rgba(255, 255, 255, 0.8); color: #aaa", FAILS),
+  "a label whose thin plate lets the gallery decide": gallery(
+    "background: rgba(0, 0, 0, 0.3); color: #fff",
+    UNSURE
+  ),
   "a broken page picture over a dark fill": `${pagePicture("#000 url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(UNSURE)}`,
   "a dark page picture that loads": `${pagePicture(`url("${BLACK}") 0 0 / 100% 100%`)}

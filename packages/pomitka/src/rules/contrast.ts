@@ -9715,7 +9715,7 @@ const unreadHolds = (
   }: { away: boolean; clear: boolean; ctx: RuleContext; text: DOMRect }
 ): boolean => {
   const apart = !away && !touches(node, style, text, ctx);
-  const behind = away ? null : veiledHolds(node, judge, ctx);
+  const behind = veiledHolds(node, judge, ctx);
 
   if (judge.fails) {
     return (clear && apart) || behind === false;
