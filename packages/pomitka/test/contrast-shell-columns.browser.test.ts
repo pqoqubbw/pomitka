@@ -345,6 +345,60 @@ describe("text in the columns and bars of a docs page", () => {
     }
   );
 
+  it.each([
+    [
+      "a block of fixed height that keeps a margin inside",
+      "position: relative",
+      '<div style="height: 200px"><p style="height: 24px; margin: 0 0 48px"></p></div>',
+    ],
+    [
+      "a clearfix row that ends in a paragraph",
+      "position: relative",
+      '<style>.row::after { content: ""; display: table; }</style><div class="row"><p style="height: 184px; margin: 0 0 48px"></p></div>',
+    ],
+    [
+      "the padding of its own scroller",
+      "position: relative; box-sizing: border-box; height: 400px; padding-top: 200px; overflow: auto",
+      "",
+    ],
+  ])(
+    "never passes a failing sticky caption after %s, wherever the check starts",
+    async (_name, wrap, before) => {
+      document.body.innerHTML = `
+        <div style="background: #fff; height: 3000px">
+          <section style="height: 1400px; ${wrap}">
+            <div style="position: absolute; inset: 0 0 auto; height: 250px; background: #111"></div>
+            ${before}
+            <div style="position: sticky; top: 0"><p style="margin: 0; font: 16px/24px Arial; color: #444">Acquista</p></div>
+            <div style="height: 1000px"></div>
+          </section>
+        </div>`;
+
+      const caught: boolean[] = [];
+
+      for (const top of [0, 700]) {
+        window.scrollTo(0, top);
+        document.querySelector("section")?.scrollTo(0, top);
+        // eslint-disable-next-line no-await-in-loop
+        engine = await audit("aa", [contrast]);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+
+        caught.push(
+          [...engine.issues.values()].some(
+            ({ el }) => el.textContent === "Acquista"
+          )
+        );
+
+        engine.stop();
+      }
+
+      window.scrollTo(0, 0);
+
+      expect(caught).toStrictEqual([true, true]);
+    }
+  );
+
   it("lays a label its component slots over a colored plate above that plate (thuiskompas.nl)", async () => {
     const buttons = {
       dark: [plate("#111"), ""],

@@ -5046,7 +5046,10 @@ const pullOf = (margin: string): number =>
 
 const bareFrom = (el: Element, prev: Element | null): boolean => {
   for (let at = nodeBefore(el); at && at !== prev; at = nodeBefore(at)) {
-    if (at instanceof Text && at.data.trim() !== "") {
+    if (
+      (at instanceof Text && at.data.trim() !== "") ||
+      at instanceof HTMLBRElement
+    ) {
       return false;
     }
   }
@@ -5116,70 +5119,23 @@ const roomyBefore = (el: Element): Element | null => {
 
 type Home = { rest: number | null; top: number };
 
-const homeAt = (top: number): Home => ({ rest: top, top });
+const topIn = (block: Element): number =>
+  block.getBoundingClientRect().top -
+  (viewportFlow(block) ? 0 : block.scrollTop);
 
 const insideTop = (top: number, held: CSSStyleDeclaration): number =>
   top +
   leadingNumber(held.borderTopWidth) +
   (leadingNumber(held.paddingTop) || 0);
 
-const pulledTop = (el: Element, block: Element, pull: number): Home => {
-  const { top } = block.getBoundingClientRect();
-  const held = getComputedStyle(block);
-  const prev = sideBySide(el, held) ? null : roomyBefore(el);
-
-  if (prev !== null) {
-    const floor = flowFloor(el, block);
-
-    return floor === null
-      ? { rest: null, top: top + pull }
-      : homeAt(
-          floor +
-            leadingNumber(getComputedStyle(prev).marginBottom) +
-            (FLEXES.has(held.display) ? leadingNumber(held.rowGap) || 0 : 0) +
-            pull
-        );
-  }
-
-  const fore = getComputedStyle(block, "::before");
-  const plain = fore.content === "none" || outOfFlow(fore);
-  const clears = fore.display === "table" && leadingNumber(fore.height) === 0;
-
-  if (
-    parentOf(el) !== block ||
-    !bareFrom(el, null) ||
-    !(plain || clears) ||
-    setApart(held)
-  ) {
-    return { rest: null, top: top + pull };
-  }
-
-  return homeAt(
-    plain && joinsMargins(block, held) ? top : insideTop(top, held) + pull
-  );
-};
-
-const stacksUnder = (el: Element): boolean => {
-  const { left, right } = el.getBoundingClientRect();
-  let prev = roomyBefore(el);
-
-  for (let at = 0; prev !== null && at < MAX_STACK; at += 1) {
-    const box = prev.getBoundingClientRect();
-
-    if (box.left < right - SLACK && box.right > left + SLACK) {
-      return true;
-    }
-
-    prev = roomyBefore(prev);
-  }
-
-  return prev !== null;
-};
-
 const edgeKid = (el: Element, edge: "Bottom" | "Top"): Element | null => {
-  const kids = [...el.childNodes];
+  const last = edge === "Bottom";
 
-  for (const kid of edge === "Top" ? kids : kids.toReversed()) {
+  for (
+    let kid = last ? el.lastChild : el.firstChild;
+    kid;
+    kid = last ? nodeBefore(kid) : nodeAfter(kid)
+  ) {
     if (kid instanceof Text && kid.data.trim() !== "") {
       return null;
     }
@@ -5194,26 +5150,55 @@ const edgeKid = (el: Element, edge: "Bottom" | "Top"): Element | null => {
 
 const MAX_HEM = 8;
 
-const hemOf = (el: Element, edge: "Bottom" | "Top"): number => {
-  let most = 0;
-  let at: Element | null = el;
+const hemShut = (s: CSSStyleDeclaration, edge: "Bottom" | "Top"): boolean =>
+  s.display !== "block" ||
+  !FREE_FLOW.has(s.overflowY) ||
+  leadingNumber(s[`border${edge}Width`]) > 0 ||
+  leadingNumber(s[`padding${edge}`]) > 0 ||
+  setApart(s);
 
-  for (let deep = 0; at !== null && deep < MAX_HEM; deep += 1) {
-    const s = getComputedStyle(at);
+const inPlace = (s: CSSStyleDeclaration): boolean =>
+  s.float === "none" &&
+  s.display !== "contents" &&
+  holdsPlace(s) &&
+  unshifted(s);
 
-    most = Math.max(most, leadingNumber(s[`margin${edge}`]) || 0);
+const hemOf = (el: Element, edge: "Bottom" | "Top"): number | null => {
+  const side = edge === "Top" ? "top" : "bottom";
+  let s = getComputedStyle(el);
+  let box = el.getBoundingClientRect();
+  let most = Math.max(0, leadingNumber(s[`margin${edge}`]) || 0);
+
+  for (let at = el, deep = 0; !hemShut(s, edge); deep += 1) {
+    const kid = edgeKid(at, edge);
+
+    if (kid === null) {
+      return most;
+    }
+
+    const inner = kid.getBoundingClientRect();
+    const style = getComputedStyle(kid);
 
     if (
-      s.display !== "block" ||
-      !FREE_FLOW.has(s.overflowY) ||
-      leadingNumber(s[`border${edge}Width`]) > 0 ||
-      leadingNumber(s[`padding${edge}`]) > 0 ||
-      setApart(s)
+      hidesKids(at) ||
+      deep === MAX_HEM ||
+      inner.height === 0 ||
+      !inPlace(style)
+    ) {
+      return null;
+    }
+
+    if (
+      !BLOCK_LEVEL.has(style.display) ||
+      Math.abs(inner[side] - box[side]) > SLACK
     ) {
       return most;
     }
 
-    at = edgeKid(at, edge);
+    most = Math.max(most, leadingNumber(style[`margin${edge}`]) || 0);
+    at = kid;
+    box = inner;
+    s = style;
   }
 
   return most;
@@ -5229,7 +5214,13 @@ const startsHigh = (
   const aligned = s.alignSelf === "auto" ? held.alignItems : s.alignSelf;
 
   if (!ITEMS_IN.has(display)) {
-    return !setApart(held);
+    return (
+      inBlocks(s) &&
+      !setApart(held) &&
+      (FLOWS.has(display) ||
+        display === "inline-block" ||
+        (display === "table-cell" && held.verticalAlign === "top"))
+    );
   }
 
   if (s.order !== "0") {
@@ -5265,7 +5256,9 @@ const rowTop = (
       ? own.right <= box.left + SLACK
       : box.right <= own.left + SLACK;
 
-  return beside &&
+  return held.display.endsWith("grid") &&
+    beside &&
+    box.height > 0 &&
     held.gridAutoFlow === "row" &&
     s.gridRowStart === "auto" &&
     before.gridRowStart === "auto" &&
@@ -5275,8 +5268,34 @@ const rowTop = (
     ) &&
     holdsPlace(before) &&
     unshifted(before)
-    ? box.top - leadingNumber(before.marginTop)
+    ? box.top - leadingNumber(before.marginTop) + leadingNumber(s.marginTop)
     : null;
+};
+
+const pastPrev = (
+  prev: Element,
+  held: CSSStyleDeclaration,
+  own: number,
+  under: number
+): number | null => {
+  if (prev.getBoundingClientRect().height === 0) {
+    return null;
+  }
+
+  if (ITEMS_IN.has(held.display)) {
+    const { marginBottom } = getComputedStyle(prev);
+
+    return (
+      under +
+      leadingNumber(marginBottom) +
+      (leadingNumber(held.rowGap) || 0) +
+      own
+    );
+  }
+
+  const hem = hemOf(prev, "Bottom");
+
+  return hem === null ? null : under + Math.max(hem, own);
 };
 
 const homeRest = (
@@ -5287,42 +5306,47 @@ const homeRest = (
 ): number | null => {
   const held = getComputedStyle(block);
   const items = ITEMS_IN.has(held.display);
-  const lead = items ? leadingNumber(s.marginTop) : hemOf(el, "Top");
-
-  if (parentOf(el) !== block || !unshifted(s) || !startsHigh(s, held)) {
-    return null;
-  }
-
-  const prev = roomyBefore(el);
-
-  if (under !== null && prev !== null) {
-    return items
-      ? under +
-          leadingNumber(getComputedStyle(prev).marginBottom) +
-          (leadingNumber(held.rowGap) || 0) +
-          lead
-      : under + Math.max(hemOf(prev, "Bottom"), lead);
-  }
-
-  if (prev !== null && held.display.endsWith("grid")) {
-    const row = rowTop(el, s, held, prev);
-
-    return row === null ? null : row + lead;
-  }
-
-  const fore = getComputedStyle(block, "::before");
+  const beside = sideBySide(el, held);
+  const prev = beside ? null : roomyBefore(el);
 
   if (
-    stacksUnder(el) ||
-    (fore.content !== "none" && !outOfFlow(fore)) ||
-    !(items || bareFrom(el, null))
+    parentOf(el) !== block ||
+    !unshifted(s) ||
+    !startsHigh(s, held) ||
+    !(beside || bareFrom(el, prev))
   ) {
     return null;
   }
 
-  const { top } = block.getBoundingClientRect();
+  const own = items
+    ? Math.max(0, leadingNumber(s.marginTop))
+    : hemOf(el, "Top");
 
-  return joinsMargins(block, held) ? top : insideTop(top, held) + lead;
+  if (own === null) {
+    return null;
+  }
+
+  const pull = pullOf(s.marginTop);
+
+  if (prev !== null) {
+    return under === null
+      ? rowTop(el, s, held, prev)
+      : pastPrev(prev, held, own, under + pull);
+  }
+
+  const fore = getComputedStyle(block, "::before");
+  const plain = fore.content === "none" || outOfFlow(fore);
+  const clears = fore.display === "table" && leadingNumber(fore.height) === 0;
+
+  if (!(plain || clears)) {
+    return null;
+  }
+
+  const top = topIn(block);
+
+  return plain && joinsMargins(block, held)
+    ? top
+    : insideTop(top, held) + own + pull;
 };
 
 const homeFloor = (
@@ -5330,21 +5354,13 @@ const homeFloor = (
   block: Element,
   s: CSSStyleDeclaration
 ): Home => {
-  const { top } = block.getBoundingClientRect();
+  const top = topIn(block);
   const pull = pullOf(s.marginTop);
-
-  if (pull < 0) {
-    return pulledTop(el, block, pull);
-  }
-
-  const under =
-    s.bottom === "auto" && leadingNumber(s.marginTop) >= 0
-      ? flowFloor(el, block)
-      : null;
+  const under = s.bottom === "auto" ? flowFloor(el, block) : null;
 
   return {
     rest: homeRest(el, block, s, under),
-    top: Math.max(top, under ?? top),
+    top: Math.max(top, under ?? top) + pull,
   };
 };
 
