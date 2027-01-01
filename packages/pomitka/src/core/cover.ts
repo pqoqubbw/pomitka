@@ -8594,10 +8594,10 @@ const pastLazy = (
   }
 
   return (node, style, shadow, away, spill, at) =>
-    harmless?.(node, style, shadow, away, spill, at) === true ||
     (section !== null &&
       (flowsAfter(node, section) || flowsBefore(node, section))) ||
-    skipsApart(node, section ?? el);
+    skipsApart(node, section ?? el) ||
+    harmless?.(node, style, shadow, away, spill, at) === true;
 };
 
 const innerBar = (node: Element, root: Element): Element | null =>
