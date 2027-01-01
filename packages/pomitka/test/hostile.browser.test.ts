@@ -642,7 +642,7 @@ describe("hostile pages", () => {
       "ownerDocument",
     ];
 
-    document.body.innerHTML = `<style>#spot:hover, form:hover input { outline: 1px solid; }</style><div id="spot" style="width: 20px; height: 20px"></div>`;
+    document.body.innerHTML = `<style>#spot:hover, form:hover input { outline: 1px solid; }</style><div id="spot" style="position: fixed; right: 0; bottom: 0; width: 20px; height: 20px"></div>`;
 
     const spot = document.body.querySelector("#spot");
 
