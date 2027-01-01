@@ -8538,7 +8538,7 @@ const flowTop = (node: Element, section: Element): number | null => {
   ) {
     const s = getComputedStyle(at);
 
-    if (s.position === "sticky") {
+    if (s.position === "sticky" || s.order !== "0") {
       return null;
     }
 
@@ -8574,6 +8574,8 @@ const SHIFTS = ["transform", "rotate", "scale", "translate"] as const;
 const inPile = (s: CSSStyleDeclaration): boolean =>
   (s.position === "static" || s.position === "relative") &&
   s.float === "none" &&
+  s.order === "0" &&
+  !s.display.startsWith("inline-") &&
   SHIFTS.every((name) => s[name] === undefined || s[name] === "none");
 
 const FREE_HEIGHTS: ReadonlySet<string> = new Set([
@@ -8591,10 +8593,24 @@ const boxedAbove = (el: Element): Element | null => {
     : above;
 };
 
-const growsFreely = (el: Element, s: CSSStyleDeclaration): boolean =>
+const SIZED = /(?<![\w-])size\b|strict/u;
+
+const mayShrink = (s: CSSStyleDeclaration, above: CSSStyleDeclaration) =>
+  above.display === "flex" &&
+  s.minHeight !== "auto" &&
+  (s.flexShrink !== "0" || s.flexBasis !== "auto");
+
+const growsFreely = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  above: CSSStyleDeclaration
+): boolean =>
   CLIPS.has(s.overflowY) ||
   s.display === "inline" ||
   (s.maxHeight === "none" &&
+    ["", "auto", undefined].includes(s.aspectRatio) &&
+    !SIZED.test(`${s.contain} ${s.containerType}`) &&
+    !mayShrink(s, above) &&
     typeof el.computedStyleMap === "function" &&
     FREE_HEIGHTS.has(String(el.computedStyleMap().get("height"))));
 
@@ -8609,12 +8625,13 @@ const pushesDown = (section: Element, other: Element): boolean => {
     if (s.display !== "contents") {
       const above = boxedAbove(at);
 
-      if (
-        above === null ||
-        !inPile(s) ||
-        !pilesKids(getComputedStyle(above)) ||
-        !(at === section || growsFreely(at, s))
-      ) {
+      if (above === null || !inPile(s)) {
+        return false;
+      }
+
+      const outer = getComputedStyle(above);
+
+      if (!pilesKids(outer) || !(at === section || growsFreely(at, s, outer))) {
         return false;
       }
     }
@@ -8658,6 +8675,7 @@ const paintedBands = (
   if (
     spill !== undefined ||
     (pseudo && shadow) ||
+    PSEUDOS.some((name) => haloed(getComputedStyle(node, name))) ||
     own.borderImageSource !== "none" ||
     bendsPaint(node)
   ) {

@@ -242,6 +242,22 @@ describe("contrast in a section the browser has not laid out yet", () => {
       `<div style="height: 400px"><div style="${LATE} float: left; margin-right: -300px">${BOX}</div>${BLACK}</div>`,
     ],
     [
+      "in a line of boxes",
+      `<div style="white-space: nowrap"><div style="${LATE} display: inline-block; vertical-align: top; margin-right: -300px">${BOX}</div><div style="display: inline-block; vertical-align: top">${BLACK}</div></div>`,
+    ],
+    [
+      "that fills the space left in a column",
+      `<div style="display: flex; flex-direction: column; height: 200px"><div style="flex: 1; min-height: 0"><div style="${LATE}">${BOX}</div></div>${BLACK}</div>`,
+    ],
+    [
+      "in a wrapper with a set shape",
+      `<div style="aspect-ratio: 6 / 1; min-height: 0"><div style="${LATE}">${BOX}</div></div>${BLACK}`,
+    ],
+    [
+      "in a wrapper with size containment",
+      `<div style="contain: size"><div style="${LATE}">${BOX}</div></div>${BLACK}`,
+    ],
+    [
       "taller than its wrapper",
       `<div style="height: 200px"><div style="${LATE}">${BOX}</div></div>${BLACK}`,
     ],
@@ -266,6 +282,10 @@ describe("contrast in a section the browser has not laid out yet", () => {
     [
       "a pseudo-element of a word",
       `<style>.edge::after { content: ""; position: absolute; inset: 100% 0 -80px; background: ${DARK} }</style><div style="position: relative; height: 100px"><span class="edge">a</span></div>`,
+    ],
+    [
+      "the shadow of a pseudo-element",
+      `<style>.edge { position: relative } .edge::after { content: ""; position: absolute; inset: 20px 0 0; background: ${DARK}; box-shadow: 0 80px 0 ${DARK} }</style><div class="edge" style="height: 100px"></div>`,
     ],
     [
       "a shadow",
