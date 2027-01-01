@@ -92,6 +92,46 @@ const cases = (): { name: string; html: string }[] => [
   {
     html: over(
       photo(...DARK),
+      ASKS_WEBKIT,
+      "color: rgb(255, 255, 255); filter: drop-shadow(0 4px 3px rgb(0 0 0 / 0.07)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.06))"
+    ),
+    name: "passes white text with a dark drop shadow over a dark photo (mfrural.com.br)",
+  },
+  {
+    html: over(
+      photo(...MIDDLE),
+      ASKS,
+      "color: rgb(255, 255, 255); filter: drop-shadow(0 4px 3px rgb(0 0 0 / 0.07)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.06))"
+    ),
+    name: "asks about white text with a dark drop shadow over a middle photo",
+  },
+  {
+    html: over(
+      photo(...DARK),
+      ASKS,
+      "color: rgb(255, 255, 255); filter: drop-shadow(0 0 4px rgb(255 255 255 / 0.9))"
+    ),
+    name: "asks about white text with a white drop shadow over a dark photo",
+  },
+  {
+    html: over(
+      photo(...LIGHT),
+      ASKS,
+      "color: rgb(51, 51, 51); filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.9))"
+    ),
+    name: "asks about dark text with a dark drop shadow over a light photo",
+  },
+  {
+    html: over(
+      photo(...DARK),
+      ASKS,
+      "color: rgb(255, 255, 255); background: rgba(0, 0, 0, 0.2); filter: drop-shadow(0 4px 3px rgb(0 0 0 / 0.07)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.06))"
+    ),
+    name: "asks about a see-through box with a drop shadow over a dark photo",
+  },
+  {
+    html: over(
+      photo(...DARK),
       ASKS,
       "color: rgb(255, 255, 255); text-shadow: rgba(255, 255, 255, 0.6) 0 0 12px"
     ),

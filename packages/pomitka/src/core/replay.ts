@@ -3812,6 +3812,9 @@ const dropsBelow = ({ el, rect, style }: Node, scene: Scene): boolean =>
   roundHolds(style, rect, scene.reach) &&
   pinsWith(scene, el);
 
+const dropsInk = ({ el, style }: Node, scene: Scene): boolean =>
+  el === scene.el && casts(style) && !paintsBox(style);
+
 const unfit = (node: Node, scene: Scene): boolean => {
   const { el, style } = node;
 
@@ -3821,7 +3824,7 @@ const unfit = (node: Node, scene: Scene): boolean => {
     !(leveled(el, scene.frame) || spun(node, scene)) ||
     style.translate.split(" ").length > 2 ||
     oddShape(style, {
-      drops: dropsBelow(node, scene),
+      drops: dropsBelow(node, scene) || dropsInk(node, scene),
       gate: gates(el, style, scene) || idleMask(el, style, scene),
       soft: unscaled(scene) && !scene.inChain.has(el),
     }) ||

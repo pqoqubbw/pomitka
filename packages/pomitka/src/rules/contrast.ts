@@ -8703,10 +8703,20 @@ const stands = (fg: Rgba, tone: Rgba, need: number): boolean =>
 const lightens = (fg: Rgba, tone: Rgba): boolean =>
   luminance(inkedOver(fg, tone)) > luminance(tone);
 
+const dropsBy = ({ filter }: CSSStyleDeclaration): string[] =>
+  DROP_ONLY.test(filter)
+    ? [...filter.matchAll(DROPS)].map((match) => match.groups?.args ?? "")
+    : [];
+
+const castsBy = (style: CSSStyleDeclaration): string =>
+  [castBy(style), ...dropsBy(style)]
+    .filter((part) => part !== "none")
+    .join(",") || "none";
+
 const castsOf = (sample: Sample): Rgba[] | null =>
-  castBy(sample.style) === "none"
+  castsBy(sample.style) === "none"
     ? []
-    : (shadowsOf(castBy(sample.style))
+    : (shadowsOf(castsBy(sample.style))
         ?.filter(({ color }) => color.a > 0)
         .map(({ color }) => ({ ...color, a: 1 })) ?? null);
 
@@ -16569,7 +16579,7 @@ const onGround = (
 };
 
 const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
-  visibleShadow(castBy(sample.style)) &&
+  visibleShadow(castsBy(sample.style)) &&
   (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx), ctx));
 
 const replayable = (
@@ -16955,7 +16965,7 @@ const castUnseen = (
   sample: Sample,
   { worst }: Outcome,
   need: number
-): boolean => visibleShadow(castBy(sample.style)) && worst < need;
+): boolean => visibleShadow(castsBy(sample.style)) && worst < need;
 
 const ownFailure = (
   el: Element,
