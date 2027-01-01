@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, REPLAYS } from "./helpers";
+import { settle } from "./settle";
+
+const LINE =
+  "background: linear-gradient(#222, #222) 0 100% / 100% 2px no-repeat";
+const SIDEWAYS = "background: linear-gradient(90deg, #111 50%, #fff 0)";
+const ASKED = "review";
+
+const measured = (verdict: string): string => (REPLAYS ? verdict : ASKED);
+
+describe("contrast of inline text whose background breaks over several lines", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  const verdictOf = async (html: string): Promise<string> => {
+    document.body.innerHTML = `<div style="width: 220px; padding: 16px; font: 16px/32px Arial; background: #fff">${html}</div>`;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    return [...engine.issues.values()].map(({ tier }) => tier).join(",");
+  };
+
+  it.each([
+    [
+      "words with a line in their own color drawn under them (bpb.de)",
+      `color: #222; ${LINE}`,
+      measured(""),
+    ],
+    [
+      "words whose second line lands on the white half of the box",
+      `color: #fff; ${SIDEWAYS}`,
+      measured("certain"),
+    ],
+    [
+      "words that stay clear of the white end of the box",
+      `color: #fff; padding-right: 150px; background: linear-gradient(90deg, #111 310px, #fff 0)`,
+      "",
+    ],
+    [
+      "words whose box is drawn again on each line",
+      `color: #222; ${LINE}; -webkit-box-decoration-break: clone; box-decoration-break: clone`,
+      ASKED,
+    ],
+    [
+      "words that throw the shadow of their box",
+      `color: #222; ${LINE}; box-shadow: 0 0 4px #000`,
+      ASKED,
+    ],
+    [
+      "words whose background stays with the window",
+      `color: #222; ${LINE}; background-attachment: fixed`,
+      ASKED,
+    ],
+  ])("%s", async (_, style, expected) => {
+    await expect(
+      verdictOf(
+        `<span style="${style}">Words that go on and on over a second line</span>`
+      )
+    ).resolves.toBe(expected);
+  });
+});

@@ -490,6 +490,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - The flash check measures a blinking `::before` or `::after` by its own colors and size. It used the colors and size of the element it belongs to.
 - A link or button whose only content is a picture from CSS, such as `content: url(pdf.gif)`, now fails for its missing name. It used to get a question.
 - `contrast` reads the photo under text that has a `drop-shadow()` filter, such as `drop-shadow-md` in Tailwind. White text with a dark drop shadow over a dark photo now passes. It always got a question before.
+- `contrast` measures inline text whose background breaks over several lines, such as a gradient underline or a marker pen under a long link. It was asked about as soon as the text wrapped. bpb.de went from 25 questions to 2.
 
 ## 0.0.4 (2026-12-26)
 

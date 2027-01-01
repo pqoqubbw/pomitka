@@ -79,6 +79,7 @@ import {
   outlines,
   TABLES,
   sizeOfPseudo,
+  tornOf,
 } from "./fills";
 import type { Free } from "./fills";
 import { focusRing } from "./focus-ring";
@@ -3694,6 +3695,32 @@ const torn = (el: Element, style: CSSStyleDeclaration): boolean =>
     style.clipPath !== "none" ||
     backdropOf(style) !== "none");
 
+const shredsOf = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  { ctx, frame }: Scene
+): readonly DOMRect[] | null => {
+  const parts =
+    frame === null ? (tornOf(el, style, true)?.parts ?? null) : null;
+
+  return parts !== null &&
+    el instanceof HTMLElement &&
+    !grouped(style) &&
+    !visibleShadow(style.boxShadow) &&
+    style.borderImageSource === "none" &&
+    !boxedPseudo(el, ctx, false, null) &&
+    split(style.backgroundImage).every(
+      (layer) => noImage(layer) || GRADIENT_LAYER.test(layer)
+    ) &&
+    split(style.backgroundAttachment).every((part) => part === "scroll") &&
+    parts.every(
+      ({ top, width }, at) =>
+        width > 0 && (at === 0 || top > (parts[at - 1]?.top ?? top))
+    )
+    ? parts
+    : null;
+};
+
 const marked = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -3830,7 +3857,7 @@ const unfit = (node: Node, scene: Scene): boolean => {
     }) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
-    torn(el, style)
+    (torn(el, style) && shredsOf(el, style, scene) === null)
   );
 };
 
@@ -7825,6 +7852,44 @@ const sheetNear = (node: Node, { raw, reach }: Scene): DOMRect => {
     : rect;
 };
 
+const shredded = (
+  { el, fore, group, style }: Node,
+  at: Point,
+  decl: readonly string[],
+  scene: Scene
+): string | null => {
+  const parts =
+    fore === null && !group && torn(el, style)
+      ? shredsOf(el, style, scene)
+      : null;
+
+  if (parts === null) {
+    return null;
+  }
+
+  const slip = slipFor(scene, el);
+  let wide = 0;
+  let html = "";
+  let past = 0;
+
+  for (const { width } of parts) {
+    wide += width;
+  }
+
+  for (const part of parts) {
+    const whole = new DOMRect(-past, 0, wide, part.height);
+
+    html += tagged(
+      [...placedAt(flatRect(part, null, slip), at), "overflow:hidden"],
+      tagged([...placedAt(whole, ORIGIN), ...decl], "")
+    );
+
+    past += part.width;
+  }
+
+  return html;
+};
+
 const drawnWhole = (
   node: Node,
   origin: Point,
@@ -7900,6 +7965,12 @@ const drawnWhole = (
     }
 
     decl.push(...clipOf(el, style));
+  }
+
+  const shreds = shredded(node, at, decl, scene);
+
+  if (shreds !== null) {
+    return `${open}${shreds}${close}`;
   }
 
   const tilt = tiltIn(node, scene);

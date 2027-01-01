@@ -2162,6 +2162,26 @@ const BUILT: readonly {
     html: `<style>@keyframes oracle-roam{to{top:90px}}.oracle-roam::before{content:"";position:absolute;left:0;top:0;width:100%;height:16px;filter:blur(4px);background:#fff;animation:oracle-roam 4000s linear infinite}</style><div class="oracle-roam" style="position:relative;height:100%;overflow:hidden;background:#0e0f11"><div style="${SMUDGE}top:70px;height:50px;background:#3a3d44;filter:blur(3px)"></div><p data-want="review" style="${TEXT}position:absolute;left:20px;top:90px;color:#868b94">Glow on its way</p></div>`,
     name: "gray line over a blurred smudge, far from a blurred ::before glow that an animation moves toward it",
   },
+  {
+    html: `<p style="${TEXT}width:170px;padding:12px"><span data-want="pass" style="color:#222;background:linear-gradient(transparent 88%,#222 0)">Words with a thick line under them both</span></p>`,
+    name: "dark words with a thick gradient underline in their own color that break over two lines",
+  },
+  {
+    html: `<p style="${TEXT}width:170px;padding:12px"><span data-want="certain" style="color:#999;background:linear-gradient(transparent 60%,#ffe45c 0)">Words under a marker pen over two lines</span></p>`,
+    name: "pale words with a marker pen gradient that break over two lines",
+  },
+  {
+    html: `<p style="${TEXT}width:170px;padding:12px"><span data-want="pass" style="padding:2px 8px;border-radius:6px;border:2px solid #555;color:#fff;background:linear-gradient(90deg,#111,#444)">White words in one long box over two lines</span></p>`,
+    name: "white words in a rounded box with a sideways gradient that breaks over two lines",
+  },
+  {
+    html: `<p style="${TEXT}width:170px;padding:12px;background:#111"><span data-want="review" style="color:#fff;background:linear-gradient(90deg,#111 40%,#fff 0)">White words that lose their dark half here</span></p>`,
+    name: "white words over a sideways gradient that is dark on the first line and white on the second",
+  },
+  {
+    html: `<p style="${TEXT}width:170px;padding:12px;background:#111"><span data-want="certain" style="color:#fff;background:linear-gradient(90deg,#aaa,#fff)">White words on a pale box over two lines</span></p>`,
+    name: "white words over a pale sideways gradient that breaks over two lines",
+  },
 ];
 
 const CELL = { height: CELL_HEIGHT, width: CELL_WIDTH };
