@@ -1,6 +1,7 @@
 import type { Finding, RuleContext } from "../types";
 import { flatParentOf } from "./el";
 import { recheckIn, recheckQuietly } from "./later";
+import { hasSuffix } from "./native";
 import { animatesForever } from "./pulse";
 
 type Watched = {
@@ -46,7 +47,7 @@ const loopsOver = (box: Element, sizes: RegExp): boolean => {
   return (
     animatesForever(box, sizes) ||
     (holder !== null &&
-      getComputedStyle(holder).display.endsWith("grid") &&
+      hasSuffix(getComputedStyle(holder).display, "grid") &&
       animatesForever(holder, sizes))
   );
 };

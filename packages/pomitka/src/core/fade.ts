@@ -3,6 +3,7 @@ import { COLOR_TOKEN, parseColor } from "./color";
 import type { Rgba } from "./color";
 import { firstChildOf, flatParentOf, holdsFlat, nextSiblingOf } from "./el";
 import { fadeAxes, maskRange } from "./mask";
+import { hasPrefix } from "./native";
 import { leadingNumber } from "./number";
 import { paintsAbove } from "./order";
 
@@ -27,8 +28,8 @@ const WHITE: Rgba = { a: 1, b: 1, g: 1, r: 1 };
 const erasesTo = (style: CSSStyleDeclaration): Rgba | null => {
   if (
     style.position !== "absolute" ||
-    style.zIndex.startsWith("-") ||
-    !style.backgroundImage.startsWith(LINEAR)
+    hasPrefix(style.zIndex, "-") ||
+    !hasPrefix(style.backgroundImage, LINEAR)
   ) {
     return null;
   }

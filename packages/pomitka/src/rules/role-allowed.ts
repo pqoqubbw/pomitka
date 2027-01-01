@@ -14,7 +14,7 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
-import { indexed } from "../core/native";
+import { hasSuffix, indexed } from "../core/native";
 import { FALLBACK_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { capitalize, HTML_NS } from "../core/text";
@@ -475,7 +475,7 @@ const reasonFor = (
     return REVIEW_PRESENTATIONAL;
   }
 
-  if (key.endsWith("-plain")) {
+  if (hasSuffix(key, "-plain")) {
     return REVIEW_PLAIN_TABLE;
   }
 

@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { hasAttrOf, parentOf } from "../core/el";
+import { hasPrefix } from "../core/native";
 import { code, note, replaced } from "../core/sheet";
 import { navigationOf } from "../live/action";
 import { focusTarget } from "../live/keyboard";
@@ -187,7 +188,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const reactHandler = (el: Element): string | null => {
-  const key = Object.keys(el).find((name) => name.startsWith(REACT_PROPS));
+  const key = Object.keys(el).find((name) => hasPrefix(name, REACT_PROPS));
   const props: unknown =
     key === undefined ? null : (Reflect.get(el, key) as unknown);
 

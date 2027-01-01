@@ -1,5 +1,5 @@
 import { shrink } from "./layers";
-import { indexed } from "./native";
+import { hasPrefix, hasSuffix, indexed } from "./native";
 
 type Point = { x: number; y: number };
 
@@ -12,7 +12,7 @@ const TERM = /(?<sign>[+-])?\s*(?<amount>[\d.]+)(?<unit>px|%)/gu;
 const RULE = /^\s*(?<rule>evenodd|nonzero)\s*,/u;
 
 const lengthOf = (token: string, size: number): number => {
-  if (token.startsWith("calc(")) {
+  if (hasPrefix(token, "calc(")) {
     const inner = token.slice(5, -1);
     let total = 0;
     let found = false;
@@ -29,11 +29,11 @@ const lengthOf = (token: string, size: number): number => {
     return found && inner.replace(TERM, "").trim() === "" ? total : Number.NaN;
   }
 
-  if (token.endsWith("%")) {
+  if (hasSuffix(token, "%")) {
     return (Number(token.slice(0, -1)) / 100) * size;
   }
 
-  if (token.endsWith("px")) {
+  if (hasSuffix(token, "px")) {
     return Number(token.slice(0, -2));
   }
 

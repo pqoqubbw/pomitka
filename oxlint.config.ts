@@ -113,6 +113,16 @@ export default defineConfig({
           },
           {
             message:
+              "Old pages replace String#startsWith with a version that reads the prefix as a pattern. Use hasPrefix from core/native.ts.",
+            property: "startsWith",
+          },
+          {
+            message:
+              "Old pages replace String#endsWith. Use hasSuffix from core/native.ts.",
+            property: "endsWith",
+          },
+          {
+            message:
               "Prototype.js and MooTools replace Array.from. Use times from core/native.ts or a spread.",
             object: "Array",
             property: "from",

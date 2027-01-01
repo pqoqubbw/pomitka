@@ -10,7 +10,7 @@ import {
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
 import { styleOf, textOf } from "../core/dom";
 import { REDUCE_QUERY } from "../core/keywords";
-import { indexed } from "../core/native";
+import { hasPrefix, indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code } from "../core/sheet";
 import {
@@ -61,7 +61,7 @@ const STILL = new Set(["", "0", "0%", "0px", "initial", "none", "unset"]);
 const MOTION_HINT = /reduc|motion/iu;
 
 const moving = (name: string): boolean =>
-  MOVING.has(name) || MOVING_PREFIXES.some((prefix) => name.startsWith(prefix));
+  MOVING.has(name) || MOVING_PREFIXES.some((prefix) => hasPrefix(name, prefix));
 
 const movesFrames = (frames: Keyframes | undefined): boolean =>
   frames !== undefined && !frames.rotateOnly && [...frames.props].some(moving);

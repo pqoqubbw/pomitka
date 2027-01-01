@@ -16,6 +16,7 @@ import {
 } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { SCROLLING } from "../core/keywords";
+import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -65,7 +66,7 @@ const SAFARI_REASON =
   "this browser does not let the keyboard reach a scroll area on its own";
 
 const scrollersFocusable = (ctx: RuleContext): boolean =>
-  !ctx.win.navigator.vendor.startsWith(APPLE_VENDOR);
+  !hasPrefix(ctx.win.navigator.vendor, APPLE_VENDOR);
 
 const overflows = (el: Element): boolean => {
   const tall = el.scrollHeight > el.clientHeight + SLACK;

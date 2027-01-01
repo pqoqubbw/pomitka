@@ -15,6 +15,7 @@ import { describe, tagOf } from "../core/dom";
 import { parentOf } from "../core/el";
 import { escapeOf, holds } from "../core/holds";
 import { CLIPPING } from "../core/keywords";
+import { hasPrefix, hasSuffix } from "../core/native";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { code, note } from "../core/sheet";
 import { changes, watchFocusChange } from "../live/focus-style";
@@ -265,8 +266,8 @@ const clipsAt = (node: Element, style: CSSStyleDeclaration): boolean =>
   node instanceof HTMLElement && !UNCLIPPED.test(style.display);
 
 const startsElsewhere = (style: CSSStyleDeclaration): boolean =>
-  !style.writingMode.startsWith("horizontal") ||
-  (style.display.endsWith("flex") &&
+  !hasPrefix(style.writingMode, "horizontal") ||
+  (hasSuffix(style.display, "flex") &&
     `${style.flexDirection} ${style.flexWrap}`.includes("reverse")) ||
   `${style.alignContent} ${style.justifyContent}`.includes("end");
 

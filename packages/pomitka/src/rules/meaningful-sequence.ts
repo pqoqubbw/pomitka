@@ -12,6 +12,7 @@ import {
 } from "../core/dom";
 import { isStubbed, matchesOf, parentOf } from "../core/el";
 import { OUT_OF_FLOW, LAYOUTS } from "../core/keywords";
+import { hasPrefix } from "../core/native";
 import { note } from "../core/sheet";
 import type {
   CardCopy,
@@ -75,7 +76,7 @@ const isLine = (value: string): boolean => {
     text !== "" &&
     !NOT_LINE.has(text) &&
     LINE.test(text) &&
-    !text.startsWith("span")
+    !hasPrefix(text, "span")
   );
 };
 

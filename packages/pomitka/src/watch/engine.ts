@@ -46,7 +46,7 @@ import { tokensOf } from "../core/ids";
 import { rechecksPending } from "../core/later";
 import { modalsMoved } from "../core/modal";
 import { ENDING_MS, leftOf, tints } from "../core/motion";
-import { NATIVE_PROMISE, indexed, microtask } from "../core/native";
+import { NATIVE_PROMISE, hasPrefix, indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { picturesOn } from "../core/pictured";
 import { imagesLoading } from "../core/pixels";
@@ -1911,7 +1911,7 @@ const createEngine = (options: EngineOptions): Engine => {
     sliceMemo.clear();
 
     for (const key of passMemo.keys()) {
-      if (!key.startsWith("css-index")) {
+      if (!hasPrefix(key, "css-index")) {
         passMemo.delete(key);
       }
     }
@@ -4460,7 +4460,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const onRootAttribute = (name: string): void => {
-    if (STYLE_ATTRS.has(name) || name.startsWith("data-")) {
+    if (STYLE_ATTRS.has(name) || hasPrefix(name, "data-")) {
       restyle = true;
       geometry = true;
     } else if (SUBTREE_ATTRS.has(name)) {
@@ -4580,13 +4580,13 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
+    if (SUBTREE_ATTRS.has(name) || hasPrefix(name, "data-")) {
       addDamage(el);
       markDirty(el);
       markPainter(el, parentOf(el));
       markAbove(el);
 
-      if (!STYLE_ATTRS.has(name) && !name.startsWith("data-")) {
+      if (!STYLE_ATTRS.has(name) && !hasPrefix(name, "data-")) {
         touchLinked(el, el);
 
         for (const slotted of slottedUnder(el)) {

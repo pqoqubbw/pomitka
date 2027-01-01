@@ -4,6 +4,7 @@ import { TOP_LAYER, tagOf } from "./dom";
 import { boxParentOf, flatParentOf, matchesOf, slotOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { CONTAINED } from "./holds";
+import { hasPrefix } from "./native";
 
 type Rank = {
   layer: number;
@@ -115,8 +116,7 @@ const LIFTED_KEYS: ReadonlySet<string> = new Set([...STACKED_KEYS, "clipPath"]);
 const ENGINE: { apple: boolean | null } = { apple: null };
 
 const appleEngine = (): boolean => {
-  ENGINE.apple ??=
-    globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR) ?? false;
+  ENGINE.apple ??= hasPrefix(globalThis.navigator?.vendor ?? "", APPLE_VENDOR);
 
   return ENGINE.apple;
 };
@@ -168,7 +168,7 @@ const layerOf = (z: number): number => {
 };
 
 const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
-  text || MEDIA.has(tagOf(node)) || s.display.startsWith("inline")
+  text || MEDIA.has(tagOf(node)) || hasPrefix(s.display, "inline")
     ? INLINE
     : BLOCK;
 
@@ -178,7 +178,7 @@ const stepFrom = (
   inline = false
 ): Step => ({
   floats: s.float !== "none",
-  flow: item || s.display.startsWith("inline-") || s.float !== "none",
+  flow: item || hasPrefix(s.display, "inline-") || s.float !== "none",
   order: item && !OUT.has(s.position) ? Math.trunc(Number(s.order)) || 0 : 0,
   placed: s.position !== "static",
   stacks: stacks(s, item, inline),

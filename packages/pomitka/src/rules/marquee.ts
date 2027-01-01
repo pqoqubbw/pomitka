@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { hasPrefix } from "../core/native";
 import { wholeSeconds } from "../core/number";
 import { code, note } from "../core/sheet";
 import { HTML_NS } from "../core/text";
@@ -66,7 +67,7 @@ const reviewOf = (el: Element): Finding | null => {
   const behavior = attrOf(el, "behavior")?.trim().toLowerCase();
   const loop = integerOf(attrOf(el, "loop"));
   const handlers = [...el.attributes].filter((attr) =>
-    attr.name.startsWith("on")
+    hasPrefix(attr.name, "on")
   );
   const base = { rule: RULE_ID, tier: "review" } as const;
 

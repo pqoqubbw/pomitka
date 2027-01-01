@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "../../core/native";
 import { WIN } from "../../core/win";
 import { BADGE, BADGE_EDGE, BADGE_STACK } from "../metrics";
 import type { Corner } from "./types";
@@ -16,8 +17,8 @@ const isCorner = (value: unknown): value is Corner =>
   CORNERS.some((corner) => corner === value);
 
 const sideOf = (corner: Corner): Side => ({
-  x: corner.endsWith("left") ? "left" : "right",
-  y: corner.startsWith("top") ? "top" : "bottom",
+  x: hasSuffix(corner, "left") ? "left" : "right",
+  y: hasPrefix(corner, "top") ? "top" : "bottom",
 });
 
 const nearest = (

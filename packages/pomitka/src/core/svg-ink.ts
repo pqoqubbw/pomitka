@@ -5,7 +5,7 @@ import { filterSpill, inertFilter, visibleShadow } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
 import { GRADIENTS } from "./keywords";
-import { microtask } from "./native";
+import { hasPrefix, hasSuffix, microtask } from "./native";
 import { leadingNumber } from "./number";
 import { spriteReach } from "./sprite";
 import { ellipseLines, flattenPath } from "./svg-path";
@@ -392,7 +392,7 @@ const pathData = (el: Element): string => {
   const shown = own === "" || own === "none" ? "" : own;
 
   if (shown !== "") {
-    return shown.startsWith("path(")
+    return hasPrefix(shown, "path(")
       ? shown.slice(shown.indexOf('"') + 1, shown.lastIndexOf('"'))
       : shown;
   }
@@ -445,7 +445,7 @@ const radiusOf = (value: string, whole: number): number | null => {
 
   const size = leadingNumber(value) || 0;
 
-  return value.endsWith("%") ? (size / 100) * whole : size;
+  return hasSuffix(value, "%") ? (size / 100) * whole : size;
 };
 
 const rectData = (el: SVGGeometryElement): string => {

@@ -13,7 +13,7 @@ import {
   zeroSized,
 } from "./layers";
 import type { Region } from "./layers";
-import { times, indexed } from "./native";
+import { hasPrefix, hasSuffix, indexed, times } from "./native";
 import { leadingNumber } from "./number";
 
 type Stop = { alpha: number; at: number | null };
@@ -371,18 +371,18 @@ const reachIn = (
   extent: string,
   circle: boolean
 ): Span | null => {
-  const [across, down] = extent.startsWith("closest")
+  const [across, down] = hasPrefix(extent, "closest")
     ? [near, low]
     : [far, high];
-  const side = extent.startsWith("closest")
+  const side = hasPrefix(extent, "closest")
     ? Math.min(across, down)
     : Math.max(across, down);
 
-  if (extent.endsWith("-side")) {
+  if (hasSuffix(extent, "-side")) {
     return circle ? [side, side] : [across, down];
   }
 
-  if (!extent.endsWith("-corner")) {
+  if (!hasSuffix(extent, "-corner")) {
     return null;
   }
 
@@ -522,7 +522,7 @@ const repeatsOf = (value: string): [boolean, boolean] | null => {
     return [first === "repeat-x", first === "repeat-y"];
   }
 
-  return [first, second].every((word) => word.endsWith("repeat"))
+  return [first, second].every((word) => hasSuffix(word, "repeat"))
     ? [first === "repeat", second === "repeat"]
     : null;
 };

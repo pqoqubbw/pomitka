@@ -1,6 +1,7 @@
 import { DOC } from "./core/doc";
 import { tagOf } from "./core/dom";
 import { holdsReleased } from "./core/later";
+import { hasPrefix } from "./core/native";
 import { ownOf } from "./core/own";
 import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
@@ -103,7 +104,7 @@ const FLUSHES = new WeakMap<Instance, () => Promise<void>>();
 const flushOf = (instance: Instance): (() => Promise<void>) | undefined =>
   FLUSHES.get(instance);
 
-const isOwnElement = (el: Element): boolean => tagOf(el).startsWith(OWN_PREFIX);
+const isOwnElement = (el: Element): boolean => hasPrefix(tagOf(el), OWN_PREFIX);
 
 const validSelectors = (list: readonly string[]): string[] =>
   list.filter((selector) => {

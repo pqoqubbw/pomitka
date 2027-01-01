@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/native";
 import { componentChain } from "../core/source";
 import type { Instance } from "../instance";
 import type { Issue, Rule } from "../types";
@@ -61,7 +62,7 @@ const rowKey = (tier: TierId, rule: string, ignored: boolean): string =>
   `${tier}:${rule}${ignored ? IGNORED_SUFFIX : ""}`;
 
 const twinKey = (key: string): string =>
-  key.endsWith(IGNORED_SUFFIX)
+  hasSuffix(key, IGNORED_SUFFIX)
     ? key.slice(0, -IGNORED_SUFFIX.length)
     : `${key}${IGNORED_SUFFIX}`;
 

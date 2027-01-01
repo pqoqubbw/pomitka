@@ -1,4 +1,5 @@
 import { DOC } from "../core/doc";
+import { hasPrefix } from "../core/native";
 import type { Instance } from "../instance";
 import { countsOf } from "../report/json";
 import { createMemory } from "./gone";
@@ -127,7 +128,7 @@ const pairingOf = (): Pairing | null => {
 
 const takePairing = (): void => {
   const parts = location.hash.slice(1).split("&");
-  const found = parts.find((part) => part.startsWith(`${PAIR_PARAM}=`));
+  const found = parts.find((part) => hasPrefix(part, `${PAIR_PARAM}=`));
 
   if (found === undefined) {
     return;
@@ -688,7 +689,7 @@ const connectBridge = (
     if (
       "blockedURI" in event &&
       typeof event.blockedURI === "string" &&
-      event.blockedURI.startsWith(target)
+      hasPrefix(event.blockedURI, target)
     ) {
       once(POLICY_KEY, () => {
         console.warn(

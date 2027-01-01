@@ -2,6 +2,7 @@ import { declaredRole } from "../core/aria";
 import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { PRESENTATIONAL } from "../core/keywords";
+import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -52,7 +53,7 @@ const LAZY_SOURCES = [
 ];
 
 const isPlaceholder = (el: Element): boolean =>
-  (attrOf(el, "src") ?? "").trim().toLowerCase().startsWith("data:") &&
+  hasPrefix((attrOf(el, "src") ?? "").trim().toLowerCase(), "data:") &&
   LAZY_SOURCES.some((name) => (attrOf(el, name)?.trim() ?? "") !== "");
 
 const named = (el: Element): boolean =>

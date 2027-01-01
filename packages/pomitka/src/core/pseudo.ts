@@ -5,6 +5,7 @@ import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { attrOf, matchesOf, slotOf } from "./el";
 import { indexIn } from "./epoch";
+import { hasPrefix } from "./native";
 
 type Candidate = {
   style: CSSStyleDeclaration;
@@ -236,7 +237,7 @@ const keyOf = (host: string, quirks: boolean): string => {
       return false;
     }
 
-    if (char === "#" || !key.startsWith(".")) {
+    if (char === "#" || !hasPrefix(key, ".")) {
       key = `${char}${unescaped(name)}`;
     }
 
@@ -332,8 +333,8 @@ const hostsIn = (
   const keys = [...lists.keys()];
 
   return {
-    classes: keys.some((key) => key.startsWith(".")),
-    ids: keys.some((key) => key.startsWith("#")),
+    classes: keys.some((key) => hasPrefix(key, ".")),
+    ids: keys.some((key) => hasPrefix(key, "#")),
     keys: new Map([...lists].map(([key, list]) => [key, [...list].join(", ")])),
   };
 };

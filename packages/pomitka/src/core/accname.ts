@@ -19,6 +19,7 @@ import {
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById, reflectedOf } from "./ids";
 import { HUMAN_TEXT } from "./keywords";
+import { hasPrefix } from "./native";
 import { placeholderOf } from "./placeholder";
 import { spritePart, spritesLoad } from "./sprite";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
@@ -342,7 +343,7 @@ const partMayName = (target: Element, copies: number): boolean =>
 const referenceMayName = (use: Element, copies = 0): boolean => {
   const href = hrefOf(use);
 
-  if (!href.startsWith("#") || copies > MAX_COPIES) {
+  if (!hasPrefix(href, "#") || copies > MAX_COPIES) {
     return href !== "";
   }
 
@@ -375,7 +376,7 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
   }
 
   if (el instanceof SVGUseElement && referenceMayName(el)) {
-    if (hrefOf(el).startsWith("#")) {
+    if (hasPrefix(hrefOf(el), "#")) {
       state.unsure = true;
     } else {
       state.sprites.push(el);

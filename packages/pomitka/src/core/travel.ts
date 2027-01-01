@@ -1,3 +1,4 @@
+import { hasSuffix } from "./native";
 import { WIN } from "./win";
 
 type Box = { width: number; height: number; font: number; root: number };
@@ -54,7 +55,7 @@ const lengthOf = (raw: string, size: number, box: Box): number => {
 const factorOf = (raw: string): number => {
   const text = raw.trim();
 
-  return text.endsWith("%") ? Number(text.slice(0, -1)) / 100 : Number(text);
+  return hasSuffix(text, "%") ? Number(text.slice(0, -1)) / 100 : Number(text);
 };
 
 const resolve = (

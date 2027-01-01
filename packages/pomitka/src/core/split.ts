@@ -12,6 +12,7 @@ import {
   nodeAfter,
   parentOf,
 } from "./el";
+import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 
 const PIECE: ReadonlySet<string> = new Set([
@@ -46,8 +47,8 @@ const inRow = (el: Element, style: CSSStyleDeclaration): boolean => {
   const parent = parentOf(el);
 
   return (
-    style.display.startsWith("inline") ||
-    (parent !== null && getComputedStyle(parent).display.endsWith("flex"))
+    hasPrefix(style.display, "inline") ||
+    (parent !== null && hasSuffix(getComputedStyle(parent).display, "flex"))
   );
 };
 
@@ -183,7 +184,7 @@ const sentenceOf = (el: Element, ctx: RuleContext): Element | null => {
     if (
       host === null ||
       !PIECE.has(tag) ||
-      !getComputedStyle(piece).display.startsWith("inline") ||
+      !hasPrefix(getComputedStyle(piece).display, "inline") ||
       !plainPiece(piece)
     ) {
       break;

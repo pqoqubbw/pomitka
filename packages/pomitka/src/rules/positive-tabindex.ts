@@ -15,6 +15,7 @@ import {
   rootNodeOf,
   slotOf,
 } from "../core/el";
+import { hasSuffix } from "../core/native";
 import { precedes } from "../core/order";
 import { foundAcross, selectIn } from "../core/roots";
 import { code, note } from "../core/sheet";
@@ -51,7 +52,7 @@ const isPicked = (area: Element): boolean => {
     (root instanceof Document || root instanceof ShadowRoot) &&
     selectIn(root, "img[usemap]").some(
       (img) =>
-        attrOf(img, "usemap")?.endsWith(`#${name}`) === true && isRendered(img)
+        hasSuffix(attrOf(img, "usemap") ?? "", `#${name}`) && isRendered(img)
     )
   );
 };

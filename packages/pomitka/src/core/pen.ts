@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 import { DATA_URL, soleUrl } from "./pixels";
 import { tagsIn } from "./svg-growth";
@@ -64,7 +65,7 @@ const sourceIn = (url: string): string => {
   const body = data?.body ?? "";
 
   try {
-    return data?.head?.endsWith(";base64") === true
+    return hasSuffix(data?.head ?? "", ";base64")
       ? atob(body)
       : decodeURIComponent(body);
   } catch {
@@ -131,7 +132,7 @@ const strokesIn = (source: string): Strokes | null => {
 const strokesOf = (layer: string): Strokes | null => {
   const url = soleUrl(layer) ?? "";
 
-  if (!url.startsWith("data:image/svg+xml")) {
+  if (!hasPrefix(url, "data:image/svg+xml")) {
     return null;
   }
 

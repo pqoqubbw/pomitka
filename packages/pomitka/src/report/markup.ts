@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { textOf } from "../core/dom";
+import { hasPrefix } from "../core/native";
 import { truncate } from "../core/text";
 import { stripUnsafe } from "../core/unsafe";
 
@@ -44,7 +45,7 @@ const attributeOf = (name: string, value: string): string => {
   }
 
   if (
-    name.startsWith("aria-") &&
+    hasPrefix(name, "aria-") &&
     !TEXT_ARIA.has(name) &&
     TOKEN_VALUE.test(value)
   ) {

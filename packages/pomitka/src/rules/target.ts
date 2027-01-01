@@ -43,6 +43,7 @@ import { canClip, escapeOf, holds, holdsAbsolute } from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS, PSEUDOS } from "../core/keywords";
 import { recheckLater, remeasureLater } from "../core/later";
+import { hasPrefix } from "../core/native";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { paintsBefore } from "../core/order";
 import { mayHavePseudos } from "../core/pseudo";
@@ -364,7 +365,7 @@ const flippedOf = (
     return scroll < 0;
   }
 
-  const inline = style.writingMode.startsWith("horizontal") === (axis === "x");
+  const inline = hasPrefix(style.writingMode, "horizontal") === (axis === "x");
   const reverse =
     flexOf(style) &&
     style.flexDirection === (inline ? "row-reverse" : "column-reverse");
@@ -831,7 +832,7 @@ const lacksSize = (img: HTMLImageElement, side: "height" | "width"): boolean =>
 const DEFERRED = /^data-.*src/u;
 
 const awaitsSource = (img: HTMLImageElement): boolean =>
-  (img.currentSrc === "" || img.currentSrc.startsWith("data:")) &&
+  (img.currentSrc === "" || hasPrefix(img.currentSrc, "data:")) &&
   img.getAttributeNames().some((name) => DEFERRED.test(name));
 
 const mayGrow = (el: Element, sw: number, sh: number): boolean =>
@@ -2410,7 +2411,7 @@ const isTurned = (style: CSSStyleDeclaration): boolean =>
       !(
         name === "transform" &&
         style.animationName === "none" &&
-        value.startsWith(SHIFT_ONLY)
+        hasPrefix(value, SHIFT_ONLY)
       )
     );
   });
@@ -2460,7 +2461,7 @@ const pseudoAreas = (el: Element): (Box | null)[] =>
       "absolute"
     );
 
-    if (style.visibility === "visible" && !style.zIndex.startsWith("-")) {
+    if (style.visibility === "visible" && !hasPrefix(style.zIndex, "-")) {
       return [area];
     }
 
@@ -2618,7 +2619,7 @@ const webLink = (el: Element): el is HTMLAnchorElement => {
 
   const raw = (attrOf(el, "href") ?? "").trim();
 
-  return raw !== "" && !raw.startsWith("#");
+  return raw !== "" && !hasPrefix(raw, "#");
 };
 
 const addTo = (out: Equivalents, limit: number, other: Entry): void => {

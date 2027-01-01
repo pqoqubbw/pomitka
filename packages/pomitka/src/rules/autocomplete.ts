@@ -11,7 +11,7 @@ import {
 } from "../core/autofill";
 import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
-import { times } from "../core/native";
+import { hasPrefix, times } from "../core/native";
 import { code, note, replaced } from "../core/sheet";
 import { capitalize } from "../core/text";
 import type {
@@ -67,7 +67,7 @@ const NEAR_LENGTH = 6;
 const SEPARATORS = /[-_.\s]/gu;
 
 const isKnown = (token: string): boolean =>
-  token.startsWith(SECTION) ||
+  hasPrefix(token, SECTION) ||
   MODES.has(token) ||
   CONTACTS.has(token) ||
   SWITCHES.has(token) ||
@@ -78,9 +78,9 @@ const isKnown = (token: string): boolean =>
 const isOffLike = (token: string): boolean =>
   OFF_LIKE.has(token) ||
   token.includes("off") ||
-  token.startsWith("new-") ||
-  token.startsWith("no-") ||
-  token.startsWith("disable");
+  hasPrefix(token, "new-") ||
+  hasPrefix(token, "no-") ||
+  hasPrefix(token, "disable");
 
 const damerau = (a: string, b: string): number => {
   const rows = a.length + 1;
@@ -137,7 +137,7 @@ const nearMiss = (raw: string): string | null => {
 const canonical = (tokens: readonly string[]): string => {
   const fields = tokens.filter(isField);
   const [field = ""] = fields;
-  const section = tokens.filter((token) => token.startsWith(SECTION));
+  const section = tokens.filter((token) => hasPrefix(token, SECTION));
   const mode = tokens.filter((token) => MODES.has(token));
   const contact = CONTACT_FIELDS.has(field)
     ? tokens.filter((token) => CONTACTS.has(token))
@@ -349,7 +349,7 @@ const fallbackOf = (
     return { hint: "add one, like email", line: "Has no field name" };
   }
 
-  if (count((token) => token.startsWith(SECTION)) > 1) {
+  if (count((token) => hasPrefix(token, SECTION)) > 1) {
     return { hint: "keep one section- token", line: "Names two sections" };
   }
 

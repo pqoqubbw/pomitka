@@ -7,7 +7,7 @@ import { askFor } from "./fetch";
 import { pageOrigin } from "./here";
 import { URL_ONLY } from "./keywords";
 import { argsOfList } from "./layers";
-import { NATIVE_PROMISE } from "./native";
+import { NATIVE_PROMISE, hasSuffix } from "./native";
 import { filterGrowth } from "./svg-growth";
 import { SVG_NS, HTML_NS } from "./text";
 
@@ -743,7 +743,7 @@ const bytesOf = async (
   const data = DATA_URL.exec(url)?.groups;
 
   if (data?.body !== undefined) {
-    return data.head?.endsWith(";base64") === true
+    return hasSuffix(data.head ?? "", ";base64")
       ? Uint8Array.from(atob(data.body), (char) => char.codePointAt(0) ?? 0)
       : new TextEncoder().encode(
           decodeURIComponent(data.body.replace(BARE_PERCENT, "%25"))

@@ -7,6 +7,7 @@ import { ensureService, reachable } from "./cli/live/reader";
 import { PROJECT_PATH, projectOfRoot } from "./cli/project";
 import type { Project } from "./cli/project";
 import { NOTHING, isRecord, parseJson } from "./cli/util";
+import { hasPrefix } from "./core/native";
 import { isLoopbackOrigin, MAX_ID, MAX_LINE, MAX_TABS } from "./live/wire";
 
 type Client = {
@@ -175,7 +176,7 @@ const pomitka = (): Plugin => ({
       if (tabId === "*") {
         const clients = new Set(
           [...owners.entries()]
-            .filter(([slot]) => slot.startsWith(`${origin} `))
+            .filter(([slot]) => hasPrefix(slot, `${origin} `))
             .map(([, owner]) => owner.client)
         );
 

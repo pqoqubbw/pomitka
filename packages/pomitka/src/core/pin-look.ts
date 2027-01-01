@@ -11,6 +11,7 @@ import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import { canClip, escapeOf, holds } from "./holds";
 import { PSEUDOS } from "./keywords";
+import { hasPrefix } from "./native";
 import { paintsAbove } from "./order";
 import { pinsAt } from "./pinned";
 import { signed } from "./sign";
@@ -700,7 +701,7 @@ const cutsY = (el: Element, style: CSSStyleDeclaration): boolean =>
   !ROOTS.has(tagOf(el)) &&
   style.overflowY !== "visible" &&
   canClip(el, style) &&
-  (style.overflowClipMargin ?? "0px").startsWith("0px");
+  hasPrefix(style.overflowClipMargin ?? "0px", "0px");
 
 const swayBand = (
   painter: Element,

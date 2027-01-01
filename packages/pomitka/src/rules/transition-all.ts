@@ -2,6 +2,7 @@ import { cssIndexOf, matchingIn, viewOf } from "../core/css-index";
 import type { CssEntry } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
+import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import {
   listOf,
@@ -76,7 +77,7 @@ const inlineOf = (el: Element): CSSStyleDeclaration | null => {
 
 const declaresTransition = (style: CSSStyleDeclaration): boolean => {
   for (let index = 0; index < style.length; index += 1) {
-    if (style.item(index).startsWith("transition")) {
+    if (hasPrefix(style.item(index), "transition")) {
       return true;
     }
   }
@@ -103,7 +104,7 @@ const writtenIn = (text: string): string => {
     const colon = part.indexOf(":");
     const name = part.slice(0, Math.max(colon, 0)).trim().toLowerCase();
 
-    if (name.startsWith("transition")) {
+    if (hasPrefix(name, "transition")) {
       lines.push(`${name}: ${part.slice(colon + 1).trim()};`);
     }
   }
@@ -123,7 +124,7 @@ const written = (style: CSSStyleDeclaration): string => {
   for (let index = 0; index < style.length; index += 1) {
     const name = style.item(index);
 
-    if (name.startsWith("transition")) {
+    if (hasPrefix(name, "transition")) {
       lines.push(`${name}: ${style.getPropertyValue(name)};`);
     }
   }

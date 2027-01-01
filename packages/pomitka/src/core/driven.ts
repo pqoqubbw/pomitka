@@ -5,6 +5,7 @@ import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { attrOf, flatParentOf, matchesOf } from "./el";
 import { indexIn } from "./epoch";
+import { hasPrefix } from "./native";
 
 type Dimmer = {
   names: readonly string[];
@@ -102,7 +103,7 @@ const heldBy = (el: Element, ctx: RuleContext): Held => {
     const inline = (attrOf(node, "style") ?? "").includes("--")
       ? inlineOf(node)
       : null;
-    const names = [...(inline ?? [])].filter((name) => name.startsWith("--"));
+    const names = [...(inline ?? [])].filter((name) => hasPrefix(name, "--"));
 
     if (names.length > 0) {
       held = new Map([...held, ...names.map((name) => [name, node] as const)]);

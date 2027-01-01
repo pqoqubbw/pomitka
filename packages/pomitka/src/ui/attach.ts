@@ -1,7 +1,7 @@
 import { luminance, parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
-import { microtask } from "../core/native";
+import { hasPrefix, microtask } from "../core/native";
 import { undoZoom } from "../core/zoom";
 import type { Instance } from "../instance";
 import { detachNothing } from "../noop";
@@ -49,7 +49,7 @@ const SHIELD_STYLE =
   "position:fixed;display:none;margin:0;padding:0;border:0;background:transparent;pointer-events:auto;cursor:default;";
 
 const isOwnTag = (target: EventTarget | null): boolean =>
-  target instanceof Element && tagOf(target).startsWith(OWN_PREFIX);
+  target instanceof Element && hasPrefix(tagOf(target), OWN_PREFIX);
 
 const mountHost = (
   mark: string,
@@ -130,7 +130,7 @@ const storedOff = (): Set<GroupId> => {
     raw
       .split(",")
       .map((id) =>
-        id.startsWith(OLD_IMPROVE) ? id.slice(OLD_IMPROVE.length) : id
+        hasPrefix(id, OLD_IMPROVE) ? id.slice(OLD_IMPROVE.length) : id
       )
   );
   const off = new Set(GROUPS.filter((group) => saved.has(group)));

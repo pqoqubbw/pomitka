@@ -5,7 +5,7 @@ import { flatSheet, sheetsFor } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { argsOfList, wordsOf } from "./layers";
-import { times, indexed } from "./native";
+import { hasPrefix, indexed, times } from "./native";
 import { leadingNumber } from "./number";
 import { WIN } from "./win";
 
@@ -177,7 +177,7 @@ const animatesForever = (node: Element, names: RegExp): boolean =>
   );
 
 const camel = (name: string): string =>
-  name.startsWith("--")
+  hasPrefix(name, "--")
     ? name
     : name.replace(/-(?<letter>[a-z])/gu, (_, letter: string) =>
         letter.toUpperCase()
@@ -247,7 +247,7 @@ const propsNamed = (host: Element, name: string): string[] =>
     )
   );
 
-const isCustom = (prop: string): boolean => prop.startsWith("--");
+const isCustom = (prop: string): boolean => hasPrefix(prop, "--");
 
 const wakes = (
   host: Element,

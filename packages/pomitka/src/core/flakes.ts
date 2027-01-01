@@ -5,7 +5,7 @@ import { dropsOf, filterSpill } from "./fills";
 import { HUMAN_TEXT, PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { shiftOf } from "./motion";
 import type { Shift } from "./motion";
-import { times } from "./native";
+import { hasPrefix, times } from "./native";
 import { leadingNumber } from "./number";
 import { everlasting } from "./pulse";
 import { SVG_NS } from "./text";
@@ -57,10 +57,10 @@ const stopsOf = (el: HTMLElement, effect: KeyframeEffect): Stop[] | null => {
   if (
     name === undefined ||
     names.length > 1 ||
-    (effect.getTiming().easing ?? "").startsWith("step") ||
+    hasPrefix(effect.getTiming().easing ?? "", "step") ||
     frames.some(
       (frame) =>
-        frame.easing.startsWith("step") ||
+        hasPrefix(frame.easing, "step") ||
         Object.keys(frame).some((key) => key !== name && !HARMLESS.has(key))
     )
   ) {

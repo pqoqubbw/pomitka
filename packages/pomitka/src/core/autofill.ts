@@ -1,3 +1,5 @@
+import { hasPrefix } from "./native";
+
 const FIELDS: ReadonlySet<string> = new Set(
   (
     "name honorific-prefix given-name additional-name family-name honorific-suffix nickname username " +
@@ -38,7 +40,7 @@ const grammarProblem = (tokens: readonly string[]): string | null => {
   let index = 0;
   const at = (): string => tokens[index] ?? "";
 
-  if (at().startsWith(SECTION)) {
+  if (hasPrefix(at(), SECTION)) {
     index += 1;
   }
 
@@ -85,7 +87,7 @@ const grammarProblem = (tokens: readonly string[]): string | null => {
     return "webauthn must come last";
   }
 
-  const sectionAt = tokens.findIndex((token) => token.startsWith(SECTION));
+  const sectionAt = tokens.findIndex((token) => hasPrefix(token, SECTION));
 
   if (sectionAt > 0) {
     return "section- must come first";

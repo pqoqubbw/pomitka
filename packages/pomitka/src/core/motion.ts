@@ -6,7 +6,7 @@ import { DOC } from "./doc";
 import { parentOf } from "./el";
 import { PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { argsOfList, cycled } from "./layers";
-import { times, indexed } from "./native";
+import { hasPrefix, hasSuffix, indexed, times } from "./native";
 import { leadingNumber } from "./number";
 import { pinsAt } from "./pinned";
 import { mayHavePseudos } from "./pseudo";
@@ -147,7 +147,7 @@ const calm = (easing: string | undefined): boolean => {
   if (stops !== undefined) {
     const values = stops
       .split(/[\s,]+/u)
-      .filter((part) => part !== "" && !part.endsWith("%"))
+      .filter((part) => part !== "" && !hasSuffix(part, "%"))
       .map(Number);
 
     return values[0] === 0 && values.at(-1) === 1 && values.every(inUnit);
@@ -364,7 +364,7 @@ const settlesInView = (
     !FILLS_ON.has(fill) ||
     values.some((value, at) => value < (values[at - 1] ?? 0)) ||
     !ALONG_Y.has(readOf(timeline, "axis")) ||
-    !getComputedStyle(source).writingMode.startsWith("horizontal")
+    !hasPrefix(getComputedStyle(source).writingMode, "horizontal")
   ) {
     return false;
   }
@@ -407,7 +407,7 @@ const leaveOf = (
     !LEAVES_ON.has(fill) ||
     values.some((value) => value > first) ||
     !ALONG_Y.has(readOf(timeline, "axis")) ||
-    !getComputedStyle(source).writingMode.startsWith("horizontal")
+    !hasPrefix(getComputedStyle(source).writingMode, "horizontal")
   ) {
     return null;
   }
@@ -713,7 +713,7 @@ const seenPlaying = (animation: Animation): Seen | null => {
 
   const own = ownKeys(keys);
 
-  if (own.every((key) => key.startsWith("background"))) {
+  if (own.every((key) => hasPrefix(key, "background"))) {
     return slidesUnder(effect.target, effect.pseudoElement, own);
   }
 
@@ -819,8 +819,8 @@ const slidesOf = (
 
   const looping = loops(animation, effect);
   const jumps =
-    (effect.getTiming().easing ?? "").startsWith("step") ||
-    frames.some((frame) => frame.easing.startsWith("step"));
+    hasPrefix(effect.getTiming().easing ?? "", "step") ||
+    frames.some((frame) => hasPrefix(frame.easing, "step"));
 
   return keys.map((key) => [
     key,
@@ -852,7 +852,7 @@ const unitOf = (
   }
 
   if (unit !== undefined && unit !== "px") {
-    return (unit.endsWith("w") ? WIN.innerWidth : WIN.innerHeight) / 100;
+    return (hasSuffix(unit, "w") ? WIN.innerWidth : WIN.innerHeight) / 100;
   }
 
   return 1;
@@ -876,8 +876,8 @@ const lengthOf = (text: string, size: number, el: Element): number | null => {
 
 const still = (name: string, args: readonly string[]): boolean =>
   name === "translateZ" ||
-  (name.startsWith("scale") && args.every((arg) => Number(arg) === 1)) ||
-  (name.startsWith("rotate") && leadingNumber(args.at(-1) ?? "") === 0);
+  (hasPrefix(name, "scale") && args.every((arg) => Number(arg) === 1)) ||
+  (hasPrefix(name, "rotate") && leadingNumber(args.at(-1) ?? "") === 0);
 
 const callShift = (
   name: string,
@@ -893,7 +893,7 @@ const callShift = (
       : null;
   }
 
-  if (!name.startsWith("translate")) {
+  if (!hasPrefix(name, "translate")) {
     return still(name, args) ? { x: 0, y: 0 } : null;
   }
 

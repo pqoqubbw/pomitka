@@ -244,6 +244,38 @@ describe("instances", () => {
     }
   });
 
+  it("start prints a rule that failed and was turned off", async () => {
+    const failure = new Error("broken rule");
+    const print = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    document.body.innerHTML = FIXTURE;
+
+    const instance = start({
+      live: false,
+      overlay: false,
+      rules: [
+        {
+          check: () => {
+            throw failure;
+          },
+          meta: { ...role.meta, id: "broken" },
+          scope: "element",
+        },
+      ],
+    });
+
+    await instance.settled();
+
+    const printed = print.mock.calls;
+
+    print.mockRestore();
+    instance.destroy();
+
+    expect(printed).toStrictEqual([
+      ["pomitka: rule broken failed and is turned off until reload", failure],
+    ]);
+  });
+
   it("start stays off when an old library replaced Element or contains", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const contains = vi

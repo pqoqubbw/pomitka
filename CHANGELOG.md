@@ -505,6 +505,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` fails a pale label whose small arrow, drawn with `::before` or `::after` in the label's own color, covers the edge of a letter. It used to ask. taniefajerwerki.pl has 8 such labels in a product carousel.
 - `contrast` asks instead of failing text over a box whose lazy loader names the coming background in `data-img` or `data-image`, as on wojanshop.pl, where 47 tile titles failed until their pictures loaded.
 - `contrast` asks once for look-alike texts in one table or list that have exactly the color of their background. The timetable calendar on stops.lt hides its blank days this way and gave 136 questions.
+- Checks no longer stop on pages whose scripts replace `String.prototype.startsWith` with a version that reads the prefix as a pattern. On sevilla.org the contrast check and nine others failed on the first element. The extension and the CLI were not affected.
+- When a rule fails and is turned off, `start()` and `<Pomitka />` now print the error to the console. Before, nothing showed that the rule was off.
 
 ## 0.0.4 (2026-12-26)
 

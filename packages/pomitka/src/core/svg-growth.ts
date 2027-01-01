@@ -1,3 +1,5 @@
+import { hasPrefix, hasSuffix } from "./native";
+
 type Tag = {
   attrs: ReadonlyMap<string, string>;
   growth: number;
@@ -134,7 +136,7 @@ const tagsIn = (text: string): Tag[] | null => {
 
       tags.push(tag);
 
-      if (!rest.endsWith("/")) {
+      if (!hasSuffix(rest, "/")) {
         open.push(tag);
       }
 
@@ -169,7 +171,7 @@ const reuseIn = (tags: readonly Tag[]): ((tag: Tag) => number) => {
   for (const tag of tags) {
     const target = tag.attrs.get("href") ?? tag.attrs.get("xlink:href") ?? "";
 
-    if (tag.name === "use" && target.startsWith("#")) {
+    if (tag.name === "use" && hasPrefix(target, "#")) {
       const id = target.slice(1);
       const same = uses.get(id) ?? [];
       const sized = tag.attrs.has("width") || tag.attrs.has("height");

@@ -12,6 +12,7 @@ import type { CssEntry, CssIndex } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { describe, styleOf, OPAQUE_OPTIONS } from "../core/dom";
 import { attrOf, checkVisibilityOf, parentOf } from "../core/el";
+import { hasSuffix } from "../core/native";
 import { code, note } from "../core/sheet";
 import { lastViewportContent, propsOf } from "../core/viewport";
 import type {
@@ -157,7 +158,7 @@ const sticks = (bar: Element, side: Side): boolean => {
   const offset = styleOf(bar)[side];
 
   return (
-    offset.endsWith("px") &&
+    hasSuffix(offset, "px") &&
     Number(offset.slice(0, -2)) <= EDGE &&
     stuckToPage(bar)
   );

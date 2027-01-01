@@ -16,7 +16,7 @@ import {
 import { isIconFont } from "../core/icon-font";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { lazy } from "../core/lazy";
-import { times } from "../core/native";
+import { hasSuffix, times } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { offStart } from "../core/off-start";
 import { inPresentationalChildren } from "../core/presentational";
@@ -594,7 +594,7 @@ const PREFIX_MAX = 2;
 const prefixed = (one: string, other: string): boolean => {
   const [short, long] = one.length < other.length ? [one, other] : [other, one];
 
-  return long.endsWith(short) && long.length - short.length <= PREFIX_MAX;
+  return hasSuffix(long, short) && long.length - short.length <= PREFIX_MAX;
 };
 
 const scriptOf = (word: string): number =>

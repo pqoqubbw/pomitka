@@ -6,6 +6,7 @@ import { inertFilter } from "./fills";
 import { opaqueGradient } from "./hull";
 import { PSEUDOS, SIDES } from "./keywords";
 import { contextOf, fontOf } from "./meter";
+import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 import { MEDIA, commonOf, paintsBefore, paintsBetween } from "./order";
 
@@ -62,7 +63,7 @@ type Drawing = { el: Element; pseudo: "::before" | "::after" | null };
 type Radius = { x: number; y: number };
 
 const lengthOf = (value: string, size: number, zoom: number): number =>
-  value.endsWith("%")
+  hasSuffix(value, "%")
     ? (leadingNumber(value) / 100) * size
     : leadingNumber(value) * zoom;
 
@@ -372,7 +373,7 @@ const plateUnder = (
         }
 
         plate = at;
-      } else if (style.position === "fixed" || style.zIndex.startsWith("-")) {
+      } else if (style.position === "fixed" || hasPrefix(style.zIndex, "-")) {
         return null;
       } else if (held) {
         loose = style.position === "absolute";

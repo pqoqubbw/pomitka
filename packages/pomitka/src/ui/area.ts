@@ -3,6 +3,7 @@ import { tagOf } from "../core/dom";
 import { checkVisibilityOf } from "../core/el";
 import { paintsBox } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
+import { hasPrefix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { standInOf } from "../core/stand-in";
 import type { Issue } from "../types";
@@ -152,7 +153,7 @@ const spells = (el: Element): boolean =>
       content !== "none" &&
       content !== "normal" &&
       (WORDS.test(content.replace(QUOTED, "$<text>")) ||
-        display.startsWith("inline-")) &&
+        hasPrefix(display, "inline-")) &&
       display !== "none" &&
       !OUTSIDE.has(position)
     );

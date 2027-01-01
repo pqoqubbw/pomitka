@@ -14,7 +14,7 @@ import { describe, isInert, isRendered } from "../core/dom";
 import { checkVisibilityOf, parentOf } from "../core/el";
 import { reachOfPseudo, sizeOfPseudo } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
-import { indexed } from "../core/native";
+import { hasPrefix, indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { isolates, ITEM } from "../core/order";
 import { note } from "../core/sheet";
@@ -815,7 +815,7 @@ const sunkBy = (
   const layered =
     style.position !== "static" || ITEM.test(getComputedStyle(host).display);
 
-  if (!layered || !style.zIndex.startsWith("-")) {
+  if (!layered || !hasPrefix(style.zIndex, "-")) {
     return seen;
   }
 

@@ -30,6 +30,7 @@ import {
 } from "../core/el";
 import { inertFilter, SHADOW_SPLIT, visibleShadow } from "../core/fills";
 import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
+import { hasSuffix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import type {
@@ -490,7 +491,7 @@ const labelOnly = (el: Element): boolean => {
 
   return (
     isText(before) &&
-    before.data.trim().endsWith(":") &&
+    hasSuffix(before.data.trim(), ":") &&
     !(isText(after) && WORD.test(after.data))
   );
 };

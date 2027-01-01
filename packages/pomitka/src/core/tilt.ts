@@ -1,4 +1,5 @@
 import { flatParentOf } from "./el";
+import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 
 type Linear = readonly [number, number, number, number];
@@ -146,7 +147,7 @@ const steadyBox = (el: Element): boolean => {
 };
 
 const sizeOf = (style: CSSStyleDeclaration): [number, number] | null => {
-  if (!style.width.endsWith("px") || !style.height.endsWith("px")) {
+  if (!hasSuffix(style.width, "px") || !hasSuffix(style.height, "px")) {
     return null;
   }
 
@@ -181,7 +182,7 @@ const frameOf = (el: Element): Frame | null => {
   if (
     linear === null ||
     size === null ||
-    style.display.startsWith("inline") ||
+    hasPrefix(style.display, "inline") ||
     el.getClientRects().length !== 1
   ) {
     return null;

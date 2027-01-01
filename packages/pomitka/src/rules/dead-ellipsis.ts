@@ -16,6 +16,7 @@ import {
   stubbedAround,
 } from "../core/el";
 import { LAYOUTS, OUT_OF_FLOW, SCROLLING } from "../core/keywords";
+import { hasPrefix, hasSuffix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import type {
@@ -202,7 +203,7 @@ const deadInline = (el: Element, text: Span, rtl: boolean): Dead | null => {
 
     if (style.display !== "inline" && style.display !== "contents") {
       return (style.overflowX !== "visible" && style.textOverflow !== "clip") ||
-        style.display.startsWith("table") ||
+        hasPrefix(style.display, "table") ||
         !unscaled(node) ||
         beyond(text, contentOf(node, style), rtl) <= SLACK
         ? null
@@ -213,15 +214,15 @@ const deadInline = (el: Element, text: Span, rtl: boolean): Dead | null => {
   return null;
 };
 
-const isFlex = (el: Element): boolean => styleOf(el).display.endsWith("flex");
+const isFlex = (el: Element): boolean => hasSuffix(styleOf(el).display, "flex");
 
 const unscaled = (el: Element): boolean =>
   !(el instanceof HTMLElement) ||
   Math.abs(el.getBoundingClientRect().width - el.offsetWidth) <= 1;
 
 const rowOf = (style: CSSStyleDeclaration): boolean =>
-  style.display.endsWith("grid") ||
-  (style.display.endsWith("flex") && ALONG.has(style.flexDirection));
+  hasSuffix(style.display, "grid") ||
+  (hasSuffix(style.display, "flex") && ALONG.has(style.flexDirection));
 
 const newRows = (): Map<Element, Placed[]> => new Map();
 
@@ -296,7 +297,7 @@ const fills = (child: Element, box: Element, ctx: RuleContext): boolean => {
   const style = styleOf(box);
   const { left, right } = contentOf(box, style);
 
-  if (style.display.endsWith("grid")) {
+  if (hasSuffix(style.display, "grid")) {
     return false;
   }
 
@@ -340,7 +341,7 @@ const growing = (
       !fills(inner, item, ctx) ||
       own.overflowX !== "visible" ||
       OUT_OF_FLOW.has(own.position) ||
-      own.display.startsWith("table")
+      hasPrefix(own.display, "table")
     ) {
       return null;
     }
@@ -350,7 +351,7 @@ const growing = (
     if (
       rowOf(around) &&
       own.minWidth === "auto" &&
-      (around.display.endsWith("grid") || Number(own.flexShrink) > 0)
+      (hasSuffix(around.display, "grid") || Number(own.flexShrink) > 0)
     ) {
       const past = pushedOut(item, row, around, rtl, ctx);
 
@@ -374,7 +375,7 @@ const deadOf = (el: Element, ctx: RuleContext): Dead | null => {
     FIELDS.has(el.localName) ||
     style.display === "none" ||
     style.display === "contents" ||
-    !style.writingMode.startsWith("horizontal")
+    !hasPrefix(style.writingMode, "horizontal")
   ) {
     return null;
   }

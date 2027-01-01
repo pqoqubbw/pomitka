@@ -110,7 +110,7 @@ import {
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
-import { times, NATIVE_PROMISE, indexed } from "./native";
+import { NATIVE_PROMISE, hasPrefix, hasSuffix, indexed, times } from "./native";
 import { leadingNumber } from "./number";
 import type { Fore, Painter } from "./order";
 import {
@@ -1313,7 +1313,7 @@ const tileOf = (
 ): DOMRect | null => {
   const [width = null, height = null] = size
     .split(" ")
-    .map((part) => (part.endsWith("px") ? tileAt(part, 0) : null));
+    .map((part) => (hasSuffix(part, "px") ? tileAt(part, 0) : null));
   const [x = "", y = ""] = place.split(" ");
 
   if (
@@ -1522,7 +1522,7 @@ const cutIn = (style: CSSStyleDeclaration): boolean =>
   });
 
 const shared = (style: CSSStyleDeclaration): boolean =>
-  style.display.startsWith("table") &&
+  hasPrefix(style.display, "table") &&
   style.borderCollapse === "collapse" &&
   bordered(style);
 
@@ -2263,7 +2263,7 @@ const drawnAs = (el: Element, style: CSSStyleDeclaration): string[] =>
       const usual = USUAL[name];
 
       return (
-        !(style.transform === "none" && name.startsWith("transform")) &&
+        !(style.transform === "none" && hasPrefix(name, "transform")) &&
         (usual === undefined ||
           usual !== style.getPropertyValue(name) ||
           attrOf(el, name) !== null)
@@ -2272,7 +2272,7 @@ const drawnAs = (el: Element, style: CSSStyleDeclaration): string[] =>
   );
 
 const flatTurn = (style: CSSStyleDeclaration): boolean =>
-  (style.transform === "none" || style.transform.startsWith("matrix(")) &&
+  (style.transform === "none" || hasPrefix(style.transform, "matrix(")) &&
   style.translate === "none" &&
   style.rotate === "none" &&
   style.scale === "none" &&
@@ -2483,8 +2483,8 @@ const plainTip = (el: Element, style: CSSStyleDeclaration): boolean => {
 
     return (
       SHAPES.has(tagOf(part)) &&
-      !fill.startsWith("context-") &&
-      !stroke.startsWith("context-")
+      !hasPrefix(fill, "context-") &&
+      !hasPrefix(stroke, "context-")
     );
   });
 };
@@ -2636,7 +2636,7 @@ const sourceOf = (el: Element, sketch: Sketch): Element | null => {
 
   const href = attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "";
 
-  return href.startsWith("#") ? sketch.ctx.byId(el, href.slice(1)) : null;
+  return hasPrefix(href, "#") ? sketch.ctx.byId(el, href.slice(1)) : null;
 };
 
 const LAYOUT_UNIT = 1 / 64;
@@ -2644,7 +2644,7 @@ const LAYOUT_UNIT = 1 / 64;
 const sameSize = (attr: string, used: string): boolean =>
   used === "" ||
   used === "auto" ||
-  (used.endsWith("%") === attr.endsWith("%") &&
+  (hasSuffix(used, "%") === hasSuffix(attr, "%") &&
     Math.abs(leadingNumber(used) - leadingNumber(attr)) <= LAYOUT_UNIT);
 
 const portOf = (
@@ -2656,7 +2656,7 @@ const portOf = (
   let out = "";
 
   if (
-    !getComputedStyle(source).overflow.startsWith("hidden") ||
+    !hasPrefix(getComputedStyle(source).overflow, "hidden") ||
     (source !== el &&
       (tagOf(source) === "svg" ||
         source.hasAttribute("x") ||
@@ -2702,7 +2702,7 @@ const strokeReach = (styles: readonly CSSStyleDeclaration[]): number => {
   const width = Math.max(
     ...styles.map((style) => leadingNumber(style.strokeWidth))
   );
-  const spike = styles.some((style) => style.strokeLinejoin.startsWith("miter"))
+  const spike = styles.some((style) => hasPrefix(style.strokeLinejoin, "miter"))
     ? Math.max(
         ...styles.map((style) => leadingNumber(style.strokeMiterlimit) / 2)
       )
@@ -2991,7 +2991,7 @@ const reachingIn = (sheet: CSSStyleSheet): readonly Reaching[] | null => {
     : derived(REACHING, flat, () =>
         flat.items.flatMap(({ names, scope, selector, style }) => {
           if (
-            !names.some((name) => PAINTING.has(name) || name.startsWith("--"))
+            !names.some((name) => PAINTING.has(name) || hasPrefix(name, "--"))
           ) {
             return [];
           }
@@ -3580,7 +3580,7 @@ const edgeOf = (
       ? (["left", "right"] as const)
       : (["top", "bottom"] as const);
 
-  if (!own.endsWith("px")) {
+  if (!hasSuffix(own, "px")) {
     return null;
   }
 
@@ -3637,7 +3637,7 @@ const foreTilt = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
   const whole = wholeOf(style);
   const [x = Number.NaN, y = Number.NaN] = style.transformOrigin
     .split(" ")
-    .map((part) => (part.endsWith("px") ? leadingNumber(part) : Number.NaN));
+    .map((part) => (hasSuffix(part, "px") ? leadingNumber(part) : Number.NaN));
 
   if (
     whole === null ||
@@ -4804,8 +4804,8 @@ const copyable = (
 const shutFlat = (style: CSSStyleDeclaration): boolean =>
   style.overflowX !== "visible" &&
   style.overflowY !== "visible" &&
-  style.width.endsWith("px") &&
-  style.height.endsWith("px") &&
+  hasSuffix(style.width, "px") &&
+  hasSuffix(style.height, "px") &&
   sizeOfPseudo(style).includes(0) &&
   !outlines(style);
 
@@ -4828,7 +4828,7 @@ const keepsLengths = ({
 
   return (
     is2D &&
-    (rotate === "none" || rotate.endsWith("deg")) &&
+    (rotate === "none" || hasSuffix(rotate, "deg")) &&
     (scale === "none" || scale === "1") &&
     Math.abs(Math.hypot(a, b) - 1) < RIGID &&
     Math.abs(Math.hypot(c, d) - 1) < RIGID
@@ -4843,7 +4843,7 @@ const thinLine = (
 ): boolean =>
   style.position === "absolute" &&
   wordless(style) &&
-  style.height.endsWith("px") &&
+  hasSuffix(style.height, "px") &&
   height <=
     Math.min(
       LINE_MAX,
@@ -5734,7 +5734,7 @@ const LAYER_LISTS = [
 const inlined = (layer: string): string | null => {
   const url = soleUrl(layer);
 
-  return url?.startsWith("data:") === true ? url : null;
+  return url !== undefined && hasPrefix(url, "data:") ? url : null;
 };
 
 const peakAt = (url: string): number => {
@@ -6570,8 +6570,8 @@ const roundHolds = (
       return true;
     }
 
-    const right = corner.endsWith("right");
-    const bottom = corner.startsWith("bottom");
+    const right = hasSuffix(corner, "right");
+    const bottom = hasPrefix(corner, "bottom");
     const x = right ? inner.left + inner.width : inner.left;
     const y = bottom ? inner.top + inner.height : inner.top;
     const cx = right ? rect.right - radius.x : rect.left + radius.x;
@@ -11002,7 +11002,7 @@ const roomAbove = (scene: Scene, layer: Element): number | null => {
     }
 
     if (position === "sticky") {
-      const held = style.top.endsWith("px") ? leadingNumber(style.top) : null;
+      const held = hasSuffix(style.top, "px") ? leadingNumber(style.top) : null;
 
       if (held === null || style.bottom !== "auto") {
         return null;

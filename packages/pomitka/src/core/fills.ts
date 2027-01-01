@@ -46,7 +46,7 @@ import { lazy } from "./lazy";
 import { maskBounds, maskClears } from "./mask";
 import { seatOf } from "./meter";
 import { calm } from "./motion";
-import { indexed } from "./native";
+import { hasPrefix, hasSuffix, indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   inGecko,
@@ -182,7 +182,7 @@ const paintedBox = (
 };
 
 const radiusOf = (value: string, size: number): number =>
-  value.endsWith("%") ? (leadingNumber(value) / 100) * size : px(value);
+  hasSuffix(value, "%") ? (leadingNumber(value) / 100) * size : px(value);
 
 type Corner = readonly [rx: number, ry: number];
 
@@ -438,7 +438,7 @@ const clearLayer = (layer: string): boolean => {
 
 const imagesSized = (style: CSSStyleDeclaration): boolean =>
   argsOfList(style.backgroundImage).every((layer) => {
-    if (!layer.startsWith("url(")) {
+    if (!hasPrefix(layer, "url(")) {
       return true;
     }
 
@@ -850,7 +850,7 @@ const withoutCaptions = (
   }
 
   return new DOMRect(
-    rect.left + (writingMode.endsWith("-lr") ? start : end),
+    rect.left + (hasSuffix(writingMode, "-lr") ? start : end),
     rect.top,
     Math.max(0, rect.width - start - end),
     rect.height
@@ -1300,15 +1300,15 @@ const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
 };
 
 const offsetIn = (token: string, size: number): number => {
-  if (token.startsWith("calc(")) {
+  if (hasPrefix(token, "calc(")) {
     return positionOf(token, size) ?? Number.NaN;
   }
 
-  if (token.endsWith("%")) {
+  if (hasSuffix(token, "%")) {
     return (leadingNumber(token) * size) / 100;
   }
 
-  return token.endsWith("px") ? leadingNumber(token) : Number.NaN;
+  return hasSuffix(token, "px") ? leadingNumber(token) : Number.NaN;
 };
 
 const placedShift = (style: CSSStyleDeclaration): Shift | null => {
@@ -1411,7 +1411,7 @@ const raisedBy = (align: string, size: number, height: number): number => {
     return size * X_HALF - height / 2;
   }
 
-  return align.endsWith("px") ? px(align) : 0;
+  return hasSuffix(align, "px") ? px(align) : 0;
 };
 
 const RAISED = /^(?:baseline|middle|-?[\d.]+px)$/u;
@@ -1458,7 +1458,7 @@ const staysInBox = (
 
   const [width, height] = sizeOfPseudo(style);
   const out =
-    shift === null || !style.width.endsWith("px")
+    shift === null || !hasSuffix(style.width, "px")
       ? null
       : moved(new DOMRect(0, 0, width, height), shift, style.transformOrigin);
   const textOnLeft = (pseudo === "::after") === (style.direction !== "rtl");
@@ -2047,7 +2047,7 @@ const rowSides = (
     : [textOnLeft ? "marginLeft" : "marginRight"];
 };
 
-const gapOf = (gap: string): number => (gap.endsWith("px") ? px(gap) : 0);
+const gapOf = (gap: string): number => (hasSuffix(gap, "px") ? px(gap) : 0);
 
 const pullsText = (host: Element): boolean =>
   [...host.children].some((kid) => {
@@ -2071,7 +2071,7 @@ const nudge = (start: string, end: string): number | null => {
     return 0;
   }
 
-  return value.endsWith("px") ? leadingNumber(value) * sign : null;
+  return hasSuffix(value, "px") ? leadingNumber(value) * sign : null;
 };
 
 const nudges = (start: string, end: string): (number | null)[] => {
@@ -2163,7 +2163,7 @@ const trailsLine = (
     x === null ||
     style.position === "sticky" ||
     style.translate !== "none" ||
-    !style.width.endsWith("px") ||
+    !hasSuffix(style.width, "px") ||
     leadingNumber(style.marginTop) < 0 ||
     leadingNumber(style.marginBottom) < -dipOf(host, style)
   ) {
@@ -2381,7 +2381,7 @@ const tracksOf = (list: string): number[] | null => {
     .trim()
     .split(SPACES);
 
-  return sizes.every((size) => size.endsWith("px"))
+  return sizes.every((size) => hasSuffix(size, "px"))
     ? sizes.map((size) => px(size))
     : null;
 };
@@ -2797,7 +2797,7 @@ const inOrder = (
       inOneRow(host, box)
     : STACKS.test(box.display) &&
       px(box.textIndent) === 0 &&
-      !box.textAlign.startsWith("-") &&
+      !hasPrefix(box.textAlign, "-") &&
       (!LEVEL.has(style.display) || joinsFlow(style));
 
 const unbroken = (host: Element, box: CSSStyleDeclaration): boolean => {
@@ -2934,7 +2934,7 @@ const fromLeft = (
   return style.display === "block" &&
     !FLEX.test(box.display) &&
     (style.justifySelf === "auto" || style.justifySelf === "normal") &&
-    style.width.endsWith("px") &&
+    hasSuffix(style.width, "px") &&
     Number.isFinite(from + width)
     ? spanned(from, top, from + width, bottom)
     : spanned(outer.left - spill, top, outer.right + spill, bottom);
@@ -2942,7 +2942,7 @@ const fromLeft = (
 
 const seatedLeft = (style: CSSStyleDeclaration, width: number): boolean =>
   (style.justifySelf === "auto" || style.justifySelf === "normal") &&
-  style.width.endsWith("px") &&
+  hasSuffix(style.width, "px") &&
   Number.isFinite(width + leadingNumber(style.marginLeft));
 
 const atTop = (around: Omit<Around, "near">): DOMRect => {
@@ -3086,7 +3086,7 @@ const byWords = (around: Around): DOMRect | null => {
     (middle && font.fontSize !== box.fontSize) ||
     style.display !== "inline-block" ||
     style.content !== '""' ||
-    verticalAlign.endsWith("%") ||
+    hasSuffix(verticalAlign, "%") ||
     document.compatMode !== "CSS1Compat" ||
     !(middle || Number.isFinite(lift)) ||
     leavesLine(around, left)
@@ -3998,7 +3998,7 @@ const AT_START: ReadonlySet<string> = new Set([
 ]);
 
 const lineAfter = (from: number, end: string, lines: number): number => {
-  if (end.startsWith("span ")) {
+  if (hasPrefix(end, "span ")) {
     return from + Number(end.slice(5));
   }
 
@@ -4049,7 +4049,7 @@ const placeIn = (
 
   const at = spanOf(sizes.slice(0, from - 1), gap);
 
-  return end.startsWith("-") && !onlyAt(at, { gap, sizes }, size) ? null : at;
+  return hasPrefix(end, "-") && !onlyAt(at, { gap, sizes }, size) ? null : at;
 };
 
 const leadsFrom = (
@@ -4226,7 +4226,7 @@ const gridRect = (
     rows === null ||
     grid.direction !== "ltr" ||
     grid.writingMode !== "horizontal-tb" ||
-    [grid.columnGap, grid.rowGap].some((gap) => gap.endsWith("%")) ||
+    [grid.columnGap, grid.rowGap].some((gap) => hasSuffix(gap, "%")) ||
     scrollsNow(host, grid) ||
     itemsIn(host).some(
       (item) =>
@@ -4430,8 +4430,8 @@ const floatsPlainly = (
   style: CSSStyleDeclaration
 ): boolean =>
   (style.float === "left" || style.float === "right") &&
-  style.width.endsWith("px") &&
-  style.height.endsWith("px") &&
+  hasSuffix(style.width, "px") &&
+  hasSuffix(style.height, "px") &&
   FLOAT_HOSTS.has(block.display) &&
   !(REORDERED.has(host.localName) || host.localName === "button") &&
   (block.display !== "list-item" || block.listStylePosition === "outside") &&
@@ -4578,8 +4578,8 @@ const leadRect = (
   if (
     pseudo !== "::before" ||
     style.display !== "inline-block" ||
-    !style.width.endsWith("px") ||
-    !style.height.endsWith("px") ||
+    !hasSuffix(style.width, "px") ||
+    !hasSuffix(style.height, "px") ||
     block.display === "list-item" ||
     !FLOAT_HOSTS.has(block.display) ||
     block.writingMode !== "horizontal-tb" ||
@@ -4905,7 +4905,7 @@ const sharesLine = (
       NO_CONTENT.has(getComputedStyle(item, pseudo).content) &&
       (NO_CONTENT.has(content) ||
         (!LINE_BREAK.test(content) &&
-          display.startsWith("inline") &&
+          hasPrefix(display, "inline") &&
           float === "none" &&
           position === "static"))
     );
@@ -5308,7 +5308,7 @@ const poseOf = (
       `translate${axis}(${args
         .split(",")
         .map((arg, at) =>
-          arg.trim().endsWith("%")
+          hasSuffix(arg.trim(), "%")
             ? `${offsetIn(arg.trim(), size[axis === "Y" ? 1 : at] ?? 0)}px`
             : arg
         )
@@ -5586,7 +5586,7 @@ const loopOf = (
     ].every(
       (easing) =>
         typeof easing !== "string" ||
-        (calm(easing) && !easing.startsWith("step"))
+        (calm(easing) && !hasPrefix(easing, "step"))
     )
     ? frames
     : [];
@@ -5800,8 +5800,8 @@ const collapsed = (style: CSSStyleDeclaration): boolean =>
   wordless(style) &&
   isFree(style.position) &&
   style.animationName === "none" &&
-  style.width.endsWith("px") &&
-  style.height.endsWith("px") &&
+  hasSuffix(style.width, "px") &&
+  hasSuffix(style.height, "px") &&
   sizeOfPseudo(style).includes(0) &&
   !visibleShadow(style.boxShadow) &&
   !outlines(style);
@@ -6189,8 +6189,8 @@ const roomInFlex = (
   after: boolean
 ): Room => {
   const { direction, flexDirection, flexWrap } = hostStyle;
-  const row = flexDirection.startsWith("row");
-  const last = after !== flexDirection.endsWith("-reverse");
+  const row = hasPrefix(flexDirection, "row");
+  const last = after !== hasSuffix(flexDirection, "-reverse");
 
   if (style.order !== "0" || ordered(host)) {
     return { across: 0, down: 0 };
@@ -6709,7 +6709,7 @@ const pullsBack = (
   leadingNumber(textIndent) < 0 &&
   display !== "inline" &&
   display !== "contents" &&
-  (display.startsWith("inline") || textIndent !== host.textIndent);
+  (hasPrefix(display, "inline") || textIndent !== host.textIndent);
 
 const boxFills = (
   host: Element,
@@ -7399,7 +7399,7 @@ const sweptOf = (text: DOMRect): DOMRect => {
 };
 
 const stuck = (style: CSSStyleDeclaration): boolean =>
-  style.top.endsWith("px") &&
+  hasSuffix(style.top, "px") &&
   style.bottom === "auto" &&
   style.left === "auto" &&
   style.right === "auto";

@@ -180,7 +180,7 @@ It resolves to `false` after the timeout, 10 s by default, or when the instance 
 
 Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`. Each one has a `seq` number that grows with every event. A `snapshot` repeats the number of the event before it.
 
-`change`, `pass` and `settled` carry `counts` with `certain`, `review` and `improve`, which leave out ignored findings. `pass` and `settled` also carry `stats`. `change` also carries `change` with the findings that were `added`, `resolved` and `changed`. `level` carries the new `level`. `error` carries the `message` and the `error`, and the `rule` when a rule failed. A rule that throws is turned off until the page reloads, and the other rules keep running.
+`change`, `pass` and `settled` carry `counts` with `certain`, `review` and `improve`, which leave out ignored findings. `pass` and `settled` also carry `stats`. `change` also carries `change` with the findings that were `added`, `resolved` and `changed`. `level` carries the new `level`. `error` carries the `message` and the `error`, and the `rule` when a rule failed. A rule that throws is turned off until the page reloads, and the other rules keep running. `start()` and `<Pomitka />` also print that error to the console.
 
 With `replay: true`, `subscribe` first sends a `snapshot` with the current findings, level and stats.
 

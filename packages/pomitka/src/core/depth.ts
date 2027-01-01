@@ -5,6 +5,7 @@ import { sliceIn } from "./epoch";
 import { CONTAINED } from "./holds";
 import { SCROLLING } from "./keywords";
 import { positionOf, wordsOf } from "./layers";
+import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 import { WIN } from "./win";
 
@@ -43,11 +44,11 @@ const tokensOf = (style: CSSStyleDeclaration, name: string): string[] => {
 };
 
 const lengthIn = (token: string, size: number): number => {
-  if (token.startsWith("calc(")) {
+  if (hasPrefix(token, "calc(")) {
     return positionOf(token, size) ?? 0;
   }
 
-  return token.endsWith("%")
+  return hasSuffix(token, "%")
     ? (leadingNumber(token) * size) / 100
     : leadingNumber(token);
 };

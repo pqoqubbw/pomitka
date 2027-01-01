@@ -11,7 +11,7 @@ import {
 } from "../core/el";
 import { escapeOf, holds as holdsEscape } from "../core/holds";
 import { SCROLLING, CLIPS } from "../core/keywords";
-import { indexed, microtask } from "../core/native";
+import { hasPrefix, hasSuffix, indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { WIN } from "../core/win";
 import { undoZoom, zoomOf } from "../core/zoom";
@@ -764,7 +764,7 @@ const CLIPS_OWN: ReadonlySet<string> = new Set([
 
 const clipsFlush = ({ overflowClipMargin }: CSSStyleDeclaration): boolean =>
   ["", undefined].includes(overflowClipMargin) ||
-  overflowClipMargin.startsWith("0px");
+  hasPrefix(overflowClipMargin, "0px");
 
 const cutOf = (parent: Element, style: CSSStyleDeclaration): Cut | null => {
   const x = CLIPS.has(style.overflowX);
@@ -1238,7 +1238,9 @@ const TIMELINE: TimelineCtor | null = (() => {
 })();
 
 const paintOnly = (name: string) =>
-  PAINT_ONLY.has(name) || name.endsWith("-color") || name.endsWith("-radius");
+  PAINT_ONLY.has(name) ||
+  hasSuffix(name, "-color") ||
+  hasSuffix(name, "-radius");
 
 const kebabOf = (key: string) =>
   key.replace(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`);
@@ -1283,7 +1285,7 @@ const movesOnlyInside = (event: Event, target: Element): boolean => {
 };
 
 const isOwnNode = (node: Node) =>
-  node instanceof Element && tagOf(node).startsWith("pomitka");
+  node instanceof Element && hasPrefix(tagOf(node), "pomitka");
 
 const paintsBox = (style: CSSStyleDeclaration) =>
   style.backgroundImage !== "none" ||
@@ -3158,7 +3160,7 @@ const createOverlay = (
       WIN.scrollY +
       (parent.clientTop + (leadingNumber(p.paddingTop) || 0)) * zoom;
     const row =
-      p.display.includes("flex") && !p.flexDirection.startsWith("column");
+      p.display.includes("flex") && !hasPrefix(p.flexDirection, "column");
     let prev = previousSiblingOf(el);
 
     while (prev && outOfFlow(getComputedStyle(prev))) {

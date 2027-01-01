@@ -260,7 +260,7 @@ import {
   valuesOf,
 } from "../core/motion";
 import type { Passage, Shift, Side, State } from "../core/motion";
-import { indexed, times } from "../core/native";
+import { hasPrefix, hasSuffix, indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import { offstage } from "../core/offstage";
 import type { Sure } from "../core/offstage";
@@ -996,8 +996,7 @@ const defaultLook = (el: Element, scheme: string): UaLook => {
 const vendor: { native: boolean | null } = { native: null };
 
 const paintsNatively = (): boolean => {
-  vendor.native ??=
-    globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR) ?? false;
+  vendor.native ??= hasPrefix(globalThis.navigator?.vendor ?? "", APPLE_VENDOR);
 
   return vendor.native;
 };
@@ -1022,9 +1021,9 @@ const flowOf = ({ display, position }: CSSStyleDeclaration): Flow => {
   }
 
   return LIFTED.has(position) ||
-    display.startsWith("table-") ||
-    display.startsWith("inline") ||
-    display.startsWith("ruby")
+    hasPrefix(display, "table-") ||
+    hasPrefix(display, "inline") ||
+    hasPrefix(display, "ruby")
     ? "atomic"
     : "block";
 };
@@ -1040,7 +1039,7 @@ const encloses = (outer: DOMRect, inner: DOMRect): boolean =>
 const backed = (el: Element, style: CSSStyleDeclaration): boolean => {
   if (
     LIFTED.has(style.position) ||
-    style.zIndex.startsWith("-") ||
+    hasPrefix(style.zIndex, "-") ||
     el.scrollWidth > el.clientWidth ||
     el.scrollHeight > el.clientHeight
   ) {
@@ -1241,7 +1240,7 @@ const rimsOf = (style: CSSStyleDeclaration): readonly Edge[] => {
   }
 
   const shared =
-    style.borderCollapse === "collapse" && style.display.startsWith("table-")
+    style.borderCollapse === "collapse" && hasPrefix(style.display, "table-")
       ? 2
       : 1;
 
@@ -3422,7 +3421,7 @@ const mirrorsScroll = (node: Element, axis: "x" | "y"): boolean => {
     const name = style.item(at);
     const value = style.getPropertyValue(name).trim();
 
-    if (name.startsWith("--") && value.endsWith("px")) {
+    if (hasPrefix(name, "--") && hasSuffix(value, "px")) {
       values.push(Number(value.slice(0, -2)));
     }
   }
@@ -3449,7 +3448,7 @@ const reshapesMask = (effect: AnimationEffect | null): boolean =>
     .every((frame) =>
       Object.keys(frame).every(
         (key) =>
-          FRAME_META.has(key) || key.startsWith("--") || key.startsWith("mask")
+          FRAME_META.has(key) || hasPrefix(key, "--") || hasPrefix(key, "mask")
       )
     );
 
@@ -3598,7 +3597,7 @@ const HALF_SLOT = "half:";
 const RIM_SLOT = "rim:";
 
 const allIn = (maybe: readonly Maybe[], slot: string): boolean =>
-  maybe.every((item) => item.top?.startsWith(slot) === true);
+  maybe.every((item) => hasPrefix(item.top ?? "", slot));
 
 const spreadReason = ({ maybe }: Walked): string => {
   if (maybe.length > 0 && maybe.every((item) => item.inset === true)) {
@@ -8221,7 +8220,7 @@ const followed = (node: Element): boolean => {
 
   const { cursor, pointerEvents } = getComputedStyle(node);
 
-  return pointerEvents !== "none" && !cursor.endsWith("not-allowed");
+  return pointerEvents !== "none" && !hasSuffix(cursor, "not-allowed");
 };
 
 const FEATURE_OFF =
@@ -8494,7 +8493,7 @@ const stackable = (
       (index < at ||
         image === null ||
         argsOfList(style.backgroundImage).every((layer) =>
-          layer.startsWith("url(")
+          hasPrefix(layer, "url(")
         ))
     );
   });
@@ -8994,7 +8993,7 @@ const unlayered = (
   fills.slice(0, drawn.length).every((list) => list.length === 0);
 
 const addsNothing = ({ color, top }: Maybe): boolean =>
-  top?.startsWith(HALF_SLOT) === true &&
+  hasPrefix(top ?? "", HALF_SLOT) &&
   color.a === 1 &&
   (["r", "g", "b"] as const).every(
     (channel) => Math.abs(color[channel] - BACK_MIX[channel]) < EPSILON
@@ -9592,7 +9591,7 @@ const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
   for (; at !== null && !holdsFlat(at, el); at = flatParentOf(at)) {
     const style = getComputedStyle(at);
 
-    if (style.mixBlendMode.startsWith("plus-")) {
+    if (hasPrefix(style.mixBlendMode, "plus-")) {
       return false;
     }
 
@@ -11943,7 +11942,7 @@ const flowsBack = (scroller: Element, across: boolean): boolean => {
 
   return (
     writingMode !== "horizontal-tb" ||
-    (display.includes("flex") && flexDirection.endsWith("reverse")) ||
+    (display.includes("flex") && hasSuffix(flexDirection, "reverse")) ||
     (scrollSnapType.includes("mandatory") && snapped.test(scrollSnapType)) ||
     !upright(scroller)
   );
@@ -16057,7 +16056,7 @@ const bareTo = (
 };
 
 const underHost = (host: Element, style: CSSStyleDeclaration): boolean =>
-  style.zIndex.startsWith("-") && !holdsSunk(host);
+  hasPrefix(style.zIndex, "-") && !holdsSunk(host);
 
 type Slides = { x: boolean; y: boolean };
 
@@ -17967,7 +17966,7 @@ const LEFT_FOR_LATER = "[data-src], [data-srcset], [data-lazy-src]";
 
 const growsLater = (img: HTMLImageElement): boolean =>
   (img.naturalWidth <= 1 ||
-    (matchesOf(img, LEFT_FOR_LATER) && img.currentSrc.startsWith("data:"))) &&
+    (matchesOf(img, LEFT_FOR_LATER) && hasPrefix(img.currentSrc, "data:"))) &&
   getComputedStyle(img).aspectRatio === "auto";
 
 const LINES_UP = /flex|grid/u;
@@ -18235,7 +18234,7 @@ const LAZY_FLAGS: readonly [string, string][] = [
 ];
 
 const standsIn = (img: HTMLImageElement): boolean =>
-  img.currentSrc.startsWith("data:") &&
+  hasPrefix(img.currentSrc, "data:") &&
   Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
   Math.min(img.offsetWidth, img.offsetHeight) > STAND_IN;
 
@@ -18304,7 +18303,7 @@ const unloaded = (img: HTMLImageElement): boolean =>
   standsIn(img) ||
   hiddenYet(img) ||
   ((img.currentSrc === "" ||
-    img.currentSrc.startsWith("data:") ||
+    hasPrefix(img.currentSrc, "data:") ||
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
     namesSource(img));
 
@@ -18532,7 +18531,7 @@ const wraps = (el: Element, inner: number, ctx: RuleContext): boolean => {
     return above !== null;
   }
 
-  const spare = display.endsWith("table") ? leadingNumber(borderSpacing) : 0;
+  const spare = hasSuffix(display, "table") ? leadingNumber(borderSpacing) : 0;
 
   return (
     (HUGS.test(display) ||
@@ -18610,7 +18609,7 @@ const sharesCell = (
   (pinsCell(style) ? waiting : []).find((node) => {
     const grid = boxParentOf(el);
     const cell =
-      grid !== null && getComputedStyle(grid).display.endsWith("grid")
+      grid !== null && hasSuffix(getComputedStyle(grid).display, "grid")
         ? flatKids(grid, ctx).find((kid) => holdsFlat(kid, node))
         : undefined;
 
@@ -18627,7 +18626,7 @@ const failedToLoad = (img: HTMLImageElement): boolean =>
   img.complete &&
   img.naturalWidth === 0 &&
   img.currentSrc !== "" &&
-  !img.currentSrc.startsWith("data:");
+  !hasPrefix(img.currentSrc, "data:");
 
 const photoFrameOf = (
   img: HTMLImageElement,
@@ -18752,7 +18751,7 @@ const hidTillLoad = (node: Element): boolean => {
 
   return (
     (isPicture(node)
-      ? node.currentSrc === "" || node.currentSrc.startsWith("data:")
+      ? node.currentSrc === "" || hasPrefix(node.currentSrc, "data:")
       : loadsImage(node)) &&
     namesSource(node) &&
     parent !== null &&
@@ -19052,7 +19051,7 @@ const shows = (style: CSSStyleDeclaration): boolean =>
   style.display !== "none" &&
   style.visibility === "visible" &&
   Number(style.opacity) > ASLEEP &&
-  !style.getPropertyValue("clip").startsWith("rect") &&
+  !hasPrefix(style.getPropertyValue("clip"), "rect") &&
   clipsNothing(style.clipPath) &&
   !style.filter.includes("opacity(") &&
   unmasked(style) &&
@@ -19071,7 +19070,7 @@ const redrawn = (el: Element): boolean => {
     return (
       position === "absolute" &&
       shows(style) &&
-      !zIndex.startsWith("-") &&
+      !hasPrefix(zIndex, "-") &&
       said.length > 2 &&
       said.slice(1, -1).trim() === words &&
       inkMet(sweptPseudo(blockOf(el, position), style, el), ink) >
@@ -19816,7 +19815,7 @@ const lacksHeight = (img: HTMLImageElement): boolean =>
 
 const waitsForSource = (img: HTMLImageElement): boolean =>
   !img.complete ||
-  (img.currentSrc === "" || img.currentSrc.startsWith("data:")
+  (img.currentSrc === "" || hasPrefix(img.currentSrc, "data:")
     ? namesSource(img) ||
       (img.parentElement?.localName === "picture" &&
         [...img.parentElement.children].some(namesSource))
@@ -21153,7 +21152,7 @@ const cardOf =
     const own = authored !== "" && spaceOf(authored) === space;
     let written: string | null = null;
 
-    if (own && !space.startsWith("ok")) {
+    if (own && !hasPrefix(space, "ok")) {
       written = authored;
     } else if (space !== "hex") {
       written = writeIn(own ? authored : fg, space);

@@ -1,5 +1,6 @@
 import { DOC } from "../../core/doc";
 import { removeNode } from "../../core/dom";
+import { hasSuffix } from "../../core/native";
 import { WIN } from "../../core/win";
 import type { Instance } from "../../instance";
 import {
@@ -249,7 +250,7 @@ const createShell = (options: ShellOptions): Shell => {
     }
 
     if (badged === el) {
-      const left = view.corner.endsWith("left")
+      const left = hasSuffix(view.corner, "left")
         ? layer.clientWidth - BADGE_EDGE - card.offsetWidth
         : Math.min(BADGE_EDGE, (WIN.innerWidth - card.offsetWidth) / 2);
 

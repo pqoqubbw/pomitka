@@ -49,6 +49,7 @@ import { drawsIcon, setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
+import { hasPrefix, hasSuffix } from "../core/native";
 import { leadingNumber, pixelsOf } from "../core/number";
 import {
   isGauge,
@@ -1529,7 +1530,7 @@ const addPaint = (
     return;
   }
 
-  if (raw.startsWith("context")) {
+  if (hasPrefix(raw, "context")) {
     reasons.push(REASONS.context);
 
     return;
@@ -1833,8 +1834,8 @@ const canonical = (prop: string, raw: string): string | null => {
   if (
     !COLOR_PROPS.has(prop) ||
     lower === "none" ||
-    lower.startsWith("url(") ||
-    lower.startsWith("context") ||
+    hasPrefix(lower, "url(") ||
+    hasPrefix(lower, "context") ||
     rgbaOf(raw) !== null
   ) {
     return raw;
@@ -1860,7 +1861,7 @@ const copyable = (el: Element): boolean =>
   el.namespaceURI === SVG_NS &&
   !UNCOPIED.has(tagOf(el)) &&
   (tagOf(el) !== "use" ||
-    (attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "#").startsWith("#"));
+    hasPrefix(attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "#", "#"));
 
 const twinsOf = (top: Element): Map<Element, Element> | null => {
   const inside = [...top.querySelectorAll("*")];
@@ -2858,7 +2859,7 @@ const insideBorders = (
     ...CORNERS.map((corner) => {
       const radius = style.getPropertyValue(`border-${corner}-radius`);
 
-      return radius.split(" ").every((part) => part.endsWith("px"))
+      return radius.split(" ").every((part) => hasSuffix(part, "px"))
         ? Math.max(...radius.split(" ").map(leadingNumber))
         : Number.POSITIVE_INFINITY;
     })
@@ -3518,7 +3519,7 @@ const inSocialRow = (control: Element): boolean => {
 const spriteOf = (use: Element): Element | null => {
   const href = use.getAttribute("href") ?? use.getAttribute("xlink:href") ?? "";
 
-  if (!href.startsWith("#") || href.length < 2) {
+  if (!hasPrefix(href, "#") || href.length < 2) {
     return null;
   }
 
@@ -4713,7 +4714,7 @@ const liesOver = (mark: Element, visual: Element): boolean => {
   return (
     styles.some(
       ({ position, transform }) => position !== "static" || transform !== "none"
-    ) && styles.every(({ zIndex }) => !zIndex.startsWith("-"))
+    ) && styles.every(({ zIndex }) => !hasPrefix(zIndex, "-"))
   );
 };
 
@@ -4727,7 +4728,7 @@ const shellFill = (style: CSSStyleDeclaration): string => {
 
   return style.boxSizing === "border-box" &&
     rim("left") + rim("right") >= leadingNumber(style.width) &&
-    first.startsWith("solid ") &&
+    hasPrefix(first, "solid ") &&
     others.every((other) => other === first)
     ? style.borderTopColor
     : style.backgroundColor;
@@ -4858,7 +4859,7 @@ const framedWhole = (part: Element, ctx: RuleContext): boolean => {
   const top = leadingNumber(y);
 
   return (
-    [height, width, x, y].every((size) => size.endsWith("px")) &&
+    [height, width, x, y].every((size) => hasSuffix(size, "px")) &&
     inner.x >= left &&
     inner.y >= top &&
     inner.x + inner.width <= left + leadingNumber(width) &&

@@ -1,5 +1,6 @@
 import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
+import { hasSuffix } from "../core/native";
 import { code, note, replaced } from "../core/sheet";
 import type {
   CardCopy,
@@ -312,7 +313,7 @@ const corrected = (problem: string, shortcut: string): string => {
   const modifiers = tokens.filter((token) => isModifier(kindOf(token)));
 
   if (problem === "empty") {
-    return shortcut.endsWith("++")
+    return hasSuffix(shortcut, "++")
       ? `${shortcut.slice(0, -1)}Plus`
       : `${tokens.filter((token) => token !== "").join("+")}+…`;
   }
