@@ -141,7 +141,7 @@ const SIGN_IN_NOTE =
   "this page shows a sign-in form; the findings may be from the sign-in, not the page. pass --storage-state if it needs a session";
 
 const DIMMED_NOTE =
-  "a layer such as a cookie banner or a dialog dims this page, so text, icons and small targets behind it were not measured. check it again with that layer closed";
+  "a layer such as a cookie banner or a dialog covers this page, so text, icons and small targets behind it were not measured. check it again with that layer closed";
 
 const SHUT_NOTE =
   "an open dialog, such as a cookie banner, makes the rest of this page inert or aria-hidden, so it was not checked. check it again with that dialog closed";

@@ -146,6 +146,9 @@ const COUNT = "box-sizing: border-box; width: 60px; height: 32px; margin: 0";
 const SMALL = (name: string, tier: string): string =>
   `<button data-expect="target:${tier}" aria-label="${name}" style="flex: none; width: 16px; height: 32px; border: 0; padding: 0; background: #ddd"></button>`;
 
+const SLIDE =
+  '<a href="/summer" style="display: block; flex: none; width: 320px; height: 120px; background: #ddd">Summer</a>';
+
 describe("targets", () => {
   let engine: Engine | null = null;
 
@@ -176,8 +179,8 @@ describe("targets", () => {
   });
 
   it.each([
-    ["hides its other slides", "hidden", 1, "review"],
-    ["scrolls to its other slides", "auto", 1, "review"],
+    ["hides its other slides", "hidden", 1, "certain"],
+    ["scrolls to its other slides", "auto", 1, "certain"],
     ["has one slide", "hidden", 0, "certain"],
   ])(
     "judges thin bars right under a carousel that %s (vans.com.br)",
@@ -193,7 +196,7 @@ describe("targets", () => {
   );
 
   it.each(["auto", "hidden"])(
-    "answers the same for every slide when one of them is no link and the strip has overflow %s",
+    "says the same at every slide when one of them is no link and the strip has overflow %s",
     async (overflow) => {
       const slide = `flex: none; width: 300px; height: 120px; background: #ddd`;
 
@@ -212,11 +215,164 @@ describe("targets", () => {
     }
   );
 
-  it("asks under every slide of a carousel that a transform moves", async () => {
+  it.each([
+    [
+      "starts with room before its first slide",
+      "padding-left: 20px; gap: 20px",
+      '<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>'.repeat(
+        3
+      ),
+      "margin-left: 0",
+      "",
+    ],
+    [
+      "ends with a block that is no link",
+      "",
+      `${'<a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd">Summer</a>'.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div>`,
+      "margin-left: 250px",
+      "",
+    ],
+    [
+      "has a prev button in its track",
+      "",
+      `${SLIDE.repeat(3)}<button style="flex: none; width: 40px; height: 40px">Back</button>`,
+      "margin-left: 150px",
+      "target:certain",
+    ],
+    [
+      "runs from right to left",
+      "direction: rtl",
+      SLIDE.repeat(3),
+      "margin-left: 150px",
+      "target:certain",
+    ],
+    [
+      "runs backwards",
+      "flex-direction: row-reverse",
+      SLIDE.repeat(3),
+      "margin-left: 150px",
+      "target:certain",
+    ],
+    [
+      "runs from right to left and ends with a wide block that is no link",
+      "direction: rtl",
+      `${SLIDE.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div>`,
+      "margin-left: 50px",
+      "",
+    ],
+    [
+      "ends with a narrow block that never comes over the dot",
+      "",
+      `${SLIDE.repeat(3)}<div style="flex: none; width: 40px; height: 24px"></div>`,
+      "margin-left: 150px",
+      "target:certain",
+    ],
+    [
+      "has a wide block before the track of links",
+      "",
+      `<div style="flex: none; width: 200px"></div><div style="display: flex; flex: none">${SLIDE.repeat(3)}</div>`,
+      "margin-left: 150px",
+      "",
+    ],
+    [
+      "holds its links 20px to the right",
+      "",
+      `<div style="display: flex; flex: none; position: relative; left: 20px">${SLIDE.repeat(3)}</div>`,
+      "margin-left: 0",
+      "",
+    ],
+    [
+      "has an inert slide",
+      "",
+      `${SLIDE}<div inert style="flex: none">${SLIDE}</div>${SLIDE}`,
+      "margin-left: 150px",
+      "",
+    ],
+    [
+      "leaves 30px between slides",
+      "gap: 30px",
+      SLIDE.repeat(3),
+      "margin-left: 150px",
+      "",
+    ],
+    [
+      "leaves 20px between slides over a dot at its edge",
+      "gap: 20px",
+      SLIDE.repeat(3),
+      "margin-left: 0",
+      "",
+    ],
+    [
+      "draws one slide smaller",
+      "",
+      `${SLIDE}<div style="flex: none; transform: scale(.8)">${SLIDE}</div>${SLIDE}`,
+      "margin-left: 150px",
+      "",
+    ],
+    [
+      "has padding and a gap",
+      "padding: 0 16px; gap: 16px",
+      '<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>'.repeat(
+        3
+      ),
+      "margin-left: 150px",
+      "target:certain",
+    ],
+    [
+      "holds a hidden slide",
+      "",
+      '<a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd">Summer</a><a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd; visibility: hidden">Summer</a>',
+      "margin-left: 150px",
+      "",
+    ],
+  ])(
+    "gives one answer at every slide to a dot under a carousel that %s",
+    async (_, strip, slides, dot, expects) => {
+      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button data-expect="${expects}" aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${dot}"></button></section>`;
+
+      const backwards = /rtl|reverse/u.test(strip) ? -1 : 1;
+
+      for (const left of [0, 150, 335, 520, 700]) {
+        document
+          .querySelector("#strip")
+          ?.scrollTo({ behavior: "instant", left: left * backwards });
+
+        engine?.stop();
+        engine = await audit("aa", [target]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      }
+    }
+  );
+
+  it("says the same at every position of a strip in a second clipping box that ends with a block that is no link", async () => {
+    document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div style="overflow: hidden"><div id="strip" style="display: flex; overflow: auto; scrollbar-width: none">${SLIDE.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div></div></div><button aria-label="Slide" style="display: block; width: 5px; height: 5px; margin-left: 250px; border: 0; padding: 0; background: #000"></button></section>`;
+
+    for (const left of [0, 320, 520]) {
+      document.querySelector("#strip")?.scrollTo({ behavior: "instant", left });
+
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
+  it("says the same at every position of a track that a transform moves and that ends with a block that is no link", async () => {
+    for (const left of [0, -320, -520]) {
+      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${SLIDE.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div></div></div><button aria-label="Slide" style="display: block; width: 5px; height: 5px; margin-left: 250px; border: 0; padding: 0; background: #000"></button></section>`;
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
+  it("fails a thin bar under every slide of a carousel that a transform moves (toysrus.co.za)", async () => {
     const slide = `<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>`;
 
     for (const left of [0, -130, -300, -600]) {
-      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${slide.repeat(3)}</div></div><div style="display: flex"><button data-expect="target:review" aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button></div></section>`;
+      document.body.innerHTML = `<section style="width: 300px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${slide.repeat(3)}</div></div><div style="display: flex"><button data-expect="target:certain" aria-label="Slide" style="flex: 1; height: 5px; border: 0; padding: 0; background: #000"></button></div></section>`;
       engine?.stop();
       engine = await audit("aa", [target]);
 

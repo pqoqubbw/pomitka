@@ -680,7 +680,8 @@ describe(formatRun, () => {
           scheme: "light",
           version: "0.0.0",
         }).reports[0]?.dimmed,
-        text: formatRun([run], [], viewOf()).split("dims this page").length > 1,
+        text:
+          formatRun([run], [], viewOf()).split("covers this page").length > 1,
       };
     });
 
@@ -716,8 +717,8 @@ describe(formatRun, () => {
     const diff = diffRuns([], [], []);
 
     expect({
-      diffed: githubDiff(diff, runs, viewOf()).split("dims this page").length,
-      github: githubRun(runs, [], viewOf()).split("dims this page").length,
+      diffed: githubDiff(diff, runs, viewOf()).split("covers this page").length,
+      github: githubRun(runs, [], viewOf()).split("covers this page").length,
       json: verifyJson(diff, runs, {
         exit: 0,
         level: "aa",
@@ -725,7 +726,7 @@ describe(formatRun, () => {
         scheme: "light",
         version: "0.0.0",
       }).dimmed,
-      text: formatDiff(diff, runs, viewOf()).split("dims this page").length,
+      text: formatDiff(diff, runs, viewOf()).split("covers this page").length,
     }).toStrictEqual({
       diffed: 2,
       github: 2,

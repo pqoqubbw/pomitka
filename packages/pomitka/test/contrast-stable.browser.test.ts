@@ -9,6 +9,7 @@ import {
 import { contrast } from "../src/rules/contrast";
 import { nonTextContrast } from "../src/rules/non-text-contrast";
 import { placeholderContrast } from "../src/rules/placeholder";
+import { target as targetSize } from "../src/rules/target";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
@@ -62,6 +63,12 @@ const snapshot = (engine: Engine): string[] =>
         `${issue.el.id}:${issue.rule}:${issue.tier}:${issue.reason ?? ""}`
     )
     .toSorted();
+
+const SCROLL_TIMELINES = CSS.supports("animation-timeline: scroll()");
+
+const SURE = "gray:contrast:certain:";
+
+const ASKED = `gray:contrast:review:${COVERED_REASON}`;
 
 describe("contrast decided without the viewport", () => {
   afterEach(cleanUp);
@@ -119,7 +126,7 @@ describe("contrast decided without the viewport", () => {
 
   it("ignores a full-screen fixed backdrop that paints below the content", async () => {
     const backdrop =
-      '<div style="position:fixed;inset:0;pointer-events:none;background:#141414"></div>';
+      '<div id="backdrop" style="position:fixed;inset:0;pointer-events:none;background:#141414"></div>';
     const content = `<div style="position:relative;z-index:10;background:#0a0a0a;padding:8px"><p id="raised" style="margin:0;font:16px/24px sans-serif;color:#444">Faint text above a fixed backdrop</p></div>`;
 
     document.body.innerHTML = `${backdrop}${content}`;
@@ -142,9 +149,7 @@ describe("contrast decided without the viewport", () => {
 
     expect([under, snapshot(above)]).toStrictEqual([
       ["raised:contrast:certain:"],
-      [
-        "raised:contrast:review:measured on its own background, but another element might cover it",
-      ],
+      [`backdrop:contrast:review:${VEIL_REASON}`],
     ]);
   });
 
@@ -1116,6 +1121,143 @@ describe("contrast decided without the viewport", () => {
     } finally {
       document.body.removeAttribute("style");
     }
+  });
+
+  it.each([
+    [
+      "dims the page with a pseudo-element of an inner layer (listafirme.ro)",
+      '<style>.wrap::before{content:"";position:fixed;inset:0;background:rgba(17,17,17,.5);pointer-events:none}</style><div id="consent" role="dialog" style="position:fixed;inset:0;z-index:9;pointer-events:none"><div class="wrap" style="position:fixed;inset:0;pointer-events:auto"><div style="position:fixed;left:5px;right:5px;bottom:5px;height:40px;background:#fff"></div></div></div>',
+    ],
+    [
+      "fills a phone screen (voyages.carrefour.fr)",
+      '<div id="consent" role="dialog" style="position:fixed;inset:0;z-index:9;background:#fff;border-radius:8px 8px 0 0"></div>',
+    ],
+  ])(
+    "asks once about a cookie dialog that %s and judges the page when it closes",
+    async (_, consent) => {
+      document.body.innerHTML = `<main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p><p id="pale" style="${TEXT}color:#aaa">Weekend trips</p><a id="link" href="#trips" style="display:block;width:31px;height:14px;font:12px/14px Arial;color:#333">Trips</a><a id="next" href="#hotels" style="display:block;width:31px;height:14px;font:12px/14px Arial;color:#333">Hotels</a></main>${consent}`;
+
+      const engine = await audit("aa", [contrast, targetSize]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const open = snapshot(engine);
+
+      document.querySelector("#consent")?.remove();
+      await settle(engine);
+
+      expect([open, snapshot(engine)]).toStrictEqual([
+        [`consent:contrast:review:${VEIL_REASON}`],
+        [
+          "gray:contrast:certain:",
+          "link:target:certain:",
+          "next:target:certain:",
+          "pale:contrast:certain:",
+        ],
+      ]);
+    }
+  );
+
+  it.each([
+    [
+      "a folded menu in a glass header",
+      '<header style="position:absolute;top:0;left:0;width:100%;height:56px;overflow:hidden;backdrop-filter:blur(4px)"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:#fff"></div></header>',
+      REPLAYS ? SURE : ASKED,
+    ],
+    [
+      "a folded menu in a header with paint containment",
+      '<header style="position:absolute;top:0;left:0;width:100%;height:56px;contain:paint"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:#fff"></div></header>',
+      REPLAYS ? SURE : ASKED,
+    ],
+    [
+      "a folded dim layer",
+      '<header style="position:absolute;top:0;left:0;width:100%;height:56px;overflow:hidden;transform:translateZ(0)"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:rgba(0,0,0,.5)"></div></header>',
+      SURE,
+    ],
+    [
+      "a dim pseudo-element that is almost faded out",
+      '<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><div style="position:fixed;inset:0;z-index:9;pointer-events:none"><div style="opacity:.05"><div class="w" style="position:fixed;inset:0"></div></div></div>',
+      SURE,
+    ],
+  ])("judges the page beside %s", async (_, layer, want) => {
+    document.body.innerHTML = `<div style="height:100px"></div><main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p></main>${layer}`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([want]);
+  });
+
+  it("asks once about an opaque layer that dims its own content", async () => {
+    document.body.innerHTML = `<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p></main><div id="sheet" style="position:fixed;inset:0;z-index:9;background:#fff"><div id="dim" class="w" style="position:fixed;inset:0"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `dim:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it
+    .runIf(SCROLL_TIMELINES)
+    .each(["background-color: transparent", "height: 0", "opacity: 0"])(
+    "says the same after scrolling back to a sheet that scrolling ends with %s",
+    async (end) => {
+      document.body.innerHTML = `<style>@keyframes end{to{${end}}}</style><main style="height:3000px"><p id="gray" style="${TEXT}color:#999;background:#fff">Flights and hotels</p></main><div style="position:fixed;left:0;right:0;top:0;height:100%;z-index:9;background:#fff;animation:end linear both;animation-timeline:scroll();animation-range:0 600px"></div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const before = snapshot(engine);
+
+      window.scrollTo(0, 900);
+      await settle(engine);
+      window.scrollTo(0, 0);
+      await settle(engine);
+
+      expect([before, snapshot(engine)]).toStrictEqual([[ASKED], [ASKED]]);
+    }
+  );
+
+  it("does not ask about the whole page for a layer whose pseudo-element dims only its top", async () => {
+    document.body.innerHTML = `<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5);mask-image:linear-gradient(#000 10%,transparent 20%)}</style><div style="height:300px"></div><p id="gray" style="${TEXT}color:#999">Flights and hotels</p><div style="position:fixed;inset:0;z-index:9;pointer-events:none"><div class="w" style="position:fixed;inset:0"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `gray:contrast:review:${COVERED_REASON}`,
+    ]);
+  });
+
+  it("says nothing about the page behind an open menu that fills the screen and stops the page from scrolling", async () => {
+    document.body.innerHTML = `<style>html { overflow: hidden }</style><p id="gray" style="${TEXT}color:#999">Flights and hotels</p><div id="menu" style="position:fixed;inset:0;z-index:9;background:#fff"><p id="item" style="${TEXT}color:#222">Weekend trips</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const open = snapshot(engine);
+
+    document.querySelector("#menu")?.remove();
+    document.querySelector("style")?.remove();
+    await settle(engine);
+
+    expect([open, snapshot(engine)]).toStrictEqual([
+      [],
+      ["gray:contrast:certain:"],
+    ]);
   });
 
   it("asks once about a page that a pseudo-element dims behind a cookie bar (intentiq.com)", async () => {

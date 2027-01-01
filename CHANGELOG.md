@@ -402,7 +402,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a picture that `transform` or `scale` makes larger or smaller, such as a background image with `scale(1.1)`. It used to ask about the text over it (rnz.co.nz). A picture that is also cropped, masked, rounded or framed can still get a question. In Firefox this also covers blurred pictures.
 - `target` keeps its answer while the target beside it slides in a carousel or a closing menu, and checks again when it stops. Before, a "To fix" turned into a question on every slide.
 - `target` keeps asking about a small link or button when a pinned header hides the larger one with the same name on scroll.
-- `target` sees a slide link when it judges the small buttons right under the carousel. They used to pass, such as the 5 px high bars on vans.com.br. When the carousel has more slides and each of them is a link about as wide as the carousel, it asks, because the slides move.
+- `target` sees a slide link when it judges the small buttons right under the carousel. They used to pass, such as the 5 px high bars on vans.com.br. When the carousel has more slides, it fails the button only if each of them is a link about as wide as the carousel, because then one of them is always next to it.
 - `target` checks the space around a small link against a neighbor that `overflow: hidden` cuts to less than half, such as a long name on one line. It used to skip that neighbor.
 - `target` fails a small button whose drawn part is a pseudo-element with a negative `z-index` inside its box. It used to ask whether that pseudo-element makes the button larger. bonprix.sk went from 187 questions to 187 failures.
 - `skip-link-target` asks once about links that share one missing target, such as the `#add_favorite` link on every product (kontri.pl, 45 questions to 1). A click that a script handles on any of them answers for all.
@@ -442,6 +442,13 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Contrast measures how far the shadow of a text reaches, so lines with a white shadow in a consent window no longer ask about each other (lemondeducampingcar.fr, 20 questions before, 1 now).
 - Contrast no longer waits for the top of the page to judge a text on the solid background of its own fixed layer. A button there switched between a failure and a question while the page scrolled.
 - Contrast no longer takes a background picture for missing when the page revoked its `blob:` address after drawing it. Text over such a picture could get a failure that was not there.
+- Contrast forgets the answer for a text in a fixed menu once the menu folds up, so it no longer comes back while the page scrolls (shop.vtwonen.nl).
+- Contrast keeps its answers when a page changes a CSS variable on its root, as many sites do for the height of a sticky header. Before, text beside small icons turned into questions after such a change (shop.kind.co.jp).
+- Contrast judges text that runs past the edge of its box on both colors, the one of the box and the one beside it. When both give the same answer there is no question any more (evomag.ro, about 100 on the home page).
+- Contrast counts the shadow of a box under text that runs past the edge of that box. Such text could pass over a dark shadow before.
+- A cookie dialog or another layer that fills the whole window gets one question, also when it is opaque or when a pseudo-element of an inner element dims the page. Texts and small links behind it are judged once it closes, instead of one question each (voyages.carrefour.fr 120, listafirme.ro 75).
+- Contrast asks about small text that a transform scales up to the size of large text when its ratio is between 3:1 and 4.5:1. It was a failure before.
+- `target` gives a small button beside a carousel one answer at every slide. It fails when a link is too close at every position of the strip, and passes when the strip can stop where none is.
 
 ## 0.0.4 (2026-12-26)
 

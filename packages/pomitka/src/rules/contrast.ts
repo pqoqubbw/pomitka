@@ -408,6 +408,7 @@ type Layer = {
   look: Look | null;
   style: CSSStyleDeclaration;
   group: string | null;
+  casts: boolean;
   clips: boolean;
   scrolls: boolean;
   contents: boolean;
@@ -1269,6 +1270,7 @@ const layerOf = (
   const layer: Layer = {
     bg: underlaid(own, column),
     blur: contents ? 0 : blurOf(painting.backdrop),
+    casts: visibleShadow(style.boxShadow),
     clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
     flow: flowAt(el, style),
@@ -3929,20 +3931,56 @@ const crossesFill = (
   contains(whole, seen) &&
   !contains(box, seen);
 
+const overhangs = (
+  layer: Layer,
+  { box, seen, whole }: { box: DOMRect; seen: DOMRect; whole: DOMRect }
+): boolean =>
+  box === whole &&
+  !layer.contents &&
+  (layer.bg.a > 0 || layer.casts) &&
+  layer.image === null &&
+  layer.blur === 0 &&
+  !frosted(layer.style.backdropFilter) &&
+  intersects(box, seen) &&
+  !contains(box, seen);
+
+const halfOver = (
+  layer: Layer,
+  boxes: { box: DOMRect; seen: DOMRect; whole: DOMRect },
+  { carried, text }: { carried: boolean; text: TextBox }
+): boolean =>
+  crossesFill(layer, boxes) ||
+  (text.node !== null && !carried && overhangs(layer, boxes));
+
+const piecesPast = (
+  box: DOMRect,
+  { bottom, height, left, right, top, width }: DOMRect
+): DOMRect[] => {
+  const low = Math.max(top, box.bottom);
+  const far = Math.max(left, box.right);
+
+  return [
+    new DOMRect(left, top, Math.min(right, box.left) - left, height),
+    new DOMRect(far, top, right - far, height),
+    new DOMRect(left, top, width, Math.min(bottom, box.top) - top),
+    new DOMRect(left, low, width, bottom - low),
+  ].filter((piece) => piece.height > 0 && piece.width > 0);
+};
+
 const castsPast = (
   node: Element,
   { style }: Layer,
-  { box, seen, whole }: { box: DOMRect; seen: DOMRect; whole: DOMRect }
+  { box, seen }: { box: DOMRect; seen: DOMRect }
 ): boolean =>
-  box !== whole &&
-  !contains(box, seen) &&
   visibleShadow(style.boxShadow) &&
-  dropReach(
-    dropsOf(style.boxShadow),
-    box,
-    rectCorners(seen),
-    growthOf(node)
-  ).some((cap) => cap > 0);
+  piecesPast(box, seen).some((piece) =>
+    dropReach(
+      dropsOf(style.boxShadow),
+      box,
+      rectCorners(piece),
+      growthOf(node)
+    ).some((cap) => cap > 0)
+  );
 
 const halfTones = (
   node: Element,
@@ -4093,7 +4131,7 @@ const paintReasons = (
   );
 
   const carried = layer.scrolls && free === "";
-  const crossed = crossesFill(layer, { box, seen, whole });
+  const crossed = halfOver(layer, { box, seen, whole }, { carried, text });
 
   if (crossed || (!layer.contents && !carried && !intersects(box, seen))) {
     return {
@@ -5808,6 +5846,83 @@ const waitOut = (el: Element, ctx: RuleContext): void => {
   }
 };
 
+const ENLARGED_REASON =
+  "a transform scales it up to large text, which needs less contrast";
+
+const LENIENT = 0.01;
+
+const UNSCALED = new Set(["contents", "inline", "none"]);
+
+type Scaling = { scale?: unknown; transform?: unknown };
+
+const scaledBy = ({ scale, transform }: Scaling): number | null => {
+  const [x = 1, y = x] =
+    typeof scale === "string" && scale !== "none"
+      ? scale.split(" ").map(Number)
+      : [];
+
+  try {
+    const { a, b, c, d, is2D } = new DOMMatrixReadOnly(
+      typeof transform === "string" ? transform : "none"
+    );
+
+    return is2D ? Math.sqrt(Math.abs((a * d - b * c) * x * y)) : null;
+  } catch {
+    return null;
+  }
+};
+
+const rescalings = (animation: Animation): ComputedKeyframe[] =>
+  stirring(animation) && animation.effect instanceof KeyframeEffect
+    ? animation.effect
+        .getKeyframes()
+        .filter(
+          (keys) => keys.transform !== undefined || keys.scale !== undefined
+        )
+    : [];
+
+const enlargedBy = (el: Element): number => {
+  let by = 1;
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (
+      (style.transform !== "none" || style.scale !== "none") &&
+      !UNSCALED.has(style.display)
+    ) {
+      const frames = playingOn(at).flatMap(rescalings);
+      const sizes = (frames.length === 0 ? [style] : frames).map(scaledBy);
+
+      if (frames.length === 0 && sizes[0] === null) {
+        return growthOf(el);
+      }
+
+      by *= Math.min(...sizes.map((size) => size ?? 1));
+    }
+  }
+
+  return by;
+};
+
+const sizeReason = (
+  { axis, el, size, weight }: Measured,
+  ratio: number,
+  threshold: Threshold
+): string | null => {
+  if (ratio < threshold.large) {
+    return null;
+  }
+
+  if (isSemiboldLarge(size, weight, axis)) {
+    return `${weight >= SEMIBOLD_WEIGHT ? "semibold" : "variable-weight"} large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`;
+  }
+
+  return isLarge(size * enlargedBy(el) + LENIENT, weight)
+    ? ENLARGED_REASON
+    : null;
+};
+
 const verdict = (
   sample: Measured,
   ratio: number,
@@ -5838,13 +5953,10 @@ const verdict = (
     return null;
   }
 
-  if (
-    isSemiboldLarge(sample.size, sample.weight, sample.axis) &&
-    ratio >= threshold.large
-  ) {
-    return review(
-      `${sample.weight >= SEMIBOLD_WEIGHT ? "semibold" : "variable-weight"} large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`
-    );
+  const sized = large ? null : sizeReason(sample, ratio, threshold);
+
+  if (sized !== null) {
+    return review(sized);
   }
 
   if (sample.exact !== true && ratio > need - MARGIN) {
@@ -8803,13 +8915,23 @@ const unlayered = (
   maybe.length === 0 &&
   fills.slice(0, drawn.length).every((list) => list.length === 0);
 
+const addsNothing = ({ color, top }: Maybe): boolean =>
+  top?.startsWith(HALF_SLOT) === true &&
+  color.a === 1 &&
+  (["r", "g", "b"] as const).every(
+    (channel) => Math.abs(color[channel] - BACK_MIX[channel]) < EPSILON
+  );
+
 const isExact = (
   drawn: readonly Element[],
   { ctx, sample, walked }: Judged
 ): boolean =>
   isByte(sample.fg.rgba) &&
   isByte(BACK_MIX) &&
-  unlayered(drawn, walked) &&
+  unlayered(drawn, {
+    ...walked,
+    maybe: walked.maybe.filter((item) => !addsNothing(item)),
+  }) &&
   drawn.every((node, at) =>
     flatLayer(readLayer(node, ctx), provenAt(walked, at))
   );
@@ -8967,7 +9089,11 @@ const passesEverywhere = (
     if (
       layer.veil > 0 ||
       !plainLayer(layer) ||
-      (layer.notched && leavesFill(node, sample.from, ctx))
+      (layer.notched && leavesFill(node, sample.from, ctx)) ||
+      (layer.casts &&
+        textRects(sample.from).some(
+          (rect) => !contains(rectOf(node, ctx), rect)
+        ))
     ) {
       return false;
     }
@@ -19075,14 +19201,15 @@ const atHome = (
       : found;
   }
 
+  const gone = !LAST.held && found === null && cutShort(el);
   const home =
-    LAST.held ||
-    found?.reason === MOVING_REASON ||
-    (found === null && cutShort(el))
+    LAST.held || found?.reason === MOVING_REASON || gone
       ? null
       : homeOf(el, ctx);
 
-  if (home !== null) {
+  if (gone) {
+    dropFrom(homedOf(ctx), el);
+  } else if (home !== null) {
     keepIn(homedOf(ctx), el, { found, home, target: ctx.target });
     HOMING.delete(el);
     UPROOTED.delete(el);
@@ -20781,7 +20908,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [SHADOW_REASON]: "The text has a shadow",
   [SMEARED_REASON]: "It is blurred",
   [STROKE_REASON]: "The text has a stroke",
-  [VEIL_REASON]: "Dims the page while it is open",
+  [VEIL_REASON]: "Covers the page while it is open",
 };
 
 const REVIEW_LINES: Record<string, string> = {

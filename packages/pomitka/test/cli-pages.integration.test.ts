@@ -154,7 +154,7 @@ describe.concurrent("pomitka cli and a cookie banner", () => {
           summary: checked.stdout
             .split("\n")
             .find((line) => line.startsWith("no certain issues")),
-          warned: checked.stdout.includes("dims this page"),
+          warned: checked.stdout.includes("covers this page"),
         }).toStrictEqual({
           code: 0,
           summary:

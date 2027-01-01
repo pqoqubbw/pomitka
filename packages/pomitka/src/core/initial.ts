@@ -24,7 +24,7 @@ const initialOf = (skipped: RegExp): Initial => {
         for (let at = 0; at < style.length; at += 1) {
           const name = style.item(at);
 
-          if (!skipped.test(name)) {
+          if (!name.startsWith("--") && !skipped.test(name)) {
             names.push(name);
           }
         }
