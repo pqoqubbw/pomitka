@@ -3941,40 +3941,28 @@ const rimClears = (
     return clearRatio(contrastRatio(fg, bg), walked.maybe);
   });
 
-const apartFromBack = (
-  paint: NonNullable<Paint>,
-  {
-    canvases,
-    chain,
-    walked,
-  }: Omit<Stage, "canvas" | "floor"> & { walked: Walked },
+const signClears = (
+  { colors = [], rim }: NonNullable<Paint>,
+  stage: Omit<Stage, "canvas" | "floor"> & { walked: Walked },
   ctx: RuleContext
-): NonNullable<Paint> => {
-  const { colors = [], reasons, rim } = paint;
-
-  if (
-    colors.length < 2 ||
-    rim !== undefined ||
-    walked.reasons.length + walked.maybe.length > 0
-  ) {
-    return paint;
-  }
-
-  const shown = colors.filter((color) =>
-    canvases.some((each) => {
-      const { bg, fg } = compose(chain, color, each, ctx, walked);
-
-      return !sameColor(fg, bg);
-    })
+): boolean => {
+  const { canvases, chain, walked } = stage;
+  const drawn = colors.map((color) =>
+    canvases.map((each) => compose(chain, color, each, ctx, walked))
   );
-  const [color] = shown;
+  const shown = drawn.filter((looks) =>
+    looks.some(({ bg, fg }) => !sameColor(fg, bg))
+  );
 
-  return color === undefined || shown.length > 1
-    ? paint
-    : {
-        color,
-        reasons: reasons.filter((reason) => reason !== REASONS.colors),
-      };
+  return (
+    rimClears(rim, stage, ctx) ||
+    (shown.length > 0 &&
+      shown.every((looks) =>
+        looks.every(({ bg, fg }) =>
+          clearRatio(contrastRatio(fg, bg), walked.maybe)
+        )
+      ))
+  );
 };
 
 const iconFinding = (
@@ -3990,9 +3978,9 @@ const iconFinding = (
     return null;
   }
 
-  const painted = paintOf(graphic, ctx);
+  const paint = paintOf(graphic, ctx);
 
-  if (painted === null) {
+  if (paint === null) {
     return null;
   }
 
@@ -4008,7 +3996,6 @@ const iconFinding = (
     return null;
   }
 
-  const paint = apartFromBack(painted, { canvases, chain, walked }, ctx);
   const unsure = [
     ...(walked.wide ? [REASONS.wide] : []),
     ...(!walked.opaque && canvas.unknown ? [REASONS.scheme] : []),
@@ -4055,7 +4042,7 @@ const iconFinding = (
   if (
     clearRatio(ratio, walked.maybe) ||
     onEveryTone(canvases, { chain, color, walked }, ctx) ||
-    rimClears(paint.rim, { canvases, chain, walked }, ctx)
+    signClears(paint, { canvases, chain, walked }, ctx)
   ) {
     return null;
   }

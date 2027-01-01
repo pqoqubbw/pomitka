@@ -1152,22 +1152,22 @@ const ICONS: readonly EdgeCase[] = [
     why: "a plate in the color of the button shows nothing, so only the dark cart counts",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: iconButton(
       "",
       '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#ccc" d="M7 7h10v10H7z"/></svg>'
     ),
     name: "pale sign on a white plate on a white button",
-    why: "the plate shows nothing, and #ccc on white is 1.6:1",
+    why: "the plate shows nothing, but white with a pale sign may also be a swatch with a rim",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: iconButton(
       "",
       '<svg width="24" height="24" viewBox="0 0 24 24"><circle fill="#bbb" cx="12" cy="12" r="11"/><path fill="#fff" d="M7 7h10v10H7z"/></svg>'
     ),
     name: "white sign cut into a pale circle on a white button",
-    why: "both edges of the circle meet white at 1.9:1",
+    why: "the circle may also be the rim of a white swatch",
   },
   {
     expect: { "#t": "review" },
@@ -1195,6 +1195,15 @@ const ICONS: readonly EdgeCase[] = [
     ),
     name: "white swatch with a faint rim on a white page",
     why: "white is the color to pick, so the pale rim is no sign",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#ddd"/><circle cx="12" cy="12" r="11" fill="#fff"/></svg>'
+    ),
+    name: "white swatch whose rim is a pale circle under it",
+    why: "white is the color to pick, however the rim is drawn",
   },
   {
     expect: { "#t": "review" },
