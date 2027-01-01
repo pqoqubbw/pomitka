@@ -1480,11 +1480,17 @@ const trackOf = (
     node === strip || SCROLLING.has(flat ? style.overflowX : style.overflowY);
 
   if (!scrolls) {
-    const own = stretchOf(boxOn(node), lane);
+    const parts = [node, ...node.children].map((part) =>
+      stretchOf(boxOn(part), lane)
+    );
 
     return {
-      from: own.from - paddedUpTo(node, strip, flat ? "Left" : "Top"),
-      to: own.to + paddedUpTo(node, strip, flat ? "Right" : "Bottom"),
+      from:
+        Math.min(...parts.map(({ from }) => from)) -
+        paddedUpTo(node, strip, flat ? "Left" : "Top"),
+      to:
+        Math.max(...parts.map(({ to }) => to)) +
+        paddedUpTo(node, strip, flat ? "Right" : "Bottom"),
     };
   }
 
@@ -1509,12 +1515,10 @@ const alwaysUnder = (
   const first = row[0]?.from ?? 0;
   const track = trackOf(node, strip, lane, first);
   let last = first;
+  let gap = 0;
 
   for (const { from, to } of row) {
-    if (from - last > reach * 2) {
-      return false;
-    }
-
+    gap = Math.max(gap, from - last);
     last = Math.max(last, to);
   }
 
@@ -1522,6 +1526,7 @@ const alwaysUnder = (
     const at = spot[lane.side];
 
     return (
+      gap <= Math.min(reach, at - lane.from) + Math.min(reach, lane.to - at) &&
       at >= lane.from + first - track.from - reach &&
       at <= lane.to - (track.to - last) + reach
     );
@@ -1580,17 +1585,22 @@ const carouselAt = (
 
 const underCarousel = (t: Entry, other: Entry): boolean | null => {
   const shared = new Set(clipsOf(t));
-  const answers = clipsOf(other).flatMap((strip) => {
+
+  for (const strip of clipsOf(other)) {
     const clip = shared.has(strip) ? null : clipOf(strip, t.reading);
+    const answers =
+      clip === null
+        ? []
+        : lanesOf(clip).flatMap(
+            (lane) => carouselAt(t, other, strip, lane) ?? []
+          );
 
-    return clip === null
-      ? []
-      : lanesOf(clip).flatMap(
-          (lane) => carouselAt(t, other, strip, lane) ?? []
-        );
-  });
+    if (answers.length > 0) {
+      return answers.every(Boolean);
+    }
+  }
 
-  return answers.length === 0 ? null : answers.some(Boolean);
+  return null;
 };
 
 const togetherAt = (t: Entry, other: Entry): number => {

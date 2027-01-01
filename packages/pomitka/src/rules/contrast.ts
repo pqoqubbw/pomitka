@@ -5853,29 +5853,52 @@ const LENIENT = 0.01;
 
 const UNSCALED = new Set(["contents", "inline", "none"]);
 
-const rescales = (animation: Animation): boolean =>
-  stirring(animation) &&
-  animation.effect instanceof KeyframeEffect &&
-  animation.effect
-    .getKeyframes()
-    .some((keys) => keys.transform !== undefined || keys.scale !== undefined);
+type Scaling = { scale?: unknown; transform?: unknown };
+
+const scaledBy = ({ scale, transform }: Scaling): number | null => {
+  const [x = 1, y = x] =
+    typeof scale === "string" && scale !== "none"
+      ? scale.split(" ").map(Number)
+      : [];
+
+  try {
+    const { a, b, c, d, is2D } = new DOMMatrixReadOnly(
+      typeof transform === "string" ? transform : "none"
+    );
+
+    return is2D ? Math.sqrt(Math.abs((a * d - b * c) * x * y)) : null;
+  } catch {
+    return null;
+  }
+};
+
+const rescalings = (animation: Animation): ComputedKeyframe[] =>
+  stirring(animation) && animation.effect instanceof KeyframeEffect
+    ? animation.effect
+        .getKeyframes()
+        .filter(
+          (keys) => keys.transform !== undefined || keys.scale !== undefined
+        )
+    : [];
 
 const enlargedBy = (el: Element): number => {
   let by = 1;
 
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    const { display, scale, transform } = getComputedStyle(at);
+    const style = getComputedStyle(at);
 
     if (
-      !(transform === "none" && scale === "none") &&
-      !UNSCALED.has(display) &&
-      !playingOn(at).some(rescales)
+      (style.transform !== "none" || style.scale !== "none") &&
+      !UNSCALED.has(style.display)
     ) {
-      const [x = 1, y = x] =
-        scale === "none" ? [] : scale.split(" ").map(Number);
-      const { a, b, c, d } = new DOMMatrixReadOnly(transform);
+      const frames = playingOn(at).flatMap(rescalings);
+      const sizes = (frames.length === 0 ? [style] : frames).map(scaledBy);
 
-      by *= Math.sqrt(Math.abs((a * d - b * c) * x * y));
+      if (frames.length === 0 && sizes[0] === null) {
+        return growthOf(el);
+      }
+
+      by *= Math.min(...sizes.map((size) => size ?? 1));
     }
   }
 

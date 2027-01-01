@@ -296,6 +296,13 @@ describe("targets", () => {
       "",
     ],
     [
+      "leaves 20px between slides over a dot at its edge",
+      "gap: 20px",
+      SLIDE.repeat(3),
+      "margin-left: 0",
+      "",
+    ],
+    [
       "draws one slide smaller",
       "",
       `${SLIDE}<div style="flex: none; transform: scale(.8)">${SLIDE}</div>${SLIDE}`,
@@ -337,6 +344,29 @@ describe("targets", () => {
       }
     }
   );
+
+  it("says the same at every position of a strip in a second clipping box that ends with a block that is no link", async () => {
+    document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div style="overflow: hidden"><div id="strip" style="display: flex; overflow: auto; scrollbar-width: none">${SLIDE.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div></div></div><button aria-label="Slide" style="display: block; width: 5px; height: 5px; margin-left: 250px; border: 0; padding: 0; background: #000"></button></section>`;
+
+    for (const left of [0, 320, 520]) {
+      document.querySelector("#strip")?.scrollTo({ behavior: "instant", left });
+
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
+
+  it("says the same at every position of a track that a transform moves and that ends with a block that is no link", async () => {
+    for (const left of [0, -320, -520]) {
+      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div style="overflow: hidden"><div style="display: flex; transform: translateX(${left}px)">${SLIDE.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div></div></div><button aria-label="Slide" style="display: block; width: 5px; height: 5px; margin-left: 250px; border: 0; padding: 0; background: #000"></button></section>`;
+      engine?.stop();
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  });
 
   it("fails a thin bar under every slide of a carousel that a transform moves (toysrus.co.za)", async () => {
     const slide = `<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>`;

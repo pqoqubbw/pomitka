@@ -896,9 +896,15 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
-    html: `<style>@keyframes pulse{from{transform:scale(1.5)}to{transform:scale(1.7)}}</style><div style="background:#fff;padding:40px"><div style="animation:pulse 2s infinite alternate"><span id="t" style="${BASE}display:inline-block;color:#888">Sale</span></div></div>`,
+    html: `<style>@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.7)}}</style><div style="background:#fff;padding:40px"><div style="animation:pulse 2s infinite alternate"><span id="t" style="${BASE}display:inline-block;color:#888">Sale</span></div></div>`,
     name: "text in a pulsing box",
     why: "the answer must not depend on the moment of the pulse, and the text is set at 16px",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>@keyframes sway{from{transform:translateX(0) scale(2)}to{transform:translateX(20px) scale(2)}}</style><div style="background:#fff;padding:60px"><div style="transform-origin:0 0;animation:sway 2s infinite alternate"><span id="t" style="${BASE}display:inline-block;color:#888">Sale</span></div></div>`,
+    name: "enlarged text in a moving box",
+    why: "every keyframe draws the text at 32px, the size of large text",
   },
   {
     expect: { "#t": "certain" },
