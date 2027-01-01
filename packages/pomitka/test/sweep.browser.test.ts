@@ -5,6 +5,7 @@ import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
 
 const BAR =
   '<div style="background: #5c2d91; padding: 12px"><slot></slot></div>';
@@ -235,6 +236,7 @@ describe("sweep regressions", () => {
   it("leaves a name that may come from a use reference to review", async () => {
     document.body.innerHTML = USE;
     engine = await audit("aa", [name]);
+    await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
