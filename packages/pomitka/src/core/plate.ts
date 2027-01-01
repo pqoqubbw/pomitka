@@ -198,6 +198,7 @@ const centersLine = (
 ): boolean =>
   style.display === "inline" &&
   style.verticalAlign === "baseline" &&
+  style.textTransform === "none" &&
   host.textAlign === "center" &&
   host.writingMode === "horizontal-tb" &&
   host.textIndent === "0px" &&

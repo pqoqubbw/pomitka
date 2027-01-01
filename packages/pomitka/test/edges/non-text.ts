@@ -1211,10 +1211,11 @@ const ICONS: readonly EdgeCase[] = [
       "#spaced": "review",
       "#stretched": "review",
       "#tall": "review",
+      "#upper": "review",
       "#upright": "review",
       "#wide": "review",
     },
-    html: `<style>@font-face{font-family:late;src:url("data:font/woff2;base64,AAAA")}.spot{position:relative;display:block;width:48px;height:48px;margin-top:-24px;border-radius:50%;background:#e48e00;color:#fff}.spot i{display:inline-block;box-sizing:border-box;width:48px;font:20px/48px serif;text-align:center}.spot i::before{content:"\\f054"}#second i::after{content:"\\f055"}#big i::before{font-size:16px}#padded i::before{padding-left:26px}#raised i::before{vertical-align:14px}#shown i::before{display:inline-block;width:46px;text-align:right}</style>${[
+    html: `<style>@font-face{font-family:late;src:url("data:font/woff2;base64,AAAA")}.spot{position:relative;display:block;width:48px;height:48px;margin-top:-24px;border-radius:50%;background:#e48e00;color:#fff}.spot i{display:inline-block;box-sizing:border-box;width:48px;font:20px/48px serif;text-align:center}.spot i::before{content:"\\f054"}#second i::after{content:"\\f055"}#upper i::before{content:"\\df"}#big i::before{font-size:16px}#padded i::before{padding-left:26px}#raised i::before{vertical-align:14px}#shown i::before{display:inline-block;width:46px;text-align:right}</style>${[
       spotOn("round", ""),
       spotOn("left", "text-align:left"),
       spotOn("tall", "height:48px;line-height:20px"),
@@ -1225,6 +1226,7 @@ const ICONS: readonly EdgeCase[] = [
       spotOn("padded", ""),
       spotOn("late", "font-family:late"),
       spotOn("over", "padding:0 22px"),
+      spotOn("upper", "font:44px/48px icomoon,serif;text-transform:uppercase"),
       spotOn("raised", "height:48px"),
       spotOn("shown", ""),
       spotOn("spaced", "letter-spacing:26px"),
