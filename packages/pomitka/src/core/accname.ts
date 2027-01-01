@@ -1,3 +1,4 @@
+import type { RuleContext } from "../types";
 import { NAME_FROM_CONTENT, roleOf } from "./aria";
 import { contentText } from "./css-content";
 import { DOC } from "./doc";
@@ -19,6 +20,7 @@ import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById, reflectedOf } from "./ids";
 import { HUMAN_TEXT } from "./keywords";
 import { placeholderOf } from "./placeholder";
+import { spritePart, spritesLoad } from "./sprite";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
 type NameState = {
@@ -30,6 +32,7 @@ type NameState = {
   parked: string;
   relocated: Element | null;
   root: Element;
+  sprites: Element[];
 };
 
 type NameResult = {
@@ -37,6 +40,7 @@ type NameResult = {
   unsure: boolean;
   crossRoot: boolean;
   parked: string;
+  sprites: readonly Element[];
 };
 
 type Walk = (
@@ -318,31 +322,39 @@ const controlValue = (el: Element, role: string) => {
 
 const NON_SPACE = /\S/u;
 
-const NAMING_PARTS = "title, [aria-label], [aria-labelledby]";
+const NAMING_PARTS = "text, title, use, [aria-label], [aria-labelledby]";
 
-const referenceMayName = (el: SVGUseElement): boolean => {
-  const href = attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "";
+const MAX_COPIES = 6;
 
-  if (href === "") {
-    return false;
-  }
+const hrefOf = (use: Element): string =>
+  attrOf(use, "href") ?? attrOf(use, "xlink:href") ?? "";
 
-  if (!href.startsWith("#")) {
-    return true;
-  }
-
-  const target = lookupById(el.getRootNode(), href.slice(1));
-
-  if (target === null) {
-    return false;
-  }
-
-  return [target, ...target.querySelectorAll(NAMING_PARTS)].some(
+const partMayName = (target: Element, copies: number): boolean =>
+  [target, ...target.querySelectorAll(NAMING_PARTS)].some(
     (part) =>
-      (part.localName === "title" && NON_SPACE.test(part.textContent ?? "")) ||
+      (part.localName === "use" && referenceMayName(part, copies + 1)) ||
+      (["text", "title"].includes(part.localName) &&
+        NON_SPACE.test(part.textContent ?? "")) ||
       NON_SPACE.test(attrOf(part, "aria-label") ?? "") ||
       hasAttrOf(part, "aria-labelledby")
   );
+
+const referenceMayName = (use: Element, copies = 0): boolean => {
+  const href = hrefOf(use);
+
+  if (!href.startsWith("#") || copies > MAX_COPIES) {
+    return href !== "";
+  }
+
+  const target = lookupById(use.getRootNode(), href.slice(1));
+
+  return target !== null && partMayName(target, copies);
+};
+
+const spriteMayName = (use: Element): boolean => {
+  const part = spritePart(use);
+
+  return part === null || partMayName(part, 0);
 };
 
 const childNodesOf = (el: Element, state: NameState): Node[] => {
@@ -363,7 +375,11 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
   }
 
   if (el instanceof SVGUseElement && referenceMayName(el)) {
-    state.unsure = true;
+    if (hrefOf(el).startsWith("#")) {
+      state.unsure = true;
+    } else {
+      state.sprites.push(el);
+    }
   }
 
   return [...el.childNodes];
@@ -807,6 +823,7 @@ const accessibleName = (el: Element): NameResult => {
     parked: "",
     relocated: null,
     root: el,
+    sprites: [],
     unsure: false,
     visited: new Set(),
   };
@@ -817,12 +834,25 @@ const accessibleName = (el: Element): NameResult => {
     crossRoot: state.crossRoot,
     name: ANY_TEXT.test(name) ? name : "",
     parked: state.parked,
-    unsure: state.unsure,
+    sprites: state.unsure ? [] : state.sprites,
+    unsure: state.unsure || state.sprites.length > 0,
   };
 
   names?.set(el, result);
 
   return result;
+};
+
+const unsureName = (
+  el: Element,
+  { sprites, unsure }: NameResult,
+  ctx: RuleContext
+): boolean | null => {
+  if (!unsure || sprites.length === 0) {
+    return unsure;
+  }
+
+  return spritesLoad(sprites, el, ctx) ? null : sprites.some(spriteMayName);
 };
 
 export {
@@ -832,4 +862,5 @@ export {
   inTreeOrder,
   labelsOf,
   transformed,
+  unsureName,
 };

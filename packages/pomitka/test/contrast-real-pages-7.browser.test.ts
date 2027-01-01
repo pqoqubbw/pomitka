@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const frame = async (): Promise<void> => {
@@ -160,6 +160,45 @@ const CASES: Record<string, string> = {
   ),
 };
 
+const CONE = (size: string): string =>
+  `<svg ${size} viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 0L100 0L50 100z" fill="#666"></path></svg>`;
+
+const LATE_SECTIONS = `
+  <style>
+    .late { content-visibility: auto; margin-top: 120px; display: flex; align-items: center }
+    .art { position: relative; isolation: isolate; overflow: hidden; margin-top: 120px; padding: 160px 0 }
+    .art svg { position: absolute; top: -140px; left: 0; z-index: -1 }
+  </style>
+  <div style="height: 3000px"></div>
+  <div class="late" style="display: block"><div style="background: #fff; padding: 110px 0 32px"><p style="${TYPE}; color: #000" ${PASSES}>Solar panels in 2027</p></div></div>
+  <div class="art">${CONE('width="100%" height="600"')}</div>
+  <div style="margin-top: 20px"><p style="${TYPE}; color: #000" ${PASSES}>Daily news in your mail</p></div>
+  <div class="late">${CONE('width="300" height="700"')}</div>
+  <div style="margin-top: 20px">${CONE('width="300" height="300"')}</div>
+  <div class="late"><div style="height: 700px"><p style="${TYPE}; color: #000" ${PASSES}>The team behind the site</p></div></div>`;
+
+const bannerOver = (fill: string, layer: string): string => `
+  <style>
+    html { overflow: auto scroll } body { overflow-x: hidden }
+    .pin { position: fixed; top: 0; left: 0 }
+    .bar { z-index: 9; width: 100%; height: 35px; background: ${fill} }
+    .arrow { z-index: 9; margin: 0; padding: 6px; font: 14px/20px Arial; color: #fff }
+    @keyframes pass { to { transform: translateY(-300px) } }
+  </style>
+  <div class="pin bar"></div>
+  ${layer}
+  <div class="pin arrow"><span>Previous offer</span></div>
+  <div style="height: 3000px"></div>`;
+
+const CONSENT = `<div class="pin" style="z-index: 5; width: 100%; height: 100%"><div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.2)"></div><div style="position: fixed; top: 200px; left: 40px; width: 300px; height: 100px; background: #fff"><button>Accept all</button></div></div>`;
+
+const PASSING = `<div class="pin" style="z-index: 9; width: 100%; height: 100%"><div style="position: absolute; top: 300px; left: 0; width: 300px; height: 40px; background: #fff; animation: pass 4s linear infinite"></div></div>`;
+
+const freeBox = (level: number, fill: string): string =>
+  `<div class="pin" style="z-index: ${level}; width: 100%; height: 100%"><div style="overflow: auto; margin-top: 200px; width: 300px; height: 100px"><div style="position: absolute; top: 0; left: 0; width: 300px; height: 35px; background: ${fill}"></div><div style="height: 400px"></div></div></div>`;
+
+const MOVED_PAINT = `<svg width="0" height="0"><filter id="up" x="-100%" y="-300%" width="300%" height="700%"><feOffset dy="-60"></feOffset></filter></svg><div class="pin" style="z-index: 5; width: 100%; height: 100%"><div style="position: absolute; inset: 0; background: #fff"></div><div style="position: absolute; top: 60px; left: 0; width: 300px; height: 35px; background: #102a5c; filter: url(#up)"></div></div>`;
+
 describe("contrast on real pages, part seven", () => {
   let engine: Engine | null = null;
 
@@ -269,4 +308,52 @@ describe("contrast on real pages, part seven", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("ignores pictures that meet a text only until their section is laid out (energievergelijk.nl)", async () => {
+    document.body.innerHTML = LATE_SECTIONS;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["reads the fill of a fixed bar", "#102a5c", CONSENT, []],
+    ["reports that fill when it fails", "#4376f7", CONSENT, ["certain 4.05"]],
+    ["asks when a box passes by", "#102a5c", PASSING, ["review"]],
+    [
+      "asks when a box leaves its scroller and covers the text",
+      "#102a5c",
+      freeBox(9, "#fff"),
+      ["review"],
+    ],
+    [
+      "asks when a box leaves its scroller and shows through the bar",
+      "rgba(16, 42, 92, 0.3)",
+      freeBox(5, "#102a5c"),
+      ["review"],
+    ],
+    [
+      "asks when a filter moves paint under the bar",
+      "rgba(16, 42, 92, 0.3)",
+      MOVED_PAINT,
+      ["review"],
+    ],
+  ])(
+    "%s beside other fixed layers (sportovna.cz)",
+    async (_name, fill, layer, expected) => {
+      document.body.innerHTML = bannerOver(fill, layer);
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const arrow = document.querySelector(".arrow span");
+      const found = [...engine.issues.values()].flatMap(({ data, el, tier }) =>
+        el === arrow
+          ? [tier === "certain" ? `${tier} ${String(data?.ratio)}` : tier]
+          : []
+      );
+
+      expect(found).toStrictEqual(REPLAYS ? expected : ["review"]);
+    }
+  );
 });

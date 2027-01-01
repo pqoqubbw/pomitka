@@ -216,6 +216,104 @@ describe("contrast in a section the browser has not laid out yet", () => {
     expect(seen).toStrictEqual([before, after, after]);
   });
 
+  const LATE = "content-visibility: auto; width: 300px;";
+  const BOX = `<div style="height: 300px; background: ${DARK}"></div>`;
+  const BLACK = `<p id="a0" style="position: relative; margin: 0; font: 16px/24px Arial">Words</p>`;
+  const UNDER = `<div style="content-visibility: auto"><div style="padding: 20px 0 300px">${BLACK}</div></div>`;
+  const ASKS = rows("review", 0, 1);
+  const FAILS = REPLAYS ? rows("certain", 0, 1) : ASKS;
+  const CLEAR = REPLAYS ? [] : ASKS;
+
+  it.each([
+    [
+      "positioned under the text",
+      `<div style="position: relative; height: 400px"><div style="${LATE} position: absolute; top: 0; z-index: -1">${BOX}</div>${BLACK}</div>`,
+    ],
+    [
+      "in the same grid cell",
+      `<div style="display: grid; align-items: start"><div style="${LATE} grid-area: 1/1">${BOX}</div><div style="grid-area: 1/1">${BLACK}</div></div>`,
+    ],
+    [
+      "in the same row",
+      `<div style="display: flex; align-items: flex-start"><div style="${LATE} flex: none; margin-right: -300px">${BOX}</div>${BLACK}</div>`,
+    ],
+    [
+      "floating beside the text",
+      `<div style="height: 400px"><div style="${LATE} float: left; margin-right: -300px">${BOX}</div>${BLACK}</div>`,
+    ],
+    [
+      "in a line of boxes",
+      `<div style="white-space: nowrap"><div style="${LATE} display: inline-block; vertical-align: top; margin-right: -300px">${BOX}</div><div style="display: inline-block; vertical-align: top">${BLACK}</div></div>`,
+    ],
+    [
+      "that fills the space left in a column",
+      `<div style="display: flex; flex-direction: column; height: 200px"><div style="flex: 1; min-height: 0"><div style="${LATE}">${BOX}</div></div>${BLACK}</div>`,
+    ],
+    [
+      "in a wrapper with a set shape",
+      `<div style="aspect-ratio: 6 / 1; min-height: 0"><div style="${LATE}">${BOX}</div></div>${BLACK}`,
+    ],
+    [
+      "in a wrapper with size containment",
+      `<div style="contain: size"><div style="${LATE}">${BOX}</div></div>${BLACK}`,
+    ],
+    [
+      "taller than its wrapper",
+      `<div style="height: 200px"><div style="${LATE}">${BOX}</div></div>${BLACK}`,
+    ],
+  ])(
+    "asks about dark words over a dark section %s, then fails them",
+    async (_, html) => {
+      document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>${html}`;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+      expect(seen).toStrictEqual([ASKS, FAILS, FAILS]);
+    }
+  );
+
+  it.each([
+    [
+      "a pseudo-element",
+      `<style>.edge { position: relative } .edge::after { content: ""; position: absolute; inset: 100% 0 -80px; background: ${DARK} }</style><div class="edge" style="height: 100px"></div>`,
+    ],
+    [
+      "a pseudo-element of a word",
+      `<style>.edge::after { content: ""; position: absolute; inset: 100% 0 -80px; background: ${DARK} }</style><div style="position: relative; height: 100px"><span class="edge">a</span></div>`,
+    ],
+    [
+      "the shadow of a pseudo-element",
+      `<style>.edge { position: relative } .edge::after { content: ""; position: absolute; inset: 20px 0 0; background: ${DARK}; box-shadow: 0 80px 0 ${DARK} }</style><div class="edge" style="height: 100px"></div>`,
+    ],
+    [
+      "a shadow",
+      `<div style="position: relative; height: 100px; background: rgb(238, 238, 238); box-shadow: 0 80px 0 ${DARK}"></div>`,
+    ],
+  ])(
+    "asks about dark words under %s that hangs over their section, then fails them",
+    async (_, html) => {
+      document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>${html}${UNDER}`;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+      expect(seen).toStrictEqual([ASKS, FAILS, FAILS]);
+    }
+  );
+
+  it("never fails pale words in a row with a dark section", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div><div style="display: flex; align-items: flex-start"><div style="${LATE} flex: none; margin-right: -300px">${BOX}</div><p id="a0" style="position: relative; margin: 0; font: 16px/24px Arial; color: rgb(187, 187, 187)">Words</p></div>`;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+    expect(seen).toStrictEqual([ASKS, CLEAR, CLEAR]);
+  });
+
   it("asks about light text over a layer that grows with the section", async () => {
     document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
       <section style="${LAZY} position: relative">

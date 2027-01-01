@@ -1484,6 +1484,7 @@ const ICONS: readonly EdgeCase[] = [
       "#pulse": "review",
       "#quarter": "review",
       "#scrim": "review",
+      "#slide": "certain",
       "#swap": "review",
       "#tick": "review",
     },
@@ -1504,6 +1505,7 @@ const ICONS: readonly EdgeCase[] = [
         '<div style="position:absolute;inset:0;background:#123;animation:swap 9s infinite step-end"></div>'
       ),
       `<div style="transform-style:preserve-3d">${playOn("deep", 'class="play at"')}</div>`,
+      `<div style="overflow:hidden;transform-style:preserve-3d">${playOn("slide", 'class="play at"')}</div>`,
       `<div class="shot">${PHOTO}<input type="checkbox" class="at" id="tick" aria-label="Pick"></div>`,
     ].join("")}`,
     name: "play button with its own white plate on a photo",

@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, unsureName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, hidesWords, isUnexposed, tagOf } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
@@ -106,7 +106,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const { name, parked, unsure } = accessibleName(el);
+  const named = accessibleName(el);
+  const { name, parked } = named;
 
   if (name !== "") {
     heard(el, ctx);
@@ -128,7 +129,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
   }
 
-  if (retypes(el, ctx)) {
+  const unsure = unsureName(el, named, ctx);
+
+  if (unsure === null || retypes(el, ctx)) {
     return null;
   }
 

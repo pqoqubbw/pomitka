@@ -1,4 +1,4 @@
-import { accessibleName, labelsOf } from "../core/accname";
+import { accessibleName, labelsOf, unsureName } from "../core/accname";
 import {
   FIELD_INPUTS,
   NAME_FROM_CONTENT,
@@ -471,7 +471,8 @@ const doubtOf = (
 const unnamed = (
   el: Element,
   role: string,
-  named: ReturnType<typeof accessibleName>
+  named: ReturnType<typeof accessibleName>,
+  ctx: RuleContext
 ): Finding | null => {
   const picture = pictureIn(el);
 
@@ -479,7 +480,13 @@ const unnamed = (
     return picture === "loading" ? null : picture;
   }
 
-  const reason = doubtOf(el, role, named);
+  const unsure = unsureName(el, named, ctx);
+
+  if (unsure === null) {
+    return null;
+  }
+
+  const reason = doubtOf(el, role, { ...named, unsure });
 
   return reason === null
     ? { data: { role }, rule: RULE_ID, tier: "certain" }
@@ -693,7 +700,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
     }
   }
 
-  return unnamed(el, role, named);
+  return unnamed(el, role, named, ctx);
 };
 
 const headline = (issue: Issue): string =>
