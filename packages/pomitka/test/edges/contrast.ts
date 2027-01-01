@@ -1341,6 +1341,18 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<div class="tile lazy-background" data-img="//cdn.example.com/files/tile.jpg?v=1" style="width:600px;height:200px;background:#d73246"><h2 id="t" style="position:relative;margin:0;font:16px/24px Arial;color:#fbc8ce">Essay title</h2></div>`,
+    name: "wojanshop.pl tile whose lazy loader names the background in data-img",
+    why: "the class says a background loads later and data-img names its file",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div class="tile" data-img="//cdn.example.com/files/tile.jpg?v=1" style="width:600px;height:200px;background:#d73246"><h2 id="t" style="position:relative;margin:0;font:16px/24px Arial;color:#fbc8ce">Essay title</h2></div>`,
+    name: "tile with a picture name in data-img and no lazy loader",
+    why: "nothing says the picture becomes the background",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<div style="position:relative;width:300px;height:200px;background:#ababab"><div style="position:absolute;inset:0"><div data-lazy-style="background-image: url('/a.jpg');" style="height:200px"></div></div><h2 id="t" style="position:relative;z-index:5;margin:0;font:600 16px Arial;color:#fff">Tiara Beach</h2></div>`,
     name: "tile whose photo waits in data-lazy-style (eximtours.cz)",
     why: "the style the page applies on scroll names a picture",

@@ -11662,8 +11662,10 @@ const lettersIn = (
   letters: () => readonly DOMRect[],
   { twin, win }: { twin: boolean; win: Box }
 ): Box[] => {
+  const veiled = scene.above.size > 0 || scene.dense;
+
   if (
-    (twin && scene.above.size === 0) ||
+    (twin && !veiled) ||
     scene.open ||
     scene.pin !== null ||
     scene.frame !== null
@@ -11691,13 +11693,12 @@ const lettersIn = (
     }
   }
 
-  const pad =
-    scene.above.size > 0
-      ? 0
-      : Math.max(
-          1,
-          (leadingNumber(getComputedStyle(scene.el).fontSize) || 0) * LETTER_PAD
-        );
+  const pad = veiled
+    ? 0
+    : Math.max(
+        1,
+        (leadingNumber(getComputedStyle(scene.el).fontSize) || 0) * LETTER_PAD
+      );
   const out: Box[] = [];
 
   for (const letter of letters()) {

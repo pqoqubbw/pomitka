@@ -502,6 +502,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about the faded last line of a cut-off text when the "Show more" button stands a few pixels below the fade. The button had to touch the text before, so such a line failed on kurz-mal-weg.de.
 - `contrast` asks about text over an `<input type="image">`. It was judged as if the picture were not there.
 - Layout checks know the names `flow-start` and `flow-end`, which Chrome 161 reports for `flex-start` and `flex-end`. Until now they treated such items as if their place were unknown.
+- `contrast` fails a pale label whose small arrow, drawn with `::before` or `::after` in the label's own color, covers the edge of a letter. It used to ask. taniefajerwerki.pl has 8 such labels in a product carousel.
+- `contrast` asks instead of failing text over a box whose lazy loader names the coming background in `data-img` or `data-image`, as on wojanshop.pl, where 47 tile titles failed until their pictures loaded.
+- `contrast` asks once for look-alike texts in one table or list that have exactly the color of their background. The timetable calendar on stops.lt hides its blank days this way and gave 136 questions.
 
 ## 0.0.4 (2026-12-26)
 

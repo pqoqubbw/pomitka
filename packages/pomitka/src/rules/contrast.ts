@@ -16805,6 +16805,29 @@ const mostlyBare = ({ letters }: Outcome): boolean => {
   return bare > 0 && bare * 2 >= letters.length;
 };
 
+const nookedFailure = (
+  found: Finding,
+  { guessed, letters }: Outcome,
+  { rgba }: Sample["fg"],
+  need: number
+): boolean => {
+  const bare = letters.filter((letter) => letter.bare);
+
+  return (
+    found.reason === PSEUDO_REASON &&
+    !guessed &&
+    bare.length > 0 &&
+    bare.length * 2 >= letters.length &&
+    bare.every(
+      ({ best, ink }) =>
+        best < need &&
+        CHANNELS.every(
+          (channel) => Math.abs(ink[channel] - rgba[channel]) <= ROUNDS
+        )
+    )
+  );
+};
+
 const veiledFailure = (
   sample: Sample,
   found: Finding | null,
@@ -16815,8 +16838,9 @@ const veiledFailure = (
 
   if (
     found === null ||
-    !failsBare(found, need) ||
-    (outcome.worst <= 1 && !mostlyBare(outcome))
+    !(failsBare(found, need)
+      ? outcome.worst > 1 || mostlyBare(outcome)
+      : nookedFailure(found, outcome, sample.fg, need))
   ) {
     return found;
   }
@@ -18284,7 +18308,8 @@ const unloaded = (img: HTMLImageElement): boolean =>
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
     namesSource(img));
 
-const FILL_NAME = /^data-(?:.*-)?(?:background|bg)(?:-|$)/u;
+const FILL_NAME =
+  /^data-(?:(?:.*-)?(?:background|bg)(?:-.*)?|(?:lazy-)?(?:image|img)(?:-(?:src|url))?)$/u;
 
 const FILE_URL = /^[^\s"'{}]+\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#]\S*)?$/iu;
 
@@ -20553,6 +20578,32 @@ const causeOf = (
     : { host, kind: cause.kind };
 };
 
+const MATCHED = new WeakMap<RuleContext, WeakSet<Element>>();
+
+const matchedIn = (ctx: RuleContext): WeakSet<Element> => {
+  const known = MATCHED.get(ctx) ?? new WeakSet<Element>();
+
+  MATCHED.set(ctx, known);
+
+  return known;
+};
+
+const ROSTER = "table, ul, ol, dl";
+
+const matchedCause = (
+  el: Element,
+  ctx: RuleContext
+): { host: Element; kind: string } | null => {
+  const host = matchedIn(ctx).has(el) ? el.closest(ROSTER) : null;
+
+  return host === null
+    ? null
+    : {
+        host,
+        kind: `matched ${getComputedStyle(el).color} ${el.localName} ${attrOf(el, "class") ?? ""}`,
+      };
+};
+
 const oncePerCause = (
   el: Element,
   found: Finding | null,
@@ -20572,7 +20623,7 @@ const oncePerCause = (
     return leadsSentence(el, reason, ctx) ? found : null;
   }
 
-  const cause = causeOf(el, reason);
+  const cause = causeOf(el, reason) ?? matchedCause(el, ctx);
 
   if (cause !== null) {
     return leadsAmong(el, cause, ctx) ? found : null;
@@ -20649,16 +20700,6 @@ const blendsIn = (
     sinksInto(el, words, toCss({ ...ink, a: 1 }), ctx) &&
     !mightBeCovered(el, words, ctx)
   );
-};
-
-const MATCHED = new WeakMap<RuleContext, WeakSet<Element>>();
-
-const matchedIn = (ctx: RuleContext): WeakSet<Element> => {
-  const known = MATCHED.get(ctx) ?? new WeakSet<Element>();
-
-  MATCHED.set(ctx, known);
-
-  return known;
 };
 
 const untilSeen = (

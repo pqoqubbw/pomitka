@@ -110,7 +110,30 @@ const footer = (
 
 const GRAY = "rgb(107, 114, 128)";
 
+const pointed = (verdict: string, { arrow = "" } = {}): string => `
+  <style>.tip::after { content: ""; position: absolute; left: 8px; bottom: 2px; z-index: 1; width: 10px; height: 10px; transform: rotate(45deg); background: #12a1c5; ${arrow} }</style>
+  <span class="tip" style="position: relative; display: inline-block; padding: 8px 12px 7px; font: 12px/12px Arial; color: #fff; background: #12a1c5" ${verdict}>New this week</span>`;
+
+const blankDays = (rows: string): string =>
+  `<table style="${TYPE}; background: #fff; color: #000"><tbody>${rows}</tbody></table>`;
+
+const BLANK = 'class="blank" style="color: #fff"';
+
 const CASES: Record<string, string> = {
+  "taniefajerwerki.pl: an arrow in the label's color over the foot of a letter":
+    pointed(DRAWN),
+  "an arrow in another color over the foot of a letter": pointed(UNSURE, {
+    arrow: "background: #000;",
+  }),
+  "a plate in the label's color over most of its letters": pointed(UNSURE, {
+    arrow: "width: 60px; height: 20px; transform: none;",
+  }),
+  "stops.lt: one question for the blank days of a calendar": blankDays(`
+    <tr><td><span ${BLANK} ${UNSURE}>S</span></td><td>1</td><td><span ${BLANK} ${PASSES}>S</span></td></tr>
+    <tr><td><span ${BLANK} ${PASSES}>S</span></td><td><b ${BLANK} ${UNSURE}>S</b></td><td>2</td></tr>`),
+  "blank days of two calendars": `
+    ${blankDays(`<tr><td><span ${BLANK} ${UNSURE}>S</span></td></tr>`)}
+    ${blankDays(`<tr><td><span ${BLANK} ${UNSURE}>S</span></td></tr>`)}`,
   "blackcircles.ca: one question for the texts of a section still to be laid out": `
     <div style="height: 20000px"></div>
     <section style="${LAZY}"><div style="height: 300px"></div>
