@@ -64,6 +64,8 @@ const snapshot = (engine: Engine): string[] =>
     )
     .toSorted();
 
+const SCROLL_TIMELINES = CSS.supports("animation-timeline: scroll()");
+
 const SURE = "gray:contrast:certain:";
 
 const ASKED = `gray:contrast:review:${COVERED_REASON}`;
@@ -1188,6 +1190,42 @@ describe("contrast decided without the viewport", () => {
 
     expect(snapshot(engine)).toStrictEqual([want]);
   });
+
+  it("asks once about an opaque layer that dims its own content", async () => {
+    document.body.innerHTML = `<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p></main><div id="sheet" style="position:fixed;inset:0;z-index:9;background:#fff"><div id="dim" class="w" style="position:fixed;inset:0"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `dim:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it
+    .runIf(SCROLL_TIMELINES)
+    .each(["background-color: transparent", "height: 0", "opacity: 0"])(
+    "says the same after scrolling back to a sheet that scrolling ends with %s",
+    async (end) => {
+      document.body.innerHTML = `<style>@keyframes end{to{${end}}}</style><main style="height:3000px"><p id="gray" style="${TEXT}color:#999;background:#fff">Flights and hotels</p></main><div style="position:fixed;left:0;right:0;top:0;height:100%;z-index:9;background:#fff;animation:end linear both;animation-timeline:scroll();animation-range:0 600px"></div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const before = snapshot(engine);
+
+      window.scrollTo(0, 900);
+      await settle(engine);
+      window.scrollTo(0, 0);
+      await settle(engine);
+
+      expect([before, snapshot(engine)]).toStrictEqual([[ASKED], [ASKED]]);
+    }
+  );
 
   it("does not ask about the whole page for a layer whose pseudo-element dims only its top", async () => {
     document.body.innerHTML = `<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5);mask-image:linear-gradient(#000 10%,transparent 20%)}</style><div style="height:300px"></div><p id="gray" style="${TEXT}color:#999">Flights and hotels</p><div style="position:fixed;inset:0;z-index:9;pointer-events:none"><div class="w" style="position:fixed;inset:0"></div></div>`;

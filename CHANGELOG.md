@@ -448,7 +448,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Contrast counts the shadow of a box under text that runs past the edge of that box. Such text could pass over a dark shadow before.
 - A cookie dialog or another layer that fills the whole window gets one question, also when it is opaque or when a pseudo-element of an inner element dims the page. Texts and small links behind it are judged once it closes, instead of one question each (voyages.carrefour.fr 120, listafirme.ro 75).
 - Contrast asks about small text that a transform scales up to the size of large text when its ratio is between 3:1 and 4.5:1. It was a failure before.
-- `target` gives a small button beside a carousel one answer at every slide, also when the slides have a gap or the strip has padding.
+- `target` gives a small button beside a carousel one answer at every slide. It fails when a link is too close at every position of the strip, and passes when the strip can stop where none is.
 
 ## 0.0.4 (2026-12-26)
 

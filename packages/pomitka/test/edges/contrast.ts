@@ -878,6 +878,30 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:80px"><span id="t" style="${BASE}display:inline-block;font-size:12px;color:#888;transform:rotate(-90deg)">Scroll down</span></div>`,
+    name: "turned text",
+    why: "a turn leaves 12px text at 12px, so 3.54:1 fails",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:80px"><span id="t" style="${BASE}display:inline-block;color:#888;transform:skewY(-6deg)">Sale</span></div>`,
+    name: "skewed text",
+    why: "a skew does not enlarge 16px text, so 3.54:1 fails",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;padding:40px"><div style="scale:1.5"><span id="t" style="${BASE}display:inline-block;line-height:1.6;color:#888">Sale</span></div></div>`,
+    name: "text enlarged to exactly 24px by the scale property",
+    why: "16px at scale 1.5 is 24px, the size of large text",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>@keyframes pulse{from{transform:scale(1.5)}to{transform:scale(1.7)}}</style><div style="background:#fff;padding:40px"><div style="animation:pulse 2s infinite alternate"><span id="t" style="${BASE}display:inline-block;color:#888">Sale</span></div></div>`,
+    name: "text in a pulsing box",
+    why: "the answer must not depend on the moment of the pulse, and the text is set at 16px",
+  },
+  {
+    expect: { "#t": "certain" },
     html: `<div style="background:#fff;transform:scale(1.2);transform-origin:0 0"><p id="t" style="${BASE}color:#888">scaled up</p></div>`,
     name: "transform leaves text small",
     why: "16px at scale 1.2 looks like 19.2px and needs 4.5:1",

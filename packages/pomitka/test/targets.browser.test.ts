@@ -146,6 +146,9 @@ const COUNT = "box-sizing: border-box; width: 60px; height: 32px; margin: 0";
 const SMALL = (name: string, tier: string): string =>
   `<button data-expect="target:${tier}" aria-label="${name}" style="flex: none; width: 16px; height: 32px; border: 0; padding: 0; background: #ddd"></button>`;
 
+const SLIDE =
+  '<a href="/summer" style="display: block; flex: none; width: 320px; height: 120px; background: #ddd">Summer</a>';
+
 describe("targets", () => {
   let engine: Engine | null = null;
 
@@ -232,9 +235,72 @@ describe("targets", () => {
     [
       "has a prev button in its track",
       "",
-      `${'<a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd">Summer</a>'.repeat(3)}<button style="flex: none; width: 40px; height: 40px">Back</button>`,
+      `${SLIDE.repeat(3)}<button style="flex: none; width: 40px; height: 40px">Back</button>`,
       "margin-left: 150px",
-      "target:review",
+      "target:certain",
+    ],
+    [
+      "runs from right to left",
+      "direction: rtl",
+      SLIDE.repeat(3),
+      "margin-left: 150px",
+      "target:certain",
+    ],
+    [
+      "runs backwards",
+      "flex-direction: row-reverse",
+      SLIDE.repeat(3),
+      "margin-left: 150px",
+      "target:certain",
+    ],
+    [
+      "runs from right to left and ends with a wide block that is no link",
+      "direction: rtl",
+      `${SLIDE.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div>`,
+      "margin-left: 50px",
+      "",
+    ],
+    [
+      "ends with a narrow block that never comes over the dot",
+      "",
+      `${SLIDE.repeat(3)}<div style="flex: none; width: 40px; height: 24px"></div>`,
+      "margin-left: 150px",
+      "target:certain",
+    ],
+    [
+      "has a wide block before the track of links",
+      "",
+      `<div style="flex: none; width: 200px"></div><div style="display: flex; flex: none">${SLIDE.repeat(3)}</div>`,
+      "margin-left: 150px",
+      "",
+    ],
+    [
+      "holds its links 20px to the right",
+      "",
+      `<div style="display: flex; flex: none; position: relative; left: 20px">${SLIDE.repeat(3)}</div>`,
+      "margin-left: 0",
+      "",
+    ],
+    [
+      "has an inert slide",
+      "",
+      `${SLIDE}<div inert style="flex: none">${SLIDE}</div>${SLIDE}`,
+      "margin-left: 150px",
+      "",
+    ],
+    [
+      "leaves 30px between slides",
+      "gap: 30px",
+      SLIDE.repeat(3),
+      "margin-left: 150px",
+      "",
+    ],
+    [
+      "draws one slide smaller",
+      "",
+      `${SLIDE}<div style="flex: none; transform: scale(.8)">${SLIDE}</div>${SLIDE}`,
+      "margin-left: 150px",
+      "",
     ],
     [
       "has padding and a gap",
@@ -257,10 +323,12 @@ describe("targets", () => {
     async (_, strip, slides, dot, expects) => {
       document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button data-expect="${expects}" aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${dot}"></button></section>`;
 
-      for (const left of [0, 320, 520]) {
+      const backwards = /rtl|reverse/u.test(strip) ? -1 : 1;
+
+      for (const left of [0, 150, 335, 520, 700]) {
         document
           .querySelector("#strip")
-          ?.scrollTo({ behavior: "instant", left });
+          ?.scrollTo({ behavior: "instant", left: left * backwards });
 
         engine?.stop();
         engine = await audit("aa", [target]);

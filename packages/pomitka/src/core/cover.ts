@@ -7516,7 +7516,7 @@ const sheetsOver = (ctx: RuleContext): readonly Element[] =>
 const hidesPage = (pin: Pinned, ctx: RuleContext): boolean =>
   hidesView(pin, MAX_ROUND, ctx) &&
   !pageLocked() &&
-  !upTo(pin.el, null).some((at) => playingOn(at).some(fadesOnScroll));
+  !upTo(pin.el, null).some((at) => playingOn(at).some(scrubbed));
 
 const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
   ctx.pass("cover:veils", () => {
@@ -7527,8 +7527,7 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
       .filter(
         (pin) =>
           (pin.veil ||
-            hidesPage(pin, ctx) ||
-            (dimsInside(pin, index, ctx) &&
+            ((hidesPage(pin, ctx) || dimsInside(pin, index, ctx)) &&
               !glazes.some(({ el }) => pin.el.contains(el)))) &&
           showsWhole(pin, ctx) &&
           !keepsRoom(pin.el) &&

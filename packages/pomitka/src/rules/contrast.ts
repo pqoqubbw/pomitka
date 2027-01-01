@@ -5849,6 +5849,39 @@ const waitOut = (el: Element, ctx: RuleContext): void => {
 const ENLARGED_REASON =
   "a transform scales it up to large text, which needs less contrast";
 
+const LENIENT = 0.01;
+
+const UNSCALED = new Set(["contents", "inline", "none"]);
+
+const rescales = (animation: Animation): boolean =>
+  stirring(animation) &&
+  animation.effect instanceof KeyframeEffect &&
+  animation.effect
+    .getKeyframes()
+    .some((keys) => keys.transform !== undefined || keys.scale !== undefined);
+
+const enlargedBy = (el: Element): number => {
+  let by = 1;
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { display, scale, transform } = getComputedStyle(at);
+
+    if (
+      !(transform === "none" && scale === "none") &&
+      !UNSCALED.has(display) &&
+      !playingOn(at).some(rescales)
+    ) {
+      const [x = 1, y = x] =
+        scale === "none" ? [] : scale.split(" ").map(Number);
+      const { a, b, c, d } = new DOMMatrixReadOnly(transform);
+
+      by *= Math.sqrt(Math.abs((a * d - b * c) * x * y));
+    }
+  }
+
+  return by;
+};
+
 const sizeReason = (
   { axis, el, size, weight }: Measured,
   ratio: number,
@@ -5862,7 +5895,9 @@ const sizeReason = (
     return `${weight >= SEMIBOLD_WEIGHT ? "semibold" : "variable-weight"} large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`;
   }
 
-  return isLarge(size * growthOf(el), weight) ? ENLARGED_REASON : null;
+  return isLarge(size * enlargedBy(el) + LENIENT, weight)
+    ? ENLARGED_REASON
+    : null;
 };
 
 const verdict = (
