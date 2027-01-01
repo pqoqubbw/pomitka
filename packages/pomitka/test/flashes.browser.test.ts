@@ -378,6 +378,34 @@ describe("live flash check", () => {
     expect(seen).toStrictEqual([]);
   });
 
+  it("measures a blinking pseudo-element by its own colors and box (graspop.be)", async () => {
+    const current = await run(`
+      <style>
+        .host { position: relative; width: 400px; height: 300px; background: #000 }
+        .host::after { content: ""; position: absolute; animation: blink 0.2s infinite }
+        #full::after { inset: 0; background: #fff }
+        #same::after { inset: 0; background: #000 }
+        #dot::after { top: 0; left: 0; width: 10px; height: 10px; background: #fff }
+        #cut { height: 20px; overflow: hidden }
+        #cut::after { top: 0; left: 0; width: 400px; height: 300px; background: #fff }
+        #photo::after { inset: 0; background: linear-gradient(#fff, #ccc) }
+        #none::after { content: none; inset: 0; background: #fff }
+        #clear { opacity: 0 }
+        #clear::after { inset: 0; background: #fff }
+      </style>
+      ${["full", "same", "dot", "cut", "photo", "none", "clear"]
+        .map((id) => `<div id="${id}" class="host"></div>`)
+        .join("")}
+    `);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual([
+        "full:certain:2.3.1:general",
+        "photo:review:2.3.1:general",
+      ]);
+  });
+
   it("flags a toggled fade on a page with a frame named timeline", async () => {
     const current = await run(
       '<div id="a" class="big" style="transition: opacity 50ms"></div><iframe name="timeline" title="t" sandbox srcdoc=""></iframe>'

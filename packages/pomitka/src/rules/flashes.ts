@@ -11,6 +11,7 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
 import { checkVisibilityOf, parentOf } from "../core/el";
+import { reachOfPseudo, sizeOfPseudo } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
 import { indexed } from "../core/native";
 import { note } from "../core/sheet";
@@ -40,7 +41,12 @@ type Swing = { start: number; end: number; up: boolean; low: number };
 
 type Analysis = { exact: boolean; pairs: number; red: number };
 
-type Flash = { analysis: Analysis; area: number; field: number };
+type Flash = {
+  analysis: Analysis;
+  area: number;
+  field: number;
+  where: string;
+};
 
 type Pace = { delay: number; duration: number; easing: string };
 
@@ -125,6 +131,8 @@ const RECHECK_EVENTS = [
 
 const FILTER_AMOUNT =
   /(?<fn>brightness|invert)\((?<amount>[\d.]+)(?<unit>%?)\)/u;
+
+const PSEUDOS: ReadonlySet<string> = new Set(["::before", "::after"]);
 
 const D65_UV = { u: 0.1978, v: 0.4683 };
 
@@ -240,10 +248,13 @@ const seenIn = (style: CSSStyleDeclaration): Frame => {
 const proxyOf = ({ dim, ink, opacity, visible }: Frame): number =>
   visible ? opacity * dim * ink : 0;
 
-const backdropOf = (el: Element): Rgba | null => {
+const under = (el: Element, pseudo: string | null): Element | null =>
+  pseudo === null ? parentOf(el) : el;
+
+const backdropOf = (el: Element, pseudo: string | null = null): Rgba | null => {
   let below: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
-  for (let node = parentOf(el); node; node = parentOf(node)) {
+  for (let node = under(el, pseudo); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
 
     if (
@@ -653,13 +664,35 @@ const looksOf = (
   return looks;
 };
 
-const clipBox = (el: Element): DOMRect | null => {
+const drawn = (style: CSSStyleDeclaration): boolean =>
+  style.display !== "none" &&
+  style.content !== "none" &&
+  style.content !== "normal";
+
+const areaOf = (el: Element, pseudo: string | null): DOMRect => {
   const rect = el.getBoundingClientRect();
-  let { left, top, right, bottom } = rect;
+
+  if (pseudo === null) {
+    return rect;
+  }
+
+  const style = getComputedStyle(el, pseudo);
+
+  if (style.position === "absolute" || style.position === "fixed") {
+    return reachOfPseudo(el, style.position, style);
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+
+  return new DOMRect(rect.left, rect.top, width || 0, height || 0);
+};
+
+const clipBox = (el: Element, pseudo: string | null): DOMRect | null => {
+  let { left, top, right, bottom } = areaOf(el, pseudo);
   let wide = WIN.innerWidth;
   let tall = WIN.innerHeight;
 
-  for (let node = parentOf(el); node; node = parentOf(node)) {
+  for (let node = under(el, pseudo); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
 
     if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
@@ -714,10 +747,15 @@ const timingOf = (
   };
 };
 
-const analysisOf = (animation: Animation, target: Element): Analysis | null => {
-  const { effect } = animation;
+const analysisOf = (
+  animation: Animation,
+  effect: KeyframeEffect,
+  target: Element
+): Analysis | null => {
+  const pseudo = effect.pseudoElement;
+  const style = getComputedStyle(target, pseudo);
 
-  if (!(effect instanceof KeyframeEffect)) {
+  if (pseudo !== null && !(PSEUDOS.has(pseudo) && drawn(style))) {
     return null;
   }
 
@@ -729,16 +767,15 @@ const analysisOf = (animation: Animation, target: Element): Analysis | null => {
     return null;
   }
 
-  const style = getComputedStyle(target);
   const frames = framesOf(keyframes, style);
-  const backdrop = backdropOf(target);
+  const backdrop = backdropOf(target, pseudo);
   const exact = backdrop !== null && paintable(frames, keys, style);
 
   return analyse(frames, exact, backdrop, timing);
 };
 
-const isShown = (el: Element): boolean => {
-  const parent = parentOf(el);
+const isShown = (el: Element, pseudo: string | null): boolean => {
+  const parent = under(el, pseudo);
 
   return (
     isRendered(el) &&
@@ -750,12 +787,19 @@ const isShown = (el: Element): boolean => {
   );
 };
 
-const flashOf = (analysis: Analysis, target: Element): Flash | null => {
-  if (Math.max(analysis.pairs, analysis.red) < MIN_PAIRS || !isShown(target)) {
+const flashOf = (
+  analysis: Analysis,
+  target: Element,
+  pseudo: string | null = null
+): Flash | null => {
+  if (
+    Math.max(analysis.pairs, analysis.red) < MIN_PAIRS ||
+    !isShown(target, pseudo)
+  ) {
     return null;
   }
 
-  const box = clipBox(target);
+  const box = clipBox(target, pseudo);
 
   if (!box) {
     return null;
@@ -765,14 +809,11 @@ const flashOf = (analysis: Analysis, target: Element): Flash | null => {
     analysis,
     area: Math.round(box.width * box.height),
     field: fieldShare(box),
+    where: `${describe(target)}${pseudo ?? ""}`,
   };
 };
 
-const findingOf = (
-  flash: Flash,
-  target: Element,
-  ctx: LiveContext
-): Finding | null => {
+const findingOf = (flash: Flash, ctx: LiveContext): Finding | null => {
   const large = flash.field > FIELD_AREA;
   const { analysis } = flash;
 
@@ -785,7 +826,7 @@ const findingOf = (
     area: flash.area,
     kind: general ? "general" : "red",
     rate: general ? analysis.pairs : analysis.red,
-    where: describe(target),
+    where: flash.where,
   };
   const sc = large ? {} : ({ level: "aaa", wcag: "2.3.2" } as const);
 
@@ -811,9 +852,13 @@ const watch = (ctx: LiveContext): (() => void) => {
   let inputTimer = 0;
   let shiftTimer = 0;
 
-  const cached = (animation: Animation, target: Element): Analysis | null => {
+  const cached = (
+    animation: Animation,
+    effect: KeyframeEffect,
+    target: Element
+  ): Analysis | null => {
     if (!cache.has(animation)) {
-      cache.set(animation, analysisOf(animation, target));
+      cache.set(animation, analysisOf(animation, effect, target));
     }
 
     return cache.get(animation) ?? null;
@@ -862,7 +907,12 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     for (const animation of DOC.getAnimations(ctx.doc)) {
       const { effect } = animation;
-      const target = effect instanceof KeyframeEffect ? effect.target : null;
+
+      if (!(effect instanceof KeyframeEffect)) {
+        continue;
+      }
+
+      const { target } = effect;
 
       if (
         target === null ||
@@ -875,8 +925,10 @@ const watch = (ctx: LiveContext): (() => void) => {
         continue;
       }
 
-      const analysis = cached(animation, target);
-      const flash = analysis ? flashOf(analysis, target) : null;
+      const analysis = cached(animation, effect, target);
+      const flash = analysis
+        ? flashOf(analysis, target, effect.pseudoElement)
+        : null;
 
       if (flash) {
         found.set(target, flash);
@@ -903,7 +955,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     const next = new Map<Element, Finding>();
 
     for (const [el, flash] of found) {
-      const finding = findingOf(flash, el, ctx);
+      const finding = findingOf(flash, ctx);
 
       if (finding) {
         next.set(el, finding);
