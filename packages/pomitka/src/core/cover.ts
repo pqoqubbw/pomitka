@@ -97,6 +97,7 @@ import {
   pulsesOf,
   shadowsOf,
 } from "./pulse";
+import { animationsIn } from "./shadow";
 import { outgrown, skippedIn } from "./skipped";
 import { snows } from "./snow";
 import { scalesPaint, wakeOnSwell } from "./swelling";
@@ -1729,10 +1730,9 @@ const targetsIn = (animations: readonly Animation[]): Element[] =>
 
 const movingOf = (index: Index): Set<Element> => {
   index.moving ??= new Set(
-    [
-      DOC.getAnimations(document),
-      ...index.roots.map((root) => root.getAnimations()),
-    ].flatMap(targetsIn)
+    [DOC.getAnimations(document), ...index.roots.map(animationsIn)].flatMap(
+      targetsIn
+    )
   );
 
   return index.moving;
@@ -1755,7 +1755,7 @@ const castingOf = (index: Index): Map<Element, readonly string[]> => {
 };
 
 const noteRoot = (root: ShadowRoot, index: Index): void => {
-  const targets = targetsIn(root.getAnimations());
+  const targets = targetsIn(animationsIn(root));
 
   index.roots.push(root);
 
@@ -3276,11 +3276,9 @@ const stanceOf = (el: Element, ctx: RuleContext): Stance => {
 };
 
 const animating = (index: Index): boolean =>
-  [
-    DOC.getAnimations(document),
-    ...index.roots.map((root) => root.getAnimations()),
-  ].some((animations) =>
-    animations.some((animation) => animation.playState === "running")
+  [DOC.getAnimations(document), ...index.roots.map(animationsIn)].some(
+    (animations) =>
+      animations.some((animation) => animation.playState === "running")
   );
 
 const pinsHold = (index: Index): boolean =>

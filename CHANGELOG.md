@@ -507,6 +507,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks once for look-alike texts in one table or list that have exactly the color of their background. The timetable calendar on stops.lt hides its blank days this way and gave 136 questions.
 - Checks no longer stop on pages whose scripts replace `String.prototype.startsWith` with a version that reads the prefix as a pattern. On sevilla.org the contrast check and nine others failed on the first element. The extension and the CLI were not affected.
 - When a rule fails and is turned off, `start()` and `<Pomitka />` now print the error to the console. Before, nothing showed that the rule was off.
+- Checks no longer stop on Salesforce pages, where a script imitates shadow roots without some standard methods. On help.salesforce.com the contrast check and three others were off. The extension and the CLI were not affected.
 
 ## 0.0.4 (2026-12-26)
 

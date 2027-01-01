@@ -1,6 +1,7 @@
 import { DOC } from "./doc";
 import { lazy } from "./lazy";
 import { microtask } from "./native";
+import { sheetsInside } from "./shadow";
 
 type Grouping = CSSRule & { cssRules: CSSRuleList };
 
@@ -79,9 +80,7 @@ const sheetsFor = (el: Element): CSSStyleSheet[] => {
   return [
     ...DOC.styleSheets(document),
     ...DOC.adoptedStyleSheets(document),
-    ...(root instanceof ShadowRoot
-      ? [...root.styleSheets, ...root.adoptedStyleSheets]
-      : []),
+    ...(root instanceof ShadowRoot ? sheetsInside(root) : []),
   ];
 };
 

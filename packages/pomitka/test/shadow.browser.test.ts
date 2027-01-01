@@ -30,6 +30,19 @@ const host = (mode: ShadowRootMode, html: string): ShadowRoot => {
   return shadow;
 };
 
+const refuse = (): never => {
+  throw new Error("Disallowed method on ShadowRoot.");
+};
+
+const imitate = (shadow: ShadowRoot): void => {
+  Object.defineProperties(shadow, {
+    adoptedStyleSheets: { value: undefined },
+    getAnimations: { value: undefined },
+    getElementById: { value: refuse },
+    styleSheets: { get: refuse },
+  });
+};
+
 const summary = (issues: readonly Issue[]): string[] =>
   issues.map((issue) => `${issue.rule}:${issue.tier}`).toSorted();
 
@@ -40,6 +53,34 @@ describe("shadow dom", () => {
     }
 
     document.body.replaceChildren();
+  });
+
+  it("checks an imitated shadow root without animations, sheets and ids (help.salesforce.com)", async () => {
+    const shadow = host(
+      "open",
+      `<p style="color: rgb(187, 187, 187); background: rgb(255, 255, 255)">Search results</p>
+      <span id="label">Close</span>
+      <button aria-labelledby="label"></button>
+      <button></button>`
+    );
+    const errors: string[] = [];
+
+    imitate(shadow);
+
+    const instance = make({});
+
+    instance.subscribe((event) => {
+      if (event.type === "error") {
+        errors.push(event.message);
+      }
+    });
+
+    await instance.settled();
+
+    expect([summary(instance.issues()), errors]).toStrictEqual([
+      ["contrast:certain", "name:certain"],
+      [],
+    ]);
   });
 
   it("checks open shadow roots, nested ones too", async () => {

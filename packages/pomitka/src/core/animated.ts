@@ -1,5 +1,5 @@
-import { DOC } from "./doc";
 import { inEpoch, indexIn, sliceIn } from "./epoch";
+import { animationsIn } from "./shadow";
 
 const NO_KEYS: ReadonlySet<string> = new Set();
 
@@ -8,9 +8,7 @@ const keysByTarget = (
 ): Map<Element, Set<string>> => {
   const found = new Map<Element, Set<string>>();
 
-  for (const { effect } of root === document
-    ? DOC.getAnimations(document)
-    : root.getAnimations()) {
+  for (const { effect } of animationsIn(root)) {
     if (
       effect instanceof KeyframeEffect &&
       effect.target !== null &&
@@ -48,9 +46,7 @@ const listedIn = (
 ): Map<Element, readonly Animation[]> => {
   const found = new Map<Element, Animation[]>();
 
-  for (const animation of root === document
-    ? DOC.getAnimations(document)
-    : root.getAnimations()) {
+  for (const animation of animationsIn(root)) {
     const { effect } = animation;
 
     if (

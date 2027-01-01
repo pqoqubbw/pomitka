@@ -11,6 +11,7 @@ import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
 import { parentOf, attrOf, matchesOf, isDocumentNode } from "./el";
 import { hasPrefix } from "./native";
+import { isImitated, sheetsInside } from "./shadow";
 
 type Condition = { kind: "media" | "supports" | "other"; text: string };
 
@@ -1015,7 +1016,7 @@ const sheetSafeArea = (sheet: CSSStyleSheet): boolean => {
 
 const shadowSheets = (root: ShadowRoot): StyleSheet[] => {
   try {
-    return [...root.styleSheets, ...root.adoptedStyleSheets];
+    return sheetsInside(root);
   } catch {
     return [];
   }
@@ -1122,7 +1123,8 @@ const styleRootOf = (el: Element): StyleRoot => {
     return el.ownerDocument;
   }
 
-  return root instanceof ShadowRoot || isDocumentNode(root)
+  return isDocumentNode(root) ||
+    (root instanceof ShadowRoot && !isImitated(root))
     ? root
     : el.ownerDocument;
 };

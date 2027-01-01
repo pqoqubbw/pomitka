@@ -1,6 +1,7 @@
 import { DOC } from "./doc";
 import { attrOf, hasAttrOf, isDocumentNode } from "./el";
 import { indexIn } from "./epoch";
+import { isImitated } from "./shadow";
 import { SPACE_RUN } from "./text";
 
 type IdRoot = Document | ShadowRoot;
@@ -58,9 +59,13 @@ const ownersById = (root: IdRoot): Map<string, Element[]> =>
 
 const isIdLookup = (node: Node): node is IdLookup => "getElementById" in node;
 
-const byIdIn = (root: IdRoot, id: string): Element | null => {
+const byIdIn = (root: Node, id: string): Element | null => {
   if (isDocumentNode(root)) {
     return DOC.getElementById(root, id);
+  }
+
+  if (root instanceof ShadowRoot && isImitated(root)) {
+    return root.querySelector(`#${CSS.escape(id)}`);
   }
 
   return isIdLookup(root) ? (root.getElementById?.(id) ?? null) : null;

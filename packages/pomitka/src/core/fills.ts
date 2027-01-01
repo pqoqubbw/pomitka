@@ -71,6 +71,7 @@ import {
   shadowsOf,
 } from "./pulse";
 import type { Drop, Keys, Pulse } from "./pulse";
+import { animationsIn } from "./shadow";
 import {
   gapTo,
   linearOf,
@@ -5046,12 +5047,8 @@ const fakesIn = (root: Node): Fakes => {
   }
 
   const fakes: Fakes = new Map();
-  const running =
-    root instanceof ShadowRoot
-      ? root.getAnimations()
-      : DOC.getAnimations(document);
 
-  for (const animation of running) {
+  for (const animation of animationsIn(root)) {
     const { effect } = animation;
     const target =
       effect instanceof KeyframeEffect && effect.pseudoElement !== null

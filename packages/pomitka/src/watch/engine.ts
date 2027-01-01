@@ -42,7 +42,7 @@ import {
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
 import { hoverLifts, hoverTainted } from "../core/hover";
-import { tokensOf } from "../core/ids";
+import { byIdIn, tokensOf } from "../core/ids";
 import { rechecksPending } from "../core/later";
 import { modalsMoved } from "../core/modal";
 import { ENDING_MS, leftOf, tints } from "../core/motion";
@@ -556,7 +556,7 @@ const memoIn =
     return value;
   };
 
-const byIdIn = (el: Node, id: string): Element | null => {
+const byIdFrom = (el: Node, id: string): Element | null => {
   const scope = el.getRootNode();
 
   if (!(isDocumentNode(scope) || scope instanceof ShadowRoot)) {
@@ -565,7 +565,7 @@ const byIdIn = (el: Node, id: string): Element | null => {
 
   return DOC.compatMode(document) === "BackCompat"
     ? scope.querySelector(`#${CSS.escape(id)}`)
-    : scope.getElementById(id);
+    : byIdIn(scope, id);
 };
 
 const SHADOW_REASON =
@@ -1027,7 +1027,7 @@ const createEngine = (options: EngineOptions): Engine => {
       el !== DOC.documentElement(doc) &&
       composedContains(root, el) &&
       !ignored(el),
-    byId: (el, id) => byIdIn(el, id),
+    byId: (el, id) => byIdFrom(el, id),
     doc,
     get hosts() {
       return hostsSeen;
@@ -4488,7 +4488,7 @@ const createEngine = (options: EngineOptions): Engine => {
         touchedIds.add(id);
 
         if (owns) {
-          markShallow(byIdIn(scope, id));
+          markShallow(byIdFrom(scope, id));
         }
       }
     }
@@ -4496,7 +4496,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const markLabeled = (scope: Node, id: string | null): void => {
     if (id !== null && id !== "") {
-      markShallow(byIdIn(scope.isConnected ? scope : doc, id));
+      markShallow(byIdFrom(scope.isConnected ? scope : doc, id));
     }
   };
 

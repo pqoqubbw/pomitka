@@ -11,6 +11,7 @@ import { leadingNumber } from "./number";
 import { pinsAt } from "./pinned";
 import { mayHavePseudos } from "./pseudo";
 import { scopeOf } from "./scope";
+import { animationsIn } from "./shadow";
 import { WIN } from "./win";
 
 type Leave = { at: number; source: HTMLElement };
@@ -1310,12 +1311,8 @@ const stageOf = (el: Element): Element => {
 const passagesOf = (root: Node): Passage[] => {
   const stages = new Map<Element, Omit<Passage, "box" | "drawing">>();
   const clock = DOC.timeline(document);
-  const animations =
-    root instanceof ShadowRoot
-      ? root.getAnimations()
-      : DOC.getAnimations(document);
 
-  for (const animation of animations) {
+  for (const animation of animationsIn(root)) {
     const { effect, playState, timeline } = animation;
     const left = leftOf(animation);
 
