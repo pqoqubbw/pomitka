@@ -1,7 +1,7 @@
+import { hasPrefix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import { isAriaHidden, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { atRest, rescanAtRest } from "../core/rest";
 import { code, note } from "../core/sheet";
 import type {

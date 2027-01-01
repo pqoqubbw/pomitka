@@ -1,9 +1,9 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { COLOR_TOKEN, parseColor } from "./color";
 import type { Rgba } from "./color";
 import { firstChildOf, flatParentOf, holdsFlat, nextSiblingOf } from "./el";
 import { fadeAxes, maskRange } from "./mask";
-import { hasPrefix } from "./native";
 import { leadingNumber } from "./number";
 import { paintsAbove } from "./order";
 

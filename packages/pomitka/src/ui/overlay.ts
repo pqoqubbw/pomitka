@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { rgbaOf } from "../core/color";
 import { viewportFlow } from "../core/cover";
 import { DOC } from "../core/doc";
@@ -11,7 +12,7 @@ import {
 } from "../core/el";
 import { escapeOf, holds as holdsEscape } from "../core/holds";
 import { SCROLLING, CLIPS } from "../core/keywords";
-import { hasPrefix, hasSuffix, indexed, microtask } from "../core/native";
+import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { WIN } from "../core/win";
 import { undoZoom, zoomOf } from "../core/zoom";

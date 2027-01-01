@@ -1,7 +1,7 @@
 import type { Finding, RuleContext } from "../types";
+import { hasSuffix } from "./affix";
 import { flatParentOf } from "./el";
 import { recheckIn, recheckQuietly } from "./later";
-import { hasSuffix } from "./native";
 import { animatesForever } from "./pulse";
 
 type Watched = {

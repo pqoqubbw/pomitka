@@ -1,5 +1,5 @@
+import { hasPrefix } from "./affix";
 import { probeControl } from "./dom";
-import { hasPrefix } from "./native";
 
 type Initial = { names: readonly string[]; values: readonly string[] };
 

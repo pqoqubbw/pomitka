@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { animates, playingOn } from "./animated";
 import { clipRects, insetRect } from "./clip";
 import { COLOR_TOKEN, endsOf, parseColor } from "./color";
@@ -46,7 +47,7 @@ import { lazy } from "./lazy";
 import { maskBounds, maskClears } from "./mask";
 import { seatOf } from "./meter";
 import { calm } from "./motion";
-import { hasPrefix, hasSuffix, indexed } from "./native";
+import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   inGecko,
@@ -71,7 +72,7 @@ import {
   shadowsOf,
 } from "./pulse";
 import type { Drop, Keys, Pulse } from "./pulse";
-import { animationsIn } from "./shadow";
+import { animationsIn, livingRoot } from "./shadow";
 import {
   gapTo,
   linearOf,
@@ -5033,7 +5034,8 @@ type Fakes = Map<Element, Animation[]>;
 
 const FAKES = new Map<Node, Fakes>();
 
-const fakesIn = (root: Node): Fakes => {
+const fakesIn = (node: Node): Fakes => {
+  const root = livingRoot(node);
   const known = FAKES.get(root);
 
   if (known !== undefined) {

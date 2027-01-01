@@ -1,4 +1,4 @@
-import { hasPrefix } from "./native";
+import { hasPrefix } from "./affix";
 
 const FIELDS: ReadonlySet<string> = new Set(
   (

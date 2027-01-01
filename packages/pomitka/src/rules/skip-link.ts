@@ -1,7 +1,7 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { textOf, describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, isDocumentNode } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { createSlicer } from "../core/schedule";
 import { code, note } from "../core/sheet";
 import { WIN } from "../core/win";

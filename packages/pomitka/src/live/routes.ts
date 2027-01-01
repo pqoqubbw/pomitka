@@ -1,7 +1,7 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { isAriaHidden, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, checkVisibilityOf, closestOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import type { Finding, LiveContext } from "../types";
 import { onAction } from "./action";
 import type { Action, ActionStart } from "./action";

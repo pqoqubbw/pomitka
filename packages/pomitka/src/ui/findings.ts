@@ -1,4 +1,4 @@
-import { hasSuffix } from "../core/native";
+import { hasSuffix } from "../core/affix";
 import { componentChain } from "../core/source";
 import type { Instance } from "../instance";
 import type { Issue, Rule } from "../types";

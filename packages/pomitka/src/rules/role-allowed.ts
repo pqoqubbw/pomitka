@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import {
   FIELD_INPUTS,
   PRESENTATIONAL_ROLES,
@@ -14,7 +15,7 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
-import { hasSuffix, indexed } from "../core/native";
+import { indexed } from "../core/native";
 import { FALLBACK_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { capitalize, HTML_NS } from "../core/text";

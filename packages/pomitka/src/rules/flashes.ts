@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import {
   WHITE,
   luminance,
@@ -14,7 +15,7 @@ import { describe, isInert, isRendered } from "../core/dom";
 import { checkVisibilityOf, parentOf } from "../core/el";
 import { reachOfPseudo, sizeOfPseudo } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
-import { hasPrefix, indexed } from "../core/native";
+import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { isolates, ITEM } from "../core/order";
 import { note } from "../core/sheet";

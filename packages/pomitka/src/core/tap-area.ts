@@ -1,7 +1,7 @@
+import { hasPrefix } from "./affix";
 import { cutAway } from "./dom";
 import { checkVisibilityOf, flatParentOf } from "./el";
 import { canClip, escapeOf, holds } from "./holds";
-import { hasPrefix } from "./native";
 
 type Area = { h: number; w: number; x: number; y: number };
 

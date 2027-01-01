@@ -1,11 +1,12 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { dropsOf, filterSpill } from "./fills";
 import { HUMAN_TEXT, PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { shiftOf } from "./motion";
 import type { Shift } from "./motion";
-import { hasPrefix, times } from "./native";
+import { times } from "./native";
 import { leadingNumber } from "./number";
 import { everlasting } from "./pulse";
 import { SVG_NS } from "./text";

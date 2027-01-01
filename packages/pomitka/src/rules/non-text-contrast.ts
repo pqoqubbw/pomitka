@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import {
   TRANSPARENT,
@@ -49,7 +50,6 @@ import { drawsIcon, setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
-import { hasPrefix, hasSuffix } from "../core/native";
 import { leadingNumber, pixelsOf } from "../core/number";
 import {
   isGauge,

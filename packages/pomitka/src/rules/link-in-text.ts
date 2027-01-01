@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import { shutFor } from "../core/closed";
 import {
   blend,
@@ -30,7 +31,6 @@ import {
 } from "../core/el";
 import { inertFilter, SHADOW_SPLIT, visibleShadow } from "../core/fills";
 import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
-import { hasSuffix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import type {

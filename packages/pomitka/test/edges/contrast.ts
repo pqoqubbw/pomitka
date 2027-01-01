@@ -1353,6 +1353,12 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
+    html: `<div class="lazy lazyloaded" data-image="/a.jpg" style="width:300px;height:120px;background:#fff"><p id="t" style="margin:0;font:16px Arial;color:#bbb">Essay</p></div>`,
+    name: "box whose lazy loader has finished without a background",
+    why: "lazysizes adds lazyloaded once it is done, so nothing else is coming",
+  },
+  {
+    expect: { "#t": "certain" },
     html: `<div class="lazy-item" data-image="/__pomitka/no-such-picture.png?v=2" style="width:300px;background:#fff"><img alt="" src="/__pomitka/no-such-picture.png" width="300" height="100"><p id="t" style="font:16px Arial;color:#bbb">Essay</p></div>`,
     name: "lazy tile that names the picture it already shows in an img",
     why: "the picture is the image above the text, not a coming background",

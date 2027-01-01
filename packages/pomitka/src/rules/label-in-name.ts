@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { hasSuffix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import { wakeOnLoad } from "../core/awaited";
 import { parseColor } from "../core/color";
@@ -16,7 +17,7 @@ import {
 import { isIconFont } from "../core/icon-font";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { lazy } from "../core/lazy";
-import { hasSuffix, times } from "../core/native";
+import { times } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { offStart } from "../core/off-start";
 import { inPresentationalChildren } from "../core/presentational";

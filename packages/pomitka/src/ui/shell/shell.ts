@@ -1,6 +1,6 @@
+import { hasSuffix } from "../../core/affix";
 import { DOC } from "../../core/doc";
 import { removeNode } from "../../core/dom";
-import { hasSuffix } from "../../core/native";
 import { WIN } from "../../core/win";
 import type { Instance } from "../../instance";
 import {

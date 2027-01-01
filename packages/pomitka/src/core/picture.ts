@@ -1,8 +1,9 @@
+import { hasPrefix } from "./affix";
 import { copyOf } from "./copies";
 import { DOC } from "./doc";
 import { isPicture } from "./el";
 import { holdRechecks } from "./later";
-import { NATIVE_PROMISE, hasPrefix } from "./native";
+import { NATIVE_PROMISE } from "./native";
 import { drawingAt, schemesFollowed, stillAt, stillLoading } from "./pixels";
 import type { Drawing } from "./pixels";
 import { freshPaint } from "./scratch";

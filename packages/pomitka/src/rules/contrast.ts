@@ -1,4 +1,5 @@
 import { buttonText } from "../core/accname";
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { playingOn } from "../core/animated";
 import { WIDGET_ROLES, roleOf } from "../core/aria";
 import { wakeOnLoad, wakeOnShown } from "../core/awaited";
@@ -260,7 +261,7 @@ import {
   valuesOf,
 } from "../core/motion";
 import type { Passage, Shift, Side, State } from "../core/motion";
-import { hasPrefix, hasSuffix, indexed, times } from "../core/native";
+import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import { offstage } from "../core/offstage";
 import type { Sure } from "../core/offstage";
@@ -16839,7 +16840,7 @@ const veiledFailure = (
   const letter = nookedLetter(found, outcome, sample.fg, need);
 
   if (letter !== null) {
-    return replayFailed(el, sample, { ...outcome, ...letter }, ctx) ?? found;
+    return replayFailed(el, sample, { ...outcome, ...letter }, ctx);
   }
 
   if (
@@ -18202,7 +18203,8 @@ const LAZY_SOURCE_NAMES = ["data-image-src", "data-lazy-src", "data-src"];
 const anyOf = (names: readonly string[]): string =>
   names.map((name) => `[${name}]`).join(",");
 
-const LAZY_BOX = '[class*="lazy" i], [uk-img], [data-uk-img], [data-parallax]';
+const LAZY_BOX =
+  '[class*="lazy" i]:not(.lazyloaded), [uk-img], [data-uk-img], [data-parallax]';
 
 const LAZY_FILLS = `:is(${anyOf([...LAZY_FILL_NAMES, ...LAZY_STYLE_NAMES])}, ${LAZY_BOX}):not(audio, embed, iframe, img, script, source, video)`;
 

@@ -1,4 +1,5 @@
 import type { Mark, RuleContext } from "../types";
+import { hasPrefix, hasSuffix } from "./affix";
 import { playingOn } from "./animated";
 import { clipBounds, clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { COLOR_TOKEN, parseColor, piled, tonesIn } from "./color";
@@ -67,7 +68,7 @@ import { CLIPS, PSEUDOS, SCROLLING, SILENT } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
 import { maskClears, maskIsInert } from "./mask";
 import { scrubbed } from "./motion";
-import { hasPrefix, hasSuffix, indexed, times } from "./native";
+import { indexed, times } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   beforeEither,
@@ -97,7 +98,7 @@ import {
   pulsesOf,
   shadowsOf,
 } from "./pulse";
-import { animationsIn } from "./shadow";
+import { ownAnimations } from "./shadow";
 import { outgrown, skippedIn } from "./skipped";
 import { snows } from "./snow";
 import { scalesPaint, wakeOnSwell } from "./swelling";
@@ -1730,7 +1731,7 @@ const targetsIn = (animations: readonly Animation[]): Element[] =>
 
 const movingOf = (index: Index): Set<Element> => {
   index.moving ??= new Set(
-    [DOC.getAnimations(document), ...index.roots.map(animationsIn)].flatMap(
+    [DOC.getAnimations(document), ...index.roots.map(ownAnimations)].flatMap(
       targetsIn
     )
   );
@@ -1755,7 +1756,7 @@ const castingOf = (index: Index): Map<Element, readonly string[]> => {
 };
 
 const noteRoot = (root: ShadowRoot, index: Index): void => {
-  const targets = targetsIn(animationsIn(root));
+  const targets = targetsIn(ownAnimations(root));
 
   index.roots.push(root);
 
@@ -3276,7 +3277,7 @@ const stanceOf = (el: Element, ctx: RuleContext): Stance => {
 };
 
 const animating = (index: Index): boolean =>
-  [DOC.getAnimations(document), ...index.roots.map(animationsIn)].some(
+  [DOC.getAnimations(document), ...index.roots.map(ownAnimations)].some(
     (animations) =>
       animations.some((animation) => animation.playState === "running")
   );

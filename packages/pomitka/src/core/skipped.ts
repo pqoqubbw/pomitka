@@ -1,6 +1,6 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { checkVisibilityOf, flatParentOf } from "./el";
-import { hasPrefix } from "./native";
 import { leadingNumber } from "./number";
 
 const PAINTED = { contentVisibilityAuto: true } as CheckVisibilityOptions;

@@ -113,12 +113,12 @@ export default defineConfig({
           },
           {
             message:
-              "Old pages replace String#startsWith with a version that reads the prefix as a pattern. Use hasPrefix from core/native.ts.",
+              "Old pages replace String#startsWith with a version that reads the prefix as a pattern. Use hasPrefix from core/affix.ts.",
             property: "startsWith",
           },
           {
             message:
-              "Old pages replace String#endsWith. Use hasSuffix from core/native.ts.",
+              "Old pages replace String#endsWith. Use hasSuffix from core/affix.ts.",
             property: "endsWith",
           },
           {

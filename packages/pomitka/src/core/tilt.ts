@@ -1,5 +1,5 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { flatParentOf } from "./el";
-import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 
 type Linear = readonly [number, number, number, number];

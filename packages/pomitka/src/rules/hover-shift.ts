@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import {
   conditionsHold,
   cssIndexOf,
@@ -9,7 +10,6 @@ import type { CssEntry } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { hasOwnText, styleOf } from "../core/dom";
 import { nodeAfter, parentOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,

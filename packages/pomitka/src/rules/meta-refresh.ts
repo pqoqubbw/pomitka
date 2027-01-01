@@ -1,6 +1,6 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { attrOf, closestOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,

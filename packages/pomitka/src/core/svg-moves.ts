@@ -1,9 +1,9 @@
 import type { RuleContext } from "../types";
+import { hasPrefix, hasSuffix } from "./affix";
 import { playingOn } from "./animated";
 import { parentOf } from "./el";
 import { filterSpill } from "./fills";
 import { shiftOf } from "./motion";
-import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 
 type Size = { height: number; width: number };

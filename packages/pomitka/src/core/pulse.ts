@@ -1,3 +1,4 @@
+import { hasPrefix } from "./affix";
 import { playingOn } from "./animated";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
@@ -5,7 +6,7 @@ import { flatSheet, sheetsFor } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { argsOfList, wordsOf } from "./layers";
-import { hasPrefix, indexed, times } from "./native";
+import { indexed, times } from "./native";
 import { leadingNumber } from "./number";
 import { WIN } from "./win";
 

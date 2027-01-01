@@ -1,4 +1,4 @@
-import { hasPrefix, hasSuffix } from "./native";
+import { hasPrefix, hasSuffix } from "./affix";
 
 type Tag = {
   attrs: ReadonlyMap<string, string>;

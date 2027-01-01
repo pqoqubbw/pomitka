@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { playingOn } from "./animated";
 import { tick } from "./clock";
 import { parseColor } from "./color";
@@ -11,7 +12,6 @@ import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import { canClip, escapeOf, holds } from "./holds";
 import { PSEUDOS } from "./keywords";
-import { hasPrefix } from "./native";
 import { paintsAbove } from "./order";
 import { pinsAt } from "./pinned";
 import { signed } from "./sign";

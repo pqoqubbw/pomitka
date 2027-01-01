@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { parseColor } from "./color";
 import { BOXES } from "./keywords";
 import {
@@ -13,7 +14,7 @@ import {
   zeroSized,
 } from "./layers";
 import type { Region } from "./layers";
-import { hasPrefix, hasSuffix, indexed, times } from "./native";
+import { indexed, times } from "./native";
 import { leadingNumber } from "./number";
 
 type Stop = { alpha: number; at: number | null };

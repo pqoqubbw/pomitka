@@ -1,11 +1,11 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { playingOn } from "./animated";
 import { derived, flatSheet, sheetsFor } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { attrOf, flatParentOf, matchesOf } from "./el";
 import { indexIn } from "./epoch";
-import { hasPrefix } from "./native";
 
 type Dimmer = {
   names: readonly string[];

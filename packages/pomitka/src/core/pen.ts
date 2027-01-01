@@ -1,4 +1,4 @@
-import { hasPrefix, hasSuffix } from "./native";
+import { hasPrefix, hasSuffix } from "./affix";
 import { leadingNumber } from "./number";
 import { DATA_URL, soleUrl } from "./pixels";
 import { tagsIn } from "./svg-growth";

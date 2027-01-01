@@ -1,4 +1,4 @@
-import { hasSuffix } from "../../core/native";
+import { hasSuffix } from "../../core/affix";
 import { ELLIPSIS } from "../../core/text";
 import { stripUnsafe } from "../../core/unsafe";
 import { visibleTextOf } from "../../report/markup";

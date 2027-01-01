@@ -1,7 +1,7 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { wholeSeconds } from "../core/number";
 import { code, note } from "../core/sheet";
 import { HTML_NS } from "../core/text";

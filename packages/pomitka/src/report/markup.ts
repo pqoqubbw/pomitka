@@ -1,6 +1,6 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { textOf } from "../core/dom";
-import { hasPrefix } from "../core/native";
 import { truncate } from "../core/text";
 import { stripUnsafe } from "../core/unsafe";
 

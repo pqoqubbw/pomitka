@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { tagOf } from "./dom";
@@ -5,7 +6,7 @@ import { filterSpill, inertFilter, visibleShadow } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
 import { GRADIENTS } from "./keywords";
-import { hasPrefix, hasSuffix, microtask } from "./native";
+import { microtask } from "./native";
 import { leadingNumber } from "./number";
 import { spriteReach } from "./sprite";
 import { ellipseLines, flattenPath } from "./svg-path";

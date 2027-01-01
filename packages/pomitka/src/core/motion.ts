@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix, hasSuffix } from "./affix";
 import { playingOn } from "./animated";
 import { cssIndexOf, keyframesIn } from "./css-index";
 import type { Keyframes } from "./css-index";
@@ -6,12 +7,12 @@ import { DOC } from "./doc";
 import { parentOf } from "./el";
 import { PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { argsOfList, cycled } from "./layers";
-import { hasPrefix, hasSuffix, indexed, times } from "./native";
+import { indexed, times } from "./native";
 import { leadingNumber } from "./number";
 import { pinsAt } from "./pinned";
 import { mayHavePseudos } from "./pseudo";
 import { scopeOf } from "./scope";
-import { animationsIn } from "./shadow";
+import { animationsIn, livingRoot } from "./shadow";
 import { WIN } from "./win";
 
 type Leave = { at: number; source: HTMLElement };
@@ -1308,7 +1309,7 @@ const stageOf = (el: Element): Element => {
   return stage;
 };
 
-const passagesOf = (root: Node): Passage[] => {
+const passagesOf = (root: Document | ShadowRoot): Passage[] => {
   const stages = new Map<Element, Omit<Passage, "box" | "drawing">>();
   const clock = DOC.timeline(document);
 
@@ -1357,7 +1358,7 @@ const passagesOver = (el: Element, ctx: RuleContext): Passage[] => {
   const passages: Passage[] = [];
 
   for (let at: Element | null = el; at !== null;) {
-    const root = scopeOf(at);
+    const root = livingRoot(scopeOf(at));
     const found = known.get(root) ?? passagesOf(root);
 
     known.set(root, found);

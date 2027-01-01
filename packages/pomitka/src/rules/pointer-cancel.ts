@@ -1,6 +1,6 @@
+import { hasPrefix } from "../core/affix";
 import { describe } from "../core/dom";
 import { hasAttrOf, parentOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { code, note, replaced } from "../core/sheet";
 import { navigationOf } from "../live/action";
 import { focusTarget } from "../live/keyboard";

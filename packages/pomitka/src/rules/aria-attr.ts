@@ -1,9 +1,9 @@
 import { accessibleName } from "../core/accname";
+import { hasPrefix } from "../core/affix";
 import { ATTRS } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 

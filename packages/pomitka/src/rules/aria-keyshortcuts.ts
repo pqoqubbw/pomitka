@@ -1,6 +1,6 @@
+import { hasSuffix } from "../core/affix";
 import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
-import { hasSuffix } from "../core/native";
 import { code, note, replaced } from "../core/sheet";
 import type {
   CardCopy,

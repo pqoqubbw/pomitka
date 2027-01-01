@@ -1,9 +1,9 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { nudged } from "./awaited";
 import { attrOf } from "./el";
 import { pageOrigin } from "./here";
 import { holdRechecks } from "./later";
-import { hasPrefix } from "./native";
 import { leadingNumber } from "./number";
 import { fetchedBytes } from "./pixels";
 import { SVG_NS } from "./text";

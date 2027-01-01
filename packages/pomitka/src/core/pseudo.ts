@@ -1,11 +1,11 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { derived, flatSheet } from "./css-rules";
 import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { attrOf, matchesOf, slotOf } from "./el";
 import { indexIn } from "./epoch";
-import { hasPrefix } from "./native";
 
 type Candidate = {
   style: CSSStyleDeclaration;

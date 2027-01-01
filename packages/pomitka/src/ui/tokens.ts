@@ -1,5 +1,5 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
-import { hasPrefix } from "../core/native";
 import { MONO_STACK, SANS_STACK } from "./fonts";
 import { COLOR_DATA, TYPE_CSS } from "./token-data";
 import type { Role } from "./token-data";

@@ -1,4 +1,4 @@
-import { hasPrefix } from "./native";
+import { hasPrefix } from "./affix";
 
 type Fiber = { type: unknown; return: Fiber | null; _debugInfo?: unknown };
 

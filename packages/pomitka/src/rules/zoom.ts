@@ -1,6 +1,6 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { attrOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import { joinedPropsOf, propsOf } from "../core/viewport";

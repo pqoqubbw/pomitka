@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { cssIndexOf } from "../core/css-index";
 import { derived, flatSheet } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -16,7 +17,6 @@ import {
   stubbedAround,
 } from "../core/el";
 import { LAYOUTS, OUT_OF_FLOW, SCROLLING } from "../core/keywords";
-import { hasPrefix, hasSuffix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import type {

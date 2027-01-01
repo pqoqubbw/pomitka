@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import {
   CONTACT_FIELDS,
   CONTACTS,
@@ -11,7 +12,7 @@ import {
 } from "../core/autofill";
 import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
-import { hasPrefix, times } from "../core/native";
+import { times } from "../core/native";
 import { code, note, replaced } from "../core/sheet";
 import { capitalize } from "../core/text";
 import type {

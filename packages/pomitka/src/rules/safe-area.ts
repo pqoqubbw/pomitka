@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import { parseColor } from "../core/color";
 import { pinnedRoots } from "../core/cover";
 import {
@@ -12,7 +13,6 @@ import type { CssEntry, CssIndex } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { describe, styleOf, OPAQUE_OPTIONS } from "../core/dom";
 import { attrOf, checkVisibilityOf, parentOf } from "../core/el";
-import { hasSuffix } from "../core/native";
 import { code, note } from "../core/sheet";
 import { lastViewportContent, propsOf } from "../core/viewport";
 import type {

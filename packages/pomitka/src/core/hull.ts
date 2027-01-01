@@ -1,3 +1,4 @@
+import { hasPrefix } from "./affix";
 import {
   fromLinear,
   luminance,
@@ -22,7 +23,7 @@ import {
   stopsAt,
   wordsOf,
 } from "./layers";
-import { hasPrefix, indexed, times } from "./native";
+import { indexed, times } from "./native";
 import { leadingNumber } from "./number";
 import { thickestIn } from "./pen";
 import { gridOf, toneSamples, windowTone } from "./pixels";

@@ -1,7 +1,7 @@
+import { hasPrefix } from "./core/affix";
 import { DOC } from "./core/doc";
 import { tagOf } from "./core/dom";
 import { holdsReleased } from "./core/later";
-import { hasPrefix } from "./core/native";
 import { ownOf } from "./core/own";
 import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";

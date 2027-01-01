@@ -60,6 +60,10 @@ const ownersById = (root: IdRoot): Map<string, Element[]> =>
 const isIdLookup = (node: Node): node is IdLookup => "getElementById" in node;
 
 const byIdIn = (root: Node, id: string): Element | null => {
+  if (id === "") {
+    return null;
+  }
+
   if (isDocumentNode(root)) {
     return DOC.getElementById(root, id);
   }

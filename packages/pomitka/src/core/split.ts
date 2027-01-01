@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix, hasSuffix } from "./affix";
 import { parseColor } from "./color";
 import { tagOf } from "./dom";
 import {
@@ -12,7 +13,6 @@ import {
   nodeAfter,
   parentOf,
 } from "./el";
-import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 
 const PIECE: ReadonlySet<string> = new Set([

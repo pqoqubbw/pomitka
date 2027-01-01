@@ -1,10 +1,10 @@
+import { hasPrefix } from "./affix";
 import { animates } from "./animated";
 import { DOC } from "./doc";
 import { TOP_LAYER, tagOf } from "./dom";
 import { boxParentOf, flatParentOf, matchesOf, slotOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { CONTAINED } from "./holds";
-import { hasPrefix } from "./native";
 
 type Rank = {
   layer: number;

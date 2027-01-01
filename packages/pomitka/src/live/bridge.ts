@@ -1,5 +1,5 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
-import { hasPrefix } from "../core/native";
 import type { Instance } from "../instance";
 import { countsOf } from "../report/json";
 import { createMemory } from "./gone";

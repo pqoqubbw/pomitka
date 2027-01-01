@@ -1,4 +1,4 @@
-import { hasSuffix } from "./native";
+import { hasSuffix } from "./affix";
 import { leadingNumber } from "./number";
 
 type Region = { x: number; y: number; w: number; h: number };

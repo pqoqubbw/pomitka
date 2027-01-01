@@ -1,5 +1,6 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { shrink } from "./layers";
-import { hasPrefix, hasSuffix, indexed } from "./native";
+import { indexed } from "./native";
 
 type Point = { x: number; y: number };
 

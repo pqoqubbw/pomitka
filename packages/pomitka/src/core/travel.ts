@@ -1,4 +1,4 @@
-import { hasSuffix } from "./native";
+import { hasSuffix } from "./affix";
 import { WIN } from "./win";
 
 type Box = { width: number; height: number; font: number; root: number };

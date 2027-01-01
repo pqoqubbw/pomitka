@@ -1,9 +1,9 @@
+import { hasPrefix } from "../core/affix";
 import { WHITE, parseColor, toHex } from "../core/color";
 import type { Rgba } from "../core/color";
 import { cssIndexOf, matchingIn, prepareCss, viewOf } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { replaced } from "../core/sheet";
 import { SVG_NS } from "../core/text";
 import type {

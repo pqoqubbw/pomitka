@@ -1,8 +1,8 @@
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { isAriaHidden, isInert, isInvisible, textOf } from "../core/dom";
 import { attrOf, flatParentOf } from "../core/el";
 import { escapeOf, holds } from "../core/holds";
-import { hasPrefix, hasSuffix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { bySelector } from "../core/selector";
 import { ELLIPSIS } from "../core/text";

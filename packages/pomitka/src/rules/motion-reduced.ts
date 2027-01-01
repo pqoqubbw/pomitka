@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import {
   conditionsHold,
   cssIndexOf,
@@ -10,7 +11,7 @@ import {
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
 import { styleOf, textOf } from "../core/dom";
 import { REDUCE_QUERY } from "../core/keywords";
-import { hasPrefix, indexed } from "../core/native";
+import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code } from "../core/sheet";
 import {

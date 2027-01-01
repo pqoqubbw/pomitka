@@ -1,4 +1,4 @@
-import { hasPrefix, hasSuffix } from "../../core/native";
+import { hasPrefix, hasSuffix } from "../../core/affix";
 import { WIN } from "../../core/win";
 import { BADGE, BADGE_EDGE, BADGE_STACK } from "../metrics";
 import type { Corner } from "./types";

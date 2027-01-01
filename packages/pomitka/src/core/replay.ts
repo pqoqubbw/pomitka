@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix, hasSuffix } from "./affix";
 import { playingOn } from "./animated";
 import { nudged, wakeOnLoad, wakeOnShown } from "./awaited";
 import { backdropIn, rangeIn, stripIn } from "./backdrop";
@@ -110,7 +111,7 @@ import {
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
-import { NATIVE_PROMISE, hasPrefix, hasSuffix, indexed, times } from "./native";
+import { NATIVE_PROMISE, indexed, times } from "./native";
 import { leadingNumber } from "./number";
 import type { Fore, Painter } from "./order";
 import {

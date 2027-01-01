@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import {
   conditionsHold,
   cssIndexOf,
@@ -9,7 +10,6 @@ import {
 import type { CssEntry, State } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { nextSiblingOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import { truncate } from "../core/text";
 import type {

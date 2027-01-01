@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -15,7 +16,6 @@ import {
   rootNodeOf,
   slotOf,
 } from "../core/el";
-import { hasSuffix } from "../core/native";
 import { precedes } from "../core/order";
 import { foundAcross, selectIn } from "../core/roots";
 import { code, note } from "../core/sheet";

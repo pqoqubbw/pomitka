@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { parseColor } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
@@ -6,7 +7,6 @@ import { inertFilter } from "./fills";
 import { opaqueGradient } from "./hull";
 import { PSEUDOS, SIDES } from "./keywords";
 import { contextOf, fontOf } from "./meter";
-import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 import { MEDIA, commonOf, paintsBefore, paintsBetween } from "./order";
 

@@ -1,4 +1,5 @@
 import { inTreeOrder } from "../core/accname";
+import { hasPrefix } from "../core/affix";
 import { prepareCss } from "../core/css-index";
 import { derived, flatSheet } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -12,7 +13,6 @@ import {
 } from "../core/dom";
 import { isStubbed, matchesOf, parentOf } from "../core/el";
 import { OUT_OF_FLOW, LAYOUTS } from "../core/keywords";
-import { hasPrefix } from "../core/native";
 import { note } from "../core/sheet";
 import type {
   CardCopy,

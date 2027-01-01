@@ -7,7 +7,7 @@ import { ensureService, reachable } from "./cli/live/reader";
 import { PROJECT_PATH, projectOfRoot } from "./cli/project";
 import type { Project } from "./cli/project";
 import { NOTHING, isRecord, parseJson } from "./cli/util";
-import { hasPrefix } from "./core/native";
+import { hasPrefix } from "./core/affix";
 import { isLoopbackOrigin, MAX_ID, MAX_LINE, MAX_TABS } from "./live/wire";
 
 type Client = {

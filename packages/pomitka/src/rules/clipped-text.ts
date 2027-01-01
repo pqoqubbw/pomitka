@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -19,7 +20,6 @@ import {
 import { reachOfPseudo } from "../core/fills";
 import { CLIPS, SCROLLING } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
-import { hasPrefix, hasSuffix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { isolates } from "../core/order";
 import { mayHavePseudos } from "../core/pseudo";

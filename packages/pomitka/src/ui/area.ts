@@ -1,9 +1,9 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { checkVisibilityOf } from "../core/el";
 import { paintsBox } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
-import { hasPrefix } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { standInOf } from "../core/stand-in";
 import type { Issue } from "../types";

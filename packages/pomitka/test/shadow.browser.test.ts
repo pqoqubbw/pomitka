@@ -61,7 +61,11 @@ describe("shadow dom", () => {
       `<p style="color: rgb(187, 187, 187); background: rgb(255, 255, 255)">Search results</p>
       <span id="label">Close</span>
       <button aria-labelledby="label"></button>
-      <button></button>`
+      <button><svg width="20" height="20"><use href="#"></use></svg></button>
+      <div style="position: relative; width: 200px; height: 60px; background: #fff">
+        <svg style="position: absolute; inset: 0" width="200" height="60"><use href="#"></use><rect width="100" height="60" fill="#000"></rect></svg>
+        <p style="position: relative; color: #999">Words here to read</p>
+      </div>`
     );
     const errors: string[] = [];
 
@@ -78,7 +82,7 @@ describe("shadow dom", () => {
     await instance.settled();
 
     expect([summary(instance.issues()), errors]).toStrictEqual([
-      ["contrast:certain", "name:certain"],
+      ["contrast:certain", "contrast:review", "name:certain"],
       [],
     ]);
   });

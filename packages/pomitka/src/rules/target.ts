@@ -1,4 +1,5 @@
 import { accessibleName, labelsOf } from "../core/accname";
+import { hasPrefix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import {
   coverHolds,
@@ -43,7 +44,6 @@ import { canClip, escapeOf, holds, holdsAbsolute } from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS, PSEUDOS } from "../core/keywords";
 import { recheckLater, remeasureLater } from "../core/later";
-import { hasPrefix } from "../core/native";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { paintsBefore } from "../core/order";
 import { mayHavePseudos } from "../core/pseudo";

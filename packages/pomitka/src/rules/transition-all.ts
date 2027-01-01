@@ -1,8 +1,8 @@
+import { hasPrefix } from "../core/affix";
 import { cssIndexOf, matchingIn, viewOf } from "../core/css-index";
 import type { CssEntry } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
-import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import {
   listOf,

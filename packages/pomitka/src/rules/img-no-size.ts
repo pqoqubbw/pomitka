@@ -1,7 +1,7 @@
+import { hasPrefix } from "../core/affix";
 import { styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { OUT_OF_FLOW } from "../core/keywords";
-import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Rule } from "../types";
 

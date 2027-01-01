@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasSuffix } from "./affix";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { attrOf, loadFrom } from "./el";
@@ -7,7 +8,7 @@ import { askFor } from "./fetch";
 import { pageOrigin } from "./here";
 import { URL_ONLY } from "./keywords";
 import { argsOfList } from "./layers";
-import { NATIVE_PROMISE, hasSuffix } from "./native";
+import { NATIVE_PROMISE } from "./native";
 import { filterGrowth } from "./svg-growth";
 import { SVG_NS, HTML_NS } from "./text";
 

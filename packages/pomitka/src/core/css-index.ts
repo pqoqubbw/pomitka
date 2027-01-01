@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import {
   derived,
   drain,
@@ -10,7 +11,6 @@ import {
 import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
 import { parentOf, attrOf, matchesOf, isDocumentNode } from "./el";
-import { hasPrefix } from "./native";
 import { isImitated, sheetsInside } from "./shadow";
 
 type Condition = { kind: "media" | "supports" | "other"; text: string };

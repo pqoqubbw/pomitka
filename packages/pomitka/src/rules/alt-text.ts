@@ -1,8 +1,8 @@
+import { hasPrefix } from "../core/affix";
 import { declaredRole } from "../core/aria";
 import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { PRESENTATIONAL } from "../core/keywords";
-import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 

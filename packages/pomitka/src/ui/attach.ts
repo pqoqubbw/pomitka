@@ -1,7 +1,8 @@
+import { hasPrefix } from "../core/affix";
 import { luminance, parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
-import { hasPrefix, microtask } from "../core/native";
+import { microtask } from "../core/native";
 import { undoZoom } from "../core/zoom";
 import type { Instance } from "../instance";
 import { detachNothing } from "../noop";

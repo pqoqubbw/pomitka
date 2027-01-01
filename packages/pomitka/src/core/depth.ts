@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { boxParentOf } from "./el";
@@ -5,7 +6,6 @@ import { sliceIn } from "./epoch";
 import { CONTAINED } from "./holds";
 import { SCROLLING } from "./keywords";
 import { positionOf, wordsOf } from "./layers";
-import { hasPrefix, hasSuffix } from "./native";
 import { leadingNumber } from "./number";
 import { WIN } from "./win";
 

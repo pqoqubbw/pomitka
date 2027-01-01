@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import {
@@ -16,7 +17,6 @@ import {
 } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { SCROLLING } from "../core/keywords";
-import { hasPrefix } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,

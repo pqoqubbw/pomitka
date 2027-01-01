@@ -1,4 +1,5 @@
-import { hasSuffix, indexed } from "./native";
+import { hasSuffix } from "./affix";
+import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { freshPaint } from "./scratch";
 

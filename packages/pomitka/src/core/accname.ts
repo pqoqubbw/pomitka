@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { NAME_FROM_CONTENT, roleOf } from "./aria";
 import { contentText } from "./css-content";
 import { DOC } from "./doc";
@@ -19,7 +20,6 @@ import {
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { byIdIn, ownersById, reflectedOf } from "./ids";
 import { HUMAN_TEXT } from "./keywords";
-import { hasPrefix } from "./native";
 import { placeholderOf } from "./placeholder";
 import { spritePart, spritesLoad } from "./sprite";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
