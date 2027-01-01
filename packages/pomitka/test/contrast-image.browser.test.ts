@@ -67,20 +67,8 @@ const apngUrl = async (): Promise<string> => {
   return blobUrl([header, actl, png.subarray(33)], "image/png");
 };
 
-const animatedWebpUrl = (): string => {
-  const bytes = new Uint8Array(30);
-
-  const ascii = (text: string, at: number): void => {
-    bytes.set(new TextEncoder().encode(text), at);
-  };
-
-  ascii("RIFF", 0);
-  ascii("WEBP", 8);
-  ascii("VP8X", 12);
-  bytes[20] = 2;
-
-  return blobUrl([bytes], "image/webp");
-};
+const MOVING_WEBP =
+  "data:image/webp;base64,UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAQAAAQAAQU5JTQYAAAD/////AABBTk1GJgAAAAAAAAAAAAEAAAEAAPQBAAJWUDhMDgAAAC8BQAAABxAR/Q9ERP8DQU5NRioAAAAAAAAAAAABAAABAAD0AQAAVlA4TBEAAAAvAUAAAAfQ/va3v/+BiOh/AAA=";
 
 const MOVING_GIF =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7";
@@ -203,7 +191,7 @@ describe("contrast on background images", () => {
     ],
     ["a gif with two frames", () => MOVING_GIF, ""],
     ["an animated png", apngUrl, ""],
-    ["an animated webp", animatedWebpUrl, ""],
+    ["an animated webp", () => MOVING_WEBP, ""],
   ])("does not read %s", async (_, url, size) => {
     expect(verdict(await check(onBody(await url(), size)))).toBe("review");
   });

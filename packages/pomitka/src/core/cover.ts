@@ -1,7 +1,7 @@
 import type { Mark, RuleContext } from "../types";
 import { playingOn } from "./animated";
 import { clipBounds, clipRects, clipShare, clipsAway, insetRect } from "./clip";
-import { parseColor, piled, tonesIn } from "./color";
+import { COLOR_TOKEN, parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { hidesBack } from "./depth";
 import { DOC } from "./doc";
@@ -114,6 +114,7 @@ type Painter = {
   order: number;
   style: CSSStyleDeclaration;
   text: boolean;
+  hosts?: boolean;
   shadow: boolean;
   fore: boolean;
   spill: Tones | undefined;
@@ -452,6 +453,14 @@ const paintedPseudos = (el: Element): CSSStyleDeclaration[] =>
       boxPaints(p) &&
       !unseen(p)
   );
+
+const addsPseudo = (el: Element): boolean =>
+  paintedPseudos(el).length > 0 ||
+  PSEUDOS.some((pseudo) => {
+    const { content, display } = getComputedStyle(el, pseudo);
+
+    return display !== "none" && !["none", "normal", '""'].includes(content);
+  });
 
 const drawnPseudo = (el: Element): boolean =>
   paintedPseudos(el).some((p) => FREE.has(p.position));
@@ -2127,6 +2136,81 @@ const cornerIn = (
   return { x: left, y: top };
 };
 
+const TEXT_SHADE_SPILL = 2;
+
+const SHADE_LENGTH = /-?[\d.]+(?:e[+-]?\d+)?px/gu;
+
+const shadeReach = (textShadow: string): Box | null => {
+  const reach = { bottom: 0, left: 0, right: 0, top: 0 };
+
+  for (const part of textShadow.split(SHADOW_SPLIT)) {
+    if (visibleShadow(part)) {
+      const [x, y, blur = 0] = (
+        part.replace(COLOR_TOKEN, "").match(SHADE_LENGTH) ?? []
+      ).map(leadingNumber);
+
+      if (x === undefined || y === undefined) {
+        return null;
+      }
+
+      const spill = blur * TEXT_SHADE_SPILL;
+
+      reach.bottom = Math.max(reach.bottom, spill + y);
+      reach.left = Math.max(reach.left, spill - x);
+      reach.right = Math.max(reach.right, spill + x);
+      reach.top = Math.max(reach.top, spill - y);
+    }
+  }
+
+  return reach;
+};
+
+const drawnToScale = (el: Element): boolean =>
+  el instanceof HTMLElement &&
+  Math.abs(el.getBoundingClientRect().width - el.offsetWidth) <= 1 &&
+  steadyBox(el);
+
+const shadedText = (el: Element, s: CSSStyleDeclaration): boolean =>
+  !visibleShadow(s.textShadow) ||
+  (shadeReach(s.textShadow) !== null && drawnToScale(el));
+
+const wordRects = (el: Element): DOMRect[] => {
+  const range = DOC.createRange(el.ownerDocument);
+  const rects: DOMRect[] = [];
+
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
+    const value =
+      node.nodeType === Node.TEXT_NODE ? (node.nodeValue ?? "") : "";
+
+    if (NON_SPACE.test(value)) {
+      range.setStart(node, value.length - value.trimStart().length);
+      range.setEnd(node, value.trimEnd().length);
+      rects.push(...range.getClientRects());
+    }
+  }
+
+  return rects;
+};
+
+const paintedRects = (
+  el: Element,
+  { textShadow }: CSSStyleDeclaration
+): DOMRect[] => {
+  const reach = visibleShadow(textShadow) ? shadeReach(textShadow) : null;
+
+  return reach === null
+    ? textRects(el)
+    : wordRects(el).map(
+        ({ height, left, top, width }) =>
+          new DOMRect(
+            left - reach.left,
+            top - reach.top,
+            width + reach.left + reach.right,
+            height + reach.top + reach.bottom
+          )
+      );
+};
+
 const addPaint = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -2136,11 +2220,7 @@ const addPaint = (
   ctx: RuleContext
 ): void => {
   const own = ownText(el);
-  const text =
-    own &&
-    !visibleShadow(s.textShadow) &&
-    !mayHavePseudos(el, ctx) &&
-    !paintsBox(el, s, ctx);
+  const text = own && !paintsBox(el, s, ctx) && shadedText(el, s);
   const whole = own || paintsBox(el, s, ctx);
 
   const frames = castingOf(index).get(el) ?? [];
@@ -3766,15 +3846,21 @@ const movedOff = (
   );
 };
 
+const hostsPseudo = (painter: Painter, ctx: RuleContext): boolean => {
+  painter.hosts ??= mayHavePseudos(painter.el, ctx) && addsPseudo(painter.el);
+
+  return painter.hosts;
+};
+
 const glyphsMeet = (painter: Painter, region: Box, query: Query): boolean => {
-  if (!painter.text) {
+  if (!painter.text || hostsPseudo(painter, query.ctx)) {
     return !movedOff(painter, region, query.ctx);
   }
 
   let glyphs = query.glyphs.get(painter);
 
   if (glyphs === undefined) {
-    glyphs = textRects(painter.el).map((rect) =>
+    glyphs = paintedRects(painter.el, painter.style).map((rect) =>
       inIsland(rect, painter.island, query.ctx)
     );
 
@@ -4416,7 +4502,7 @@ const roomAround = (pin: Pinned): Box => {
   };
 };
 
-type Spread = { boxes: Box[]; loose: Box | null };
+type Spread = { boxes: Box[]; casts: Box[]; loose: Box | null };
 
 const FRAMES: ReadonlySet<string> = new Set(["auto", "hidden", "scroll"]);
 
@@ -4469,6 +4555,20 @@ const framedBy = (
     : [frame, ...free.map(({ box }) => box)];
 };
 
+const pinCasts = ({ el }: Pinned): Box[] => {
+  const s = getComputedStyle(el);
+
+  if (isGhost(s) && !risesOnScroll(el, s)) {
+    return [];
+  }
+
+  const clip = ownClip(el, s, s.display === "inline");
+
+  return castBands(el, s, el.getBoundingClientRect(), s.boxShadow).map((box) =>
+    boxOf(cutTo(box, clip))
+  );
+};
+
 const boxesIn = (
   pin: Pinned,
   index: Index,
@@ -4484,7 +4584,6 @@ const boxesIn = (
       : [
           ...(paints(pin.el, s, ctx) ? [rect] : []),
           ...flungFrom(pin.el, ctx),
-          ...castBands(pin.el, s, rect, s.boxShadow),
           ...(mayHavePseudos(pin.el, ctx)
             ? pseudoHalos(pin.el).flatMap(haloBounds)
             : []),
@@ -4499,6 +4598,7 @@ const boxesIn = (
     .filter(
       (painter) =>
         !empty(painter.box) &&
+        !(painter.shadow && painter.el === pin.el) &&
         (!ghostOf(painter, index, seen) ||
           movers.some((target) => target.contains(painter.el)))
     )
@@ -4544,7 +4644,7 @@ const reachIn = (
     }
   }
 
-  const reach = { boxes, loose };
+  const reach = { boxes, casts: pinCasts(pin), loose };
 
   cache.set(pin.el, reach);
 
@@ -4552,10 +4652,10 @@ const reachIn = (
 };
 
 const touches = (
-  { boxes, loose }: Spread,
+  { boxes, casts, loose }: Spread,
   hits: (box: Box) => boolean
 ): boolean => {
-  if (boxes.some(hits)) {
+  if (boxes.some(hits) || casts.some(hits)) {
     return true;
   }
 
@@ -5312,6 +5412,32 @@ const sharedBox = (box: Box, band: Box): Box | null => {
   return left < right && top < bottom ? { bottom, left, right, top } : null;
 };
 
+const shadeAt = (
+  pin: Pinned,
+  swept: Box | null,
+  { boxes, casts, loose }: Spread
+): DOMRect | null => {
+  if (
+    swept === null ||
+    loose !== null ||
+    boxes.some((box) => meets(box, swept)) ||
+    meets(boxOf(pin.el.getBoundingClientRect()), swept)
+  ) {
+    return null;
+  }
+
+  const met = casts.flatMap((box) => sharedBox(box, swept) ?? []);
+
+  return met.length === 0
+    ? null
+    : rectOfBox({
+        bottom: Math.max(...met.map((box) => box.bottom)),
+        left: Math.min(...met.map((box) => box.left)),
+        right: Math.max(...met.map((box) => box.right)),
+        top: Math.min(...met.map((box) => box.top)),
+      });
+};
+
 const meetAt = (
   pin: Pinned,
   band: Box | null,
@@ -5532,10 +5658,18 @@ const bare = (
   { at, band, deep, rest, rooted, swept }: Bared,
   ctx: RuleContext
 ): boolean => {
-  if (
-    harmless === null ||
-    !harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at)
-  ) {
+  if (harmless === null) {
+    return false;
+  }
+
+  const style = getComputedStyle(pin.el);
+  const shade = shadeAt(pin, swept, reachIn(pin, index, seen, ctx));
+
+  if (shade !== null) {
+    return harmless(pin.el, style, true, false, undefined, shade);
+  }
+
+  if (!harmless(pin.el, style, false, false, undefined, at)) {
     return false;
   }
 
@@ -5913,7 +6047,11 @@ const trackOf = (
   const track = block.getBoundingClientRect();
   const { left, marginBottom, marginTop, right } = getComputedStyle(pin.el);
   const aside = left === "auto" && right === "auto" ? own : track;
-  const boxes = [boxOf(own), ...boxesIn(pin, index, seen, ctx)];
+  const boxes = [
+    boxOf(own),
+    ...pinCasts(pin),
+    ...boxesIn(pin, index, seen, ctx),
+  ];
 
   return {
     bottom:

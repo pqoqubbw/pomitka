@@ -58,6 +58,7 @@ import {
   underOthers,
   upright,
   veiled,
+  viewFixed,
   viewportFlow,
   lazyBoxes,
 } from "../core/cover";
@@ -332,6 +333,7 @@ import { note } from "../core/sheet";
 import {
   boxHolds,
   boxless,
+  growsFreely,
   outgrown,
   resizes,
   skippedIn,
@@ -9442,12 +9444,39 @@ const sunkUnder = (node: Element, floor: Element): boolean => {
   return below;
 };
 
+type Fallen = { caps: readonly number[] | null; soft: boolean };
+
+const SOFT_BLUR = 24;
+
+const oneShade = (tones: readonly Rgba[]): boolean =>
+  tones.length > 0 &&
+  tones.every((tone) =>
+    CHANNELS.every((channel) => tone[channel] === tones[0]?.[channel])
+  );
+
+const inStep = (
+  texts: readonly Rgba[],
+  backs: readonly Rgba[],
+  need: number
+): boolean | null => {
+  const held = new Set(
+    texts
+      .slice(1)
+      .map((_, at) =>
+        holdsAll(texts.slice(at, at + 2), backs.slice(at, at + 2), need)
+      )
+  );
+  const [first = null] = held;
+
+  return held.size === 1 ? first : null;
+};
+
 const shadowHolds = (
   node: Element,
   judge: Judge,
   tones: Tones,
   alpha: number,
-  caps: readonly number[] | null = null
+  { caps = null, soft = false }: Partial<Fallen> = {}
 ): boolean => {
   const { el, fails, fg, floor, need } = judge;
   const above = paintsAbove(node, el);
@@ -9481,7 +9510,14 @@ const shadowHolds = (
   const texts = above
     ? BLUR_STEPS.map((step) => shade(ink, step))
     : backs.map((back) => (fg.a < 1 ? onto(fg, back) : fg));
-  const holds = holdsAll(texts, backs, need);
+  const apart = holdsAll(texts, backs, need);
+  const holds =
+    apart === null &&
+    above &&
+    soft &&
+    oneShade(tones.filter((tone) => tone.a > 0))
+      ? inStep(texts, backs, need)
+      : apart;
 
   return fails ? holds === false : holds === true;
 };
@@ -10091,12 +10127,6 @@ const spillRange = (judge: Judge, tones: readonly Rgba[]): boolean | null => {
     need
   );
 };
-
-const oneShade = (tones: readonly Rgba[]): boolean =>
-  tones.length > 0 &&
-  tones.every((tone) =>
-    CHANNELS.every((channel) => tone[channel] === tones[0]?.[channel])
-  );
 
 const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
   const { el, fails, floor } = judge;
@@ -11130,7 +11160,7 @@ type Beside = {
   spill: Parameters<Harmless>[4];
 };
 
-type Shaded = { caps: number[] | null; tones: (Rgba[] | null)[] };
+type Shaded = Fallen & { tones: (Rgba[] | null)[] };
 
 const HAIR_REACH = 1.5;
 
@@ -11180,6 +11210,11 @@ const shadedBy = (
       caps === null || inner.length === 0
         ? caps
         : [...caps, ...inner.map(() => 1)],
+    soft:
+      inner.length === 0 &&
+      drops.every(
+        ({ blur }, index) => blur >= SOFT_BLUR || outer[0]?.[index]?.a === 0
+      ),
     tones: outer.map((tones) => tones && [...tones, ...inner]),
   };
 };
@@ -11246,7 +11281,7 @@ const besideHolds = (
     return fillHolds(node, style, judge, { away, ctx, murky });
   }
 
-  const { caps, tones } = shadedBy(
+  const { tones, ...cast } = shadedBy(
     node,
     style,
     { at, el: judge.el, text: judge.text },
@@ -11257,7 +11292,7 @@ const besideHolds = (
 
   return (
     halo !== null &&
-    tones.every((tone) => shadowHolds(node, judge, tone, alpha, caps)) &&
+    tones.every((tone) => shadowHolds(node, judge, tone, alpha, cast)) &&
     (halo.length === 0 || shadowHolds(node, judge, halo.flat(), alpha))
   );
 };
@@ -19319,14 +19354,14 @@ const ownFloor = (
   rect: DOMRect,
   section: Element,
   ctx: RuleContext
-): boolean => {
-  let hasFloor = false;
+): Element | null => {
+  let floor: Element | null = null;
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     if (at === section) {
-      return (
-        (hasFloor || readLayer(at, ctx).bg.a >= 1) && !layeredIn(section, ctx)
-      );
+      floor ??= readLayer(at, ctx).bg.a >= 1 ? at : null;
+
+      return layeredIn(section, ctx) ? null : floor;
     }
 
     if (boxless(at)) {
@@ -19334,13 +19369,13 @@ const ownFloor = (
     }
 
     if (!boxHolds(rectOf(at, ctx), rect)) {
-      return false;
+      return null;
     }
 
-    hasFloor ||= readLayer(at, ctx).bg.a >= 1;
+    floor ??= readLayer(at, ctx).bg.a >= 1 ? at : null;
   }
 
-  return false;
+  return null;
 };
 
 const picturesOf = (el: Element, ctx: RuleContext): Element[] => {
@@ -19632,6 +19667,24 @@ type Later = { beside: boolean; sections: readonly Element[] };
 
 const NOT_LATER: Later = { beside: false, sections: [] };
 
+const setsInset = (el: Element): boolean =>
+  typeof el.computedStyleMap === "function" &&
+  ["top", "bottom"].some(
+    (side) => String(el.computedStyleMap().get(side)) !== "auto"
+  );
+
+const fixedApart = (el: Element, sections: readonly Element[]): boolean => {
+  const pin = pinHolder(el);
+
+  return (
+    pin !== null &&
+    getComputedStyle(pin).position === "fixed" &&
+    viewFixed(pin) &&
+    setsInset(pin) &&
+    !sections.some((section) => holdsFlat(pin, section))
+  );
+};
+
 const movedBy = (el: Element, ctx: RuleContext): Later => {
   const unlaid = unlaidIn(ctx).filter((section) => !holdsFlat(section, el));
 
@@ -19644,11 +19697,16 @@ const movedBy = (el: Element, ctx: RuleContext): Later => {
     [...strays, blocker, ground?.node ?? null].filter((node) => node !== null)
   );
   const beside = layersOver(el, ctx);
+  const apart = fixedApart(el, unlaid);
 
   for (const node of painters) {
     const shared = sharedWith(el, node);
 
-    if (shared !== null && !steadyUnder(node, shared, ctx)) {
+    if (
+      shared !== null &&
+      !(apart && fixedApart(node, unlaid)) &&
+      !steadyUnder(node, shared, ctx)
+    ) {
       beside.push(shared);
     }
   }
@@ -20094,16 +20152,64 @@ const tuckedAway = (el: Element, ctx: RuleContext): boolean => {
   return true;
 };
 
+const provenLaid = (
+  el: Element,
+  found: Finding,
+  ctx: RuleContext
+): Finding | null => {
+  const later = movedBy(el, ctx);
+
+  if (later.sections.length > 0 && (later.beside || !failsAnywhere(el, ctx))) {
+    for (const section of later.sections) {
+      wakeOnShown(section, el, ctx);
+    }
+
+    return asked(found);
+  }
+
+  const pusher = pusherOf(el, ctx);
+
+  if (pusher !== null && !failsAnywhere(el, ctx)) {
+    wakeOnLoad(pusher, el, ctx);
+
+    return { ...found, reason: GROWTH_REASON, tier: "review" };
+  }
+
+  const holder = unlaidFill(el, ctx);
+
+  if (holder !== null) {
+    wakeOnShown(holder, el, ctx);
+
+    return asked(found);
+  }
+
+  if (awaitsFore(el, ctx)) {
+    LAST.held = heldForFore(el, ctx);
+
+    return LAST.held
+      ? null
+      : { ...found, reason: MEDIA_REASON, tier: "review" };
+  }
+
+  if (stillAsked(el, found, ctx)) {
+    return { ...found, reason: SLOT_REASON, tier: "review" };
+  }
+
+  return meetsLater(el, ctx)
+    ? { ...found, reason: COVERED_REASON, tier: "review" }
+    : found;
+};
+
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   letGo(el, ctx);
 
   const unlaid = outgrown(el, () => rectOf(el, ctx), ctx);
 
-  if (unlaid === null) {
-    LAST.blocker = null;
-    LAST.ground = null;
-    LAST.strays = new Set();
+  LAST.blocker = null;
+  LAST.ground = null;
+  LAST.strays = new Set();
 
+  if (unlaid === null) {
     const found = checkNow(el, ctx);
 
     if (found?.tier !== "certain") {
@@ -20112,66 +20218,29 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
         : found;
     }
 
-    const later = movedBy(el, ctx);
-
-    if (
-      later.sections.length > 0 &&
-      (later.beside || !failsAnywhere(el, ctx))
-    ) {
-      for (const section of later.sections) {
-        wakeOnShown(section, el, ctx);
-      }
-
-      return asked(found);
-    }
-
-    const pusher = pusherOf(el, ctx);
-
-    if (pusher !== null && !failsAnywhere(el, ctx)) {
-      wakeOnLoad(pusher, el, ctx);
-
-      return { ...found, reason: GROWTH_REASON, tier: "review" };
-    }
-
-    const holder = unlaidFill(el, ctx);
-
-    if (holder !== null) {
-      wakeOnShown(holder, el, ctx);
-
-      return asked(found);
-    }
-
-    if (awaitsFore(el, ctx)) {
-      LAST.held = heldForFore(el, ctx);
-
-      return LAST.held
-        ? null
-        : { ...found, reason: MEDIA_REASON, tier: "review" };
-    }
-
-    if (stillAsked(el, found, ctx)) {
-      return { ...found, reason: SLOT_REASON, tier: "review" };
-    }
-
-    return meetsLater(el, ctx)
-      ? { ...found, reason: COVERED_REASON, tier: "review" }
-      : found;
+    return provenLaid(el, found, ctx);
   }
 
   const { rect, section } = unlaid;
+  const floor = ownFloor(el, rect, section, ctx);
 
   try {
-    if (ownFloor(el, rect, section, ctx)) {
-      GROWN.now = { rect, section, text: el };
-    } else {
+    if (floor === null) {
       LAZY_TEXT.now = { rect, section: null, text: el };
+    } else {
+      GROWN.now = { rect, section, text: el };
     }
 
     const found = checkNow(el, ctx);
 
     dropFrom(homedOf(ctx), el);
 
-    return asked(found);
+    return found?.tier === "certain" &&
+      floor !== null &&
+      floor !== section &&
+      growsFreely(section)
+      ? provenLaid(el, found, ctx)
+      : asked(found);
   } finally {
     GROWN.now = null;
     LAZY_TEXT.now = null;

@@ -1843,15 +1843,48 @@ const wakeStill = (url: string): void => {
   }
 };
 
+const NOTHING_DRAWN: Drawing = {
+  blur: 0,
+  dark: null,
+  data: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG_NS}" width="1" height="1"></svg>`)}`,
+  sides: [1, 1],
+  strength: 0,
+  tones: ANY_SHADE,
+  view: null,
+};
+
+const failsToLoad = async (url: string): Promise<boolean> =>
+  await new NATIVE_PROMISE<boolean>((resolve) => {
+    const img = DOC.createTag(document, "img");
+
+    img.addEventListener("load", () => {
+      resolve(false);
+    });
+
+    img.addEventListener("error", () => {
+      resolve(true);
+    });
+
+    setTimeout(() => {
+      resolve(false);
+    }, LATE);
+
+    loadFrom(img, url);
+  });
+
 const loadStill = async (url: string, key: string): Promise<void> => {
   await copiedFor(url, key);
 
   const bytes = await bytesOf(url, AS_IMAGE).catch(() => null);
   const kind = bytes === null ? null : kindOf(bytes);
-  const drawing =
+  const drawn =
     bytes === null || kind === "raster" || !(await nested())
       ? null
       : await sizedDrawing(bytes).catch(() => null);
+  const drawing =
+    kind === null && drawn === null && (await failsToLoad(url))
+      ? NOTHING_DRAWN
+      : drawn;
 
   if (drawing !== null && drawing.dark !== null) {
     await askScheme();
@@ -1887,6 +1920,8 @@ const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 const drawingAt = (url: string): Drawing | null | undefined =>
   stillAt(url) === undefined ? undefined : DRAWINGS.get(url);
 
+const neverDrawn = (url: string): boolean => drawingAt(url) === NOTHING_DRAWN;
+
 const vectorAt = (url: string): Drawing | null => {
   const drawing = drawingAt(url);
 
@@ -1899,6 +1934,7 @@ export type { Drawing, Grid, Natural };
 export {
   askAnew,
   drawingAt,
+  neverDrawn,
   fetchedBytes,
   gridOf,
   imagesLoading,

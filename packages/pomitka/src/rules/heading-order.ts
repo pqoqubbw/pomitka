@@ -1,3 +1,4 @@
+import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, isRendered, isUnexposed, textOf } from "../core/dom";
 import { closestOf, hasAttrOf } from "../core/el";
@@ -26,7 +27,8 @@ const counts = (el: Element, ctx: RuleContext): boolean =>
   roleOf(el) === "heading" &&
   !ctx.isOwn(el) &&
   !isUnexposed(el) &&
-  isRendered(el);
+  isRendered(el) &&
+  accessibleName(el).name !== "";
 
 const check = (root: Element, ctx: RuleContext): Finding[] => {
   const last = new Map<Element | typeof PAGE, number>();
