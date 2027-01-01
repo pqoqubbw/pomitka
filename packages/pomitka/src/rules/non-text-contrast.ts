@@ -2840,6 +2840,8 @@ const paintsNothing = (node: Element, style: CSSStyleDeclaration): boolean =>
   node.shadowRoot === null &&
   !CONTROLS.has(tagOf(node));
 
+type Backing = { back: Rgba; ground: Rgba | null; visual: Element };
+
 const paintsAlike = (
   {
     el,
@@ -2848,23 +2850,30 @@ const paintsAlike = (
     style,
   }: { el: Element; node: Element; rect: DOMRect; style: CSSStyleDeclaration },
   bg: { outOfGamut: boolean; rgba: Rgba },
-  back: Rgba,
+  { back, ground, visual }: Backing,
   away: boolean
 ): boolean => {
   const clear = bg.rgba.a === 0 && !away;
+  const behind =
+    ground !== null &&
+    !holdsFlat(visual, node) &&
+    !paintsAbove(node, visual) &&
+    sameColor(bg.rgba, ground);
 
   return (
     (clear && paintsNothing(node, style)) ||
     (insideBorders(node, style, rect) &&
       (clear ||
-        (!bg.outOfGamut && sameColor(bg.rgba, back) && !paintsAbove(node, el))))
+        (!bg.outOfGamut &&
+          (behind || sameColor(bg.rgba, back)) &&
+          !paintsAbove(node, el))))
   );
 };
 
 const sameBackUnder =
   (
     el: Element,
-    back: Rgba,
+    backing: Backing,
     { plates, rect }: { plates: readonly Element[]; rect: DOMRect },
     ctx: RuleContext
   ): Harmless =>
@@ -2902,7 +2911,12 @@ const sameBackUnder =
       return false;
     }
 
-    return paintsAlike({ el, node, rect, style }, bg, back, away);
+    return paintsAlike(
+      { el, node, rect: at ?? rect, style },
+      bg,
+      backing,
+      away
+    );
   };
 
 const SPACES = /\s+/u;
@@ -2965,6 +2979,20 @@ const looksDisabled = (
   return false;
 };
 
+const groundOf = (
+  visual: Element,
+  rect: DOMRect,
+  ctx: RuleContext
+): Rgba | null => {
+  const scene = sceneOf(visual, rect, ctx);
+
+  return scene !== null &&
+    scene.reasons.length === 0 &&
+    scene.walked.maybe.length === 0
+    ? scene.outside
+    : null;
+};
+
 const decide = (
   target: Target,
   rect: DOMRect,
@@ -3009,7 +3037,12 @@ const decide = (
       rect,
       ctx,
       target.allowed,
-      sameBackUnder(target.el, back, { plates: target.plates ?? [], rect }, ctx)
+      sameBackUnder(
+        target.el,
+        { back, ground: groundOf(visual, rect, ctx), visual },
+        { plates: target.plates ?? [], rect },
+        ctx
+      )
     )
   ) {
     return review(COVERED_REASON, data);

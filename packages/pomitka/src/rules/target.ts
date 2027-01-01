@@ -2206,10 +2206,34 @@ const besideText = (t: Entry, item: Element): boolean => {
   return length >= TEXT_MIN;
 };
 
+const SET_MIN = 3;
+
+const isBlank = (el: Element): boolean => (el.textContent ?? "").trim() === "";
+
+const inSet = (item: Element): boolean => {
+  if (!isBlank(item)) {
+    return false;
+  }
+
+  const { height, width } = item.getBoundingClientRect();
+  const alike = [...(parentOf(item)?.children ?? [])].filter((other) => {
+    const rect = other.getBoundingClientRect();
+
+    return (
+      Math.abs(rect.width - width) <= ROUND &&
+      Math.abs(rect.height - height) <= ROUND &&
+      isBlank(other) &&
+      (matchesOf(other, TARGETS) || other.querySelector(TARGETS) !== null)
+    );
+  });
+
+  return alike.length >= SET_MIN;
+};
+
 const rowText = (t: Entry): boolean => {
   const item = rowOf(t.el);
 
-  return item !== null && besideText(t, item);
+  return item !== null && besideText(t, item) && !inSet(item);
 };
 
 const wrapText = (t: Entry): boolean => {

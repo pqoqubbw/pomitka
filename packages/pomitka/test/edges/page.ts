@@ -1860,6 +1860,18 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8 inline exception: the link is no taller than the text on its line, whether that text constrains it is a judgement call",
   },
   {
+    expect: { "#a": "certain", "#b": "certain", "#c": "certain" },
+    html: `<div style="display:flex;align-items:center;gap:6px;margin:40px 8px;font:12px/18px sans-serif">${["a", "b", "c"].map((id) => `<button type="button" id="${id}" aria-label="Color ${id}" style="width:14px;height:14px;padding:0;border:0;background:#726931"></button>`).join("")}<p style="margin:0">+17</p></div>`,
+    name: "cozey.ca: color swatches with a count after them",
+    why: "three 14px swatches 20px apart are a set of controls, not targets in a sentence, and the line height of the count does not set their size",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: `<div style="display:flex;align-items:center;gap:6px;margin:40px 8px;font:12px/18px sans-serif">${["a", "b"].map((id) => `<button type="button" id="${id}" aria-label="Color ${id}" style="width:14px;height:14px;padding:0;border:0;background:#726931"></button>`).join("")}<p style="margin:0">+17</p></div>`,
+    name: "two small buttons with a short text after them",
+    why: "two marks beside a text may belong to it",
+  },
+  {
     expect: { "#a": "review", "#b": "review" },
     html: `<div style="width:600px;margin:40px 8px;font:14px/16px sans-serif"><a id="a" href="/t/0">t0</a> <a id="b" href="/t/1">t1</a> ${Array.from({ length: 800 }, (_, at) => `<a href="/t/${at + 2}">t${at + 2}</a>`).join(" ")}</div>`,
     name: "wikipedia: long index block of links",

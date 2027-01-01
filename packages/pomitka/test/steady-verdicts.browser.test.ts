@@ -89,6 +89,30 @@ describe("findings that follow the page without a rescan", () => {
     });
   });
 
+  it.each([
+    ["the top", 0],
+    ["the middle", 1400],
+  ])(
+    "judges a see-through button fixed to the corner the same when the check starts at %s (mecshopping.it)",
+    async (_, top) => {
+      document.body.innerHTML = `<div style="position:fixed;right:20px;top:40px;z-index:2"><button id="up" aria-label="Back to top" style="display:flex;padding:8px;border:0;background:rgba(0,0,0,.8);color:#fff;opacity:.5"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M2 2h20v20H2z" fill="currentColor"/></svg></button></div>
+        <div style="height:1200px;background:#fff"></div><div style="height:3000px;background:#123"></div>`;
+
+      window.scrollTo(0, top);
+
+      const engine = await audit("aa", [nonTextContrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const verdicts = found(engine);
+
+      window.scrollTo(0, 0);
+
+      expect(verdicts).toStrictEqual(["up:non-text-contrast:certain"]);
+    }
+  );
+
   it("ignores text parked below its box by a reveal animation", async () => {
     const engine = await started(
       `<div id="box" style="overflow:hidden;height:56px;font:40px/56px sans-serif"><div style="transform:translateY(100%);opacity:0">3 billion users</div></div>`,
