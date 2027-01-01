@@ -1179,6 +1179,15 @@ const ICONS: readonly EdgeCase[] = [
     why: "the plate shows on gray, so two colors are left",
   },
   {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#ccc" d="M7 7h5v10H7z"/><path fill="#2b2b2b" d="M12 7h5v10h-5z"/></svg>'
+    ),
+    name: "two-tone sign on a white plate on a white button",
+    why: "without the plate two colors are left, a pale one and a dark one",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",

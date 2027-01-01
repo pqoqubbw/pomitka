@@ -2538,6 +2538,12 @@ const MEDIA: readonly EdgeCase[] = [
     why: "the column stays where it is, so it never passes over the text",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:300px;background:#fff;overflow:auto"><div style="display:flex;width:900px"><div style="position:sticky;left:0;flex:none;width:120px;height:60px;background:url(${MEDIA_PNG}) 0 0/cover"></div><div style="position:relative"><p id="t" style="margin:20px;color:rgb(0 0 0/.4)">Sport</p></div></div></div>`,
+    name: "gray text beside a sticky first column in a row that scrolls sideways",
+    why: "scrolling carries the text over the column",
+  },
+  {
     expect: {
       "#a": "none",
       "#b": "none",

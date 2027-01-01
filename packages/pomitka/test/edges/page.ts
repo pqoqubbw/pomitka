@@ -1440,6 +1440,12 @@ const TARGET: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review", "#b": "review" },
+    html: `${pair(SMALL)}${notice('<div style="pointer-events:auto;height:100px;overflow:auto;background:#fff"><div style="position:fixed;inset:0;background:#fff">Cookies</div></div>')}`,
+    name: "buttons under a panel that leaves its small scroller",
+    why: "the scroller does not clip a fixed panel, so the panel takes every click",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
     html: `<style>.notice::before{content:"";position:fixed;inset:0}</style>${pair(SMALL)}${notice('<div class="notice" style="pointer-events:auto;position:fixed;inset:auto 0 0;height:30%;background:#fff">Cookies</div>')}`,
     name: "buttons under a notice whose ::before fills the view",
     why: "the pseudo-element takes the clicks for the notice",
