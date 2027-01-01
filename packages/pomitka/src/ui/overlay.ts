@@ -13,6 +13,7 @@ import { escapeOf, holds as holdsEscape } from "../core/holds";
 import { SCROLLING, CLIPS } from "../core/keywords";
 import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
+import { WIN } from "../core/win";
 import { undoZoom, zoomOf } from "../core/zoom";
 import type { Issue, Tier } from "../types";
 import { areasOf, modeOf, shownFor, textOnly, unionOf } from "./area";
@@ -499,7 +500,7 @@ const pageView = (): { readonly top: number; readonly height: number } => {
 
   return visual && visual.scale > 1
     ? { height: visual.height, top: visual.pageTop }
-    : { height: innerHeight, top: scrollY };
+    : { height: WIN.innerHeight, top: WIN.scrollY };
 };
 
 const ratioFor = (w: number, h: number) => {
@@ -1205,7 +1206,7 @@ const bodyEnd = () => {
   const margin =
     (leadingNumber(getComputedStyle(body).marginBottom) || 0) * zoomOf(body);
 
-  return Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin);
+  return Math.ceil(body.getBoundingClientRect().bottom + WIN.scrollY + margin);
 };
 
 const pageRoot = (): Element =>
@@ -2090,7 +2091,7 @@ const createOverlay = (
       view.height * BAND,
       Math.max(
         view.height * BAND_MIN,
-        budget() / (Math.max(1, innerWidth) * ratio * ratio)
+        budget() / (Math.max(1, WIN.innerWidth) * ratio * ratio)
       )
     );
     const top = Math.round(
@@ -2119,8 +2120,8 @@ const createOverlay = (
 
   const fitHost = (host: Host) => {
     const box = host.el.getBoundingClientRect();
-    const top = Math.max(0, box.top + scrollY);
-    const left = Math.max(0, box.left + scrollX);
+    const top = Math.max(0, box.top + WIN.scrollY);
+    const left = Math.max(0, box.left + WIN.scrollX);
 
     holdPage(
       host,
@@ -2166,7 +2167,7 @@ const createOverlay = (
     const { clientWidth, scrollHeight, scrollWidth } = root;
 
     docHeight = Math.max(
-      innerHeight,
+      WIN.innerHeight,
       roomOf(DOC.body(document)).scrollHeight,
       scrollHeight,
       end
@@ -2523,7 +2524,7 @@ const createOverlay = (
         return { x: r.left, y: r.top };
       }
 
-      return { x: -scrollX, y: -scrollY };
+      return { x: -WIN.scrollX, y: -WIN.scrollY };
     }
 
     if (layer.kind === "sticky" && layer.sticky) {
@@ -2785,7 +2786,7 @@ const createOverlay = (
     if (isPageKind(layer.kind)) {
       const o = originOf(layer);
 
-      return [-o.y - innerHeight, -o.y + innerHeight * 2];
+      return [-o.y - WIN.innerHeight, -o.y + WIN.innerHeight * 2];
     }
 
     if (layer.kind === "scroller") {
@@ -2812,8 +2813,8 @@ const createOverlay = (
 
     gridQuery(
       pending,
-      nearY - innerHeight * AHEAD,
-      nearY + innerHeight * (AHEAD + 1),
+      nearY - WIN.innerHeight * AHEAD,
+      nearY + WIN.innerHeight * (AHEAD + 1),
       mark,
       ahead
     );
@@ -2862,8 +2863,8 @@ const createOverlay = (
 
     gridQuery(
       pending,
-      nearY - innerHeight,
-      nearY + innerHeight * 2,
+      nearY - WIN.innerHeight,
+      nearY + WIN.innerHeight * 2,
       mark,
       near
     );
@@ -2944,7 +2945,7 @@ const createOverlay = (
       return { height, top };
     }
 
-    return { height: innerHeight, top: 0 };
+    return { height: WIN.innerHeight, top: 0 };
   };
 
   const covers = (layer: Layer) => {
@@ -2996,8 +2997,8 @@ const createOverlay = (
 
     const s = roomOf(source);
     const r = source.getBoundingClientRect();
-    let x = r.left + s.clientLeft - s.scrollLeft + (page ? scrollX : 0);
-    let y = r.top + s.clientTop - s.scrollTop + (page ? scrollY : 0);
+    let x = r.left + s.clientLeft - s.scrollLeft + (page ? WIN.scrollX : 0);
+    let y = r.top + s.clientTop - s.scrollTop + (page ? WIN.scrollY : 0);
 
     for (let up = layer.parent; up?.kind === "scroller"; up = up.parent) {
       if (up.source) {
@@ -3133,7 +3134,7 @@ const createOverlay = (
   };
 
   const naturalTop = (el: Element, rect: DOMRect, inset: number) => {
-    const docTop = rect.top + scrollY;
+    const docTop = rect.top + WIN.scrollY;
 
     if (rect.top > inset + 0.5) {
       naturalTops.set(el, docTop);
@@ -3154,7 +3155,7 @@ const createOverlay = (
       (leadingNumber(getComputedStyle(el).marginTop) || 0) * zoomOf(el);
     const contentTop =
       parent.getBoundingClientRect().top +
-      scrollY +
+      WIN.scrollY +
       (parent.clientTop + (leadingNumber(p.paddingTop) || 0)) * zoom;
     const row =
       p.display.includes("flex") && !p.flexDirection.startsWith("column");
@@ -3174,7 +3175,7 @@ const createOverlay = (
       ? prevMargin + margin + (leadingNumber(p.rowGap) || 0) * zoom
       : Math.max(margin, prevMargin);
 
-    return prev.getBoundingClientRect().bottom + scrollY + gap;
+    return prev.getBoundingClientRect().bottom + WIN.scrollY + gap;
   };
 
   const readSticky = (layer: Layer, list: Entry[]): StickyPlan | null => {
@@ -3213,8 +3214,8 @@ const createOverlay = (
     const inset = (leadingNumber(style.top) || 0) * zoomOf(el);
     const padTop = (leadingNumber(p.paddingTop) || 0) * zoom;
     const padLeft = (leadingNumber(p.paddingLeft) || 0) * zoom;
-    const left = pr.left + scrollX + room.clientLeft + padLeft;
-    const top = pr.top + scrollY + room.clientTop + padTop;
+    const left = pr.left + WIN.scrollX + room.clientLeft + padLeft;
+    const top = pr.top + WIN.scrollY + room.clientTop + padTop;
     const width =
       room.clientWidth - padLeft - (leadingNumber(p.paddingRight) || 0) * zoom;
     const height =
@@ -3234,7 +3235,7 @@ const createOverlay = (
 
     return {
       clip: `position:absolute;display:flow-root;left:${left}px;top:${top}px;width:${width}px;height:${height}px;`,
-      content: `position:sticky;top:${inset}px;margin-top:${natural - top}px;margin-left:${r.left + scrollX - left}px;width:${r.width}px;height:${r.height}px;`,
+      content: `position:sticky;top:${inset}px;margin-top:${natural - top}px;margin-left:${r.left + WIN.scrollX - left}px;width:${r.width}px;height:${r.height}px;`,
       height: maxY - minY,
       left: minX,
       pin: inset + minY,
@@ -3272,13 +3273,13 @@ const createOverlay = (
     }
 
     if (style.position === "absolute") {
-      return { x: scrollX, y: scrollY };
+      return { x: WIN.scrollX, y: WIN.scrollY };
     }
 
     const r = el.getBoundingClientRect();
 
     return {
-      x: scrollX,
+      x: WIN.scrollX,
       y:
         naturalTop(el, r, (leadingNumber(style.top) || 0) * zoomOf(el)) - r.top,
     };
@@ -3415,8 +3416,8 @@ const createOverlay = (
 
   const stale = (job: PinScan, rest: boolean) =>
     job.rest !== rest ||
-    job.width !== innerWidth ||
-    job.height !== innerHeight ||
+    job.width !== WIN.innerWidth ||
+    job.height !== WIN.innerHeight ||
     (job.node !== null && !job.node.isConnected);
 
   const refreshPins = (now: number) => {
@@ -3426,13 +3427,14 @@ const createOverlay = (
       return;
     }
 
-    const rest = scrollX === 0 && scrollY === 0;
+    const rest = WIN.scrollX === 0 && WIN.scrollY === 0;
 
     if (scan && stale(scan, rest)) {
       scan = null;
     }
 
-    const resized = innerWidth !== pinsWidth || innerHeight !== pinsHeight;
+    const resized =
+      WIN.innerWidth !== pinsWidth || WIN.innerHeight !== pinsHeight;
 
     if (scan === null) {
       if (!resized && !(rest && (pinsVersion !== version || !pinsRest))) {
@@ -3454,7 +3456,7 @@ const createOverlay = (
       }
 
       scan = {
-        height: innerHeight,
+        height: WIN.innerHeight,
         node: null,
         out: [],
         rest,
@@ -3462,7 +3464,7 @@ const createOverlay = (
         roots: [DOC.body(document)],
         version,
         walker: null,
-        width: innerWidth,
+        width: WIN.innerWidth,
       };
     }
 
@@ -3490,7 +3492,7 @@ const createOverlay = (
       const inset = (leadingNumber(getComputedStyle(el).top) || 0) * zoomOf(el);
 
       return {
-        x: r.left + scrollX + layer.bandLeft,
+        x: r.left + WIN.scrollX + layer.bandLeft,
         y: naturalTop(el, r, inset) + layer.bandTop,
       };
     }
@@ -3581,7 +3583,8 @@ const createOverlay = (
     }
 
     const dense =
-      (items.length * innerHeight) / Math.max(innerHeight, layer.bandHeight) >
+      (items.length * WIN.innerHeight) /
+        Math.max(WIN.innerHeight, layer.bandHeight) >
       DENSE_AT;
 
     for (const [i, e] of indexed(items)) {
@@ -4185,7 +4188,7 @@ const createOverlay = (
     const heightBefore = docHeight;
 
     origins.clear();
-    pageAt = { x: -scrollX, y: -scrollY };
+    pageAt = { x: -WIN.scrollX, y: -WIN.scrollY };
     fitPage();
 
     const light = startProbe(start);
@@ -4589,7 +4592,10 @@ const createOverlay = (
         }
       }
 
-      if (pending.size > 0 && !(Math.abs(scrollY - nearY) < innerHeight / 2)) {
+      if (
+        pending.size > 0 &&
+        !(Math.abs(WIN.scrollY - nearY) < WIN.innerHeight / 2)
+      ) {
         request();
       }
 

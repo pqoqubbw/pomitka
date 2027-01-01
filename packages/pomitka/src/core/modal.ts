@@ -19,6 +19,7 @@ import {
   previousSiblingOf,
 } from "./el";
 import { FOCUS_GUARDS } from "./focus-guards";
+import { WIN } from "./win";
 
 const MODAL_ROLES: ReadonlySet<string> = new Set(["dialog", "alertdialog"]);
 
@@ -198,8 +199,8 @@ const fillsPage = (el: Element): boolean => {
   return (
     top <= 0 &&
     left <= 0 &&
-    right >= innerWidth &&
-    bottom >= innerHeight &&
+    right >= WIN.innerWidth &&
+    bottom >= WIN.innerHeight &&
     (speaksItself(el) || el.querySelector(FOCUSABLE) !== null)
   );
 };

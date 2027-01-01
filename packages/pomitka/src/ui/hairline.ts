@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { removeNode } from "../core/dom";
 import { NATIVE_PROMISE } from "../core/native";
+import { WIN } from "../core/win";
 import { h } from "./dom";
 
 type Written = {
@@ -46,7 +47,7 @@ const pixelOf = (snapped: number): number => {
   const units = Math.max(1, Math.round(snapped * UNITS));
   const low = UNITS / (units + 1) - EPSILON;
   const high = UNITS / units + EPSILON;
-  const zoom = innerWidth > 0 ? outerWidth / innerWidth : 1;
+  const zoom = WIN.innerWidth > 0 ? outerWidth / WIN.innerWidth : 1;
   const ratio = [devicePixelRatio, devicePixelRatio * zoom].find(
     (candidate) => candidate > low && candidate <= high
   );

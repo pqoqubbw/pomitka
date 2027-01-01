@@ -80,6 +80,7 @@ import {
 } from "./tilt";
 import type { Linear, Point } from "./tilt";
 import { unposed } from "./unposed";
+import { WIN } from "./win";
 import { zoomOf } from "./zoom";
 
 type Mode =
@@ -1609,8 +1610,8 @@ const boxOfBlock = (
   }
 
   return free === "fixed"
-    ? new DOMRect(0, 0, innerWidth, innerHeight)
-    : new DOMRect(-scrollX, -scrollY, innerWidth, innerHeight);
+    ? new DOMRect(0, 0, WIN.innerWidth, WIN.innerHeight)
+    : new DOMRect(-WIN.scrollX, -WIN.scrollY, WIN.innerWidth, WIN.innerHeight);
 };
 
 const blockOf = (el: Element, free: Free): DOMRect =>
@@ -1621,8 +1622,8 @@ const FAR = 1e7;
 const fillsScreen = (rect: DOMRect): boolean =>
   rect.left <= 0 &&
   rect.top <= 0 &&
-  rect.right >= innerWidth &&
-  rect.bottom >= innerHeight;
+  rect.right >= WIN.innerWidth &&
+  rect.bottom >= WIN.innerHeight;
 
 const pseudoBox = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   const [width, height] = sizeOfPseudo(style);
@@ -2713,7 +2714,7 @@ const sticksLater = (host: Element, style: CSSStyleDeclaration): boolean =>
   style.position === "sticky" &&
   levelIn(style) > highestIn(host) &&
   stuck(style) &&
-  host.getBoundingClientRect().top + scrollY >= px(style.top) &&
+  host.getBoundingClientRect().top + WIN.scrollY >= px(style.top) &&
   MOVES.every((name) => style.getPropertyValue(name) === "none") &&
   px(style.marginTop) >= 0 &&
   ridesPage(host);
@@ -4670,10 +4671,10 @@ const stickyRect = (
       ? gridRect(host, style)
       : null;
 
-  return area !== null && area.top + scrollY >= px(style.top) - SLACK
+  return area !== null && area.top + WIN.scrollY >= px(style.top) - SLACK
     ? new DOMRect(
-        area.left + scrollX,
-        area.top + scrollY,
+        area.left + WIN.scrollX,
+        area.top + WIN.scrollY,
         area.width,
         area.height
       )
@@ -7383,12 +7384,12 @@ type Placed = {
 
 const sweptOf = (text: DOMRect): DOMRect => {
   const root = DOC.page(document);
-  const x = Math.max(0, root.scrollWidth - innerWidth);
-  const y = Math.max(0, root.scrollHeight - innerHeight);
+  const x = Math.max(0, root.scrollWidth - WIN.innerWidth);
+  const y = Math.max(0, root.scrollHeight - WIN.innerHeight);
 
   return new DOMRect(
-    text.left + scrollX - x,
-    text.top + scrollY - y,
+    text.left + WIN.scrollX - x,
+    text.top + WIN.scrollY - y,
     text.width + x,
     text.height + y
   );
@@ -7433,8 +7434,8 @@ const restOf = (
   }
 
   return new DOMRect(
-    box.left + scrollX,
-    box.top + scrollY,
+    box.left + WIN.scrollX,
+    box.top + WIN.scrollY,
     box.width,
     box.height
   );

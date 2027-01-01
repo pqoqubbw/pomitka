@@ -1,3 +1,4 @@
+import { WIN } from "../../core/win";
 import { BADGE, BADGE_EDGE, BADGE_STACK } from "../metrics";
 import type { Corner } from "./types";
 
@@ -22,8 +23,8 @@ const sideOf = (corner: Corner): Side => ({
 const nearest = (
   x: number,
   y: number,
-  width: number = innerWidth,
-  height: number = innerHeight
+  width: number = WIN.innerWidth,
+  height: number = WIN.innerHeight
 ): Corner =>
   cornerOf({
     x: x < width / 2 ? "left" : "right",

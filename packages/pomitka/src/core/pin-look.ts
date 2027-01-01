@@ -14,6 +14,7 @@ import { PSEUDOS } from "./keywords";
 import { paintsAbove } from "./order";
 import { pinsAt } from "./pinned";
 import { signed } from "./sign";
+import { WIN } from "./win";
 
 type Part = {
   alpha: number;
@@ -22,6 +23,7 @@ type Part = {
   left: number;
   own: boolean;
   paint: number;
+  place: string;
   right: number;
   top: number;
 };
@@ -116,7 +118,6 @@ const pinHolder = (el: Element): Element | null =>
 const coatOf = (style: CSSStyleDeclaration): string[] => [
   style.backgroundColor,
   style.backgroundImage,
-  style.backgroundPosition,
   style.backgroundSize,
   style.borderColor,
   style.borderWidth,
@@ -141,6 +142,7 @@ const sideOf = (el: Element, name: string): string[] => {
     : [
         ...coatOf(style),
         ...veilOf(style),
+        style.backgroundPosition,
         style.content,
         style.display,
         style.opacity,
@@ -250,6 +252,7 @@ const partOf = ({ box, el, text }: Layer, ctx: RuleContext): Part => {
     alpha,
     el: new WeakRef(el),
     own: ownLayer(el),
+    place: getComputedStyle(el).backgroundPosition,
     paint: text ? signed(paint, signOf(inkOf(getComputedStyle(el)))) : paint,
   };
 };
@@ -274,6 +277,7 @@ const ownPart = (el: Element): Part => {
     left,
     own: true,
     paint: 0,
+    place: "",
     right,
     top,
   };
@@ -318,7 +322,7 @@ const lookOf = (el: Element, rest: DOMRect, ctx: RuleContext): Look => {
       style.fontWeight,
       el.textContent,
     ]),
-    key: [location.pathname, location.search, window.innerWidth].join("|"),
+    key: [location.pathname, location.search, WIN.innerWidth].join("|"),
     parts,
     turning,
   };
@@ -330,6 +334,7 @@ const alike = (
   places: readonly (typeof PLACES)[number][]
 ): boolean =>
   past.paint === part.paint &&
+  (past.place === part.place || (places !== PLACES && !part.own)) &&
   (places !== PLACES || Math.abs(past.alpha - part.alpha) < FAINT_STEP) &&
   places.every((place) => Math.abs(past[place] - part[place]) <= 1);
 
@@ -527,6 +532,23 @@ const inMood = (home: Home, ctx: RuleContext): Home | null => {
   return now - swept < TRAIL_MS ? { ...home, mood: moodOf(ctx), swept } : null;
 };
 
+const slidOn = (
+  now: Look,
+  then: Look,
+  since: number,
+  ctx: RuleContext
+): boolean => {
+  const slid = [...now.parts].flatMap(([id, part]) => {
+    const past = then.parts.get(id);
+
+    return past === undefined || past.place === part.place
+      ? []
+      : [part.el.deref()];
+  });
+
+  return slid.length > 0 && ctx.swept?.(withParents(slid), since) !== true;
+};
+
 const homeOf = (el: Element, ctx: RuleContext): Home | null => {
   if (pinHolder(el) === null) {
     return null;
@@ -567,7 +589,10 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
   const led = ctx.led?.(sourcesOf(el, look, then), home.seen) ?? null;
   const kept = led ?? now - home.turned < TRAIL_MS;
 
-  const calm = kept && reacts(look, then, ctx) ? inMood(home, ctx) : null;
+  const calm =
+    kept && !slidOn(look, then, home.seen, ctx) && reacts(look, then, ctx)
+      ? inMood(home, ctx)
+      : null;
 
   return (
     calm && {
@@ -664,8 +689,8 @@ const cutTo = (band: Band, el: Element): Band => {
   const { bottom, top } = el.getBoundingClientRect();
 
   return {
-    bottom: Math.min(band.bottom, bottom + scrollY),
-    top: Math.max(band.top, top + scrollY),
+    bottom: Math.min(band.bottom, bottom + WIN.scrollY),
+    top: Math.max(band.top, top + WIN.scrollY),
   };
 };
 

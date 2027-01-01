@@ -1,5 +1,6 @@
 import { matchesOf, nodeAfter, parentOf } from "../core/el";
 import { filterSpill, flareOf } from "../core/fills";
+import { WIN } from "../core/win";
 
 type Box = {
   readonly left: number;
@@ -38,9 +39,7 @@ const boxOf = (el: Element): Box | null => {
     return null;
   }
 
-  const view = el.ownerDocument.defaultView;
-  const x = view?.scrollX ?? 0;
-  const y = view?.scrollY ?? 0;
+  const { scrollX: x, scrollY: y } = WIN;
 
   return {
     bottom: rect.bottom + y,

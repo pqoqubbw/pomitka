@@ -1,6 +1,7 @@
 import { FOCUSABLE, describe, isFocusable, pointerOrigin } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
+import { WIN } from "../core/win";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import {
@@ -72,12 +73,12 @@ const controlOf = (target: Element | null): Pending | null => {
   return { control: origin, role: "" };
 };
 
-const isBackdrop = (el: Element, win: Window): boolean => {
+const isBackdrop = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
 
   return (
-    rect.width >= win.innerWidth * BACKDROP_SHARE &&
-    rect.height >= win.innerHeight * BACKDROP_SHARE
+    rect.width >= WIN.innerWidth * BACKDROP_SHARE &&
+    rect.height >= WIN.innerHeight * BACKDROP_SHARE
   );
 };
 
@@ -128,7 +129,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         attrOf(control, "aria-disabled") === "true" ||
         isDragHandle(control) ||
         holdsFocusable(control) ||
-        isBackdrop(control, ctx.win) ||
+        isBackdrop(control) ||
         focusMoved(action, control) ||
         !hasEffect(action, control)
       ) {

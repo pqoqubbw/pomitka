@@ -6,6 +6,12 @@ const settle = async (value: PromiseLike<number> | number): Promise<number> =>
 
 const found: unknown = settle(0).constructor;
 
+const NATIVE_CODE = /\{\s*\[native code\]\s*\}\s*$/u;
+
+const isNative = (value: unknown): boolean =>
+  typeof value === "function" &&
+  NATIVE_CODE.test(Function.prototype.toString.call(value));
+
 const NATIVE_PROMISE: PromiseConstructor = isPromiseClass(found)
   ? found
   : Promise;
@@ -35,4 +41,4 @@ const times = <T>(count: number, make: (index: number) => T): T[] => {
   return list;
 };
 
-export { NATIVE_PROMISE, indexed, microtask, times };
+export { NATIVE_PROMISE, indexed, isNative, microtask, times };

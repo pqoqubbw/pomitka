@@ -7,6 +7,7 @@ import { matchesOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import { SVG_NS } from "../core/text";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Evidence,
@@ -252,7 +253,7 @@ const viewsOf = (ctx: RuleContext): Viewport[] => {
   const view = DOC.view(ctx.doc);
 
   return [
-    { height: ctx.win.innerHeight, width: ctx.win.innerWidth },
+    { height: WIN.innerHeight, width: WIN.innerWidth },
     { height: view.clientHeight, width: view.clientWidth },
   ];
 };

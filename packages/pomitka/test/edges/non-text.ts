@@ -109,6 +109,48 @@ const playOn = (id: string, look: string, before = ""): string =>
 const spotOn = (id: string, look: string): string =>
   `<div style="background:#fff">${PHOTO}<a href="/go" id="${id}" aria-label="Open" class="spot"><i style="${look}"></i></a></div>`;
 
+const BLACK_CROSS = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4L20 20M20 4L4 20' stroke='black' stroke-width='3'/%3E%3C/svg%3E")`;
+
+const SEATS = [
+  [
+    "position:relative",
+    "position:absolute;left:100%;top:8px;translate:-100% 0",
+  ],
+  [
+    "position:relative",
+    "position:absolute;left:100%;top:8px;margin-left:-32px",
+  ],
+  [
+    "position:relative;width:24px;height:24px",
+    "position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;line-height:30px;text-align:center",
+  ],
+  [
+    "position:relative;width:80px;height:80px;transform:scale(.5)",
+    "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)",
+  ],
+  [
+    "position:relative;width:80px;height:80px;transform:scale(.4)",
+    "position:absolute;right:4px;top:28px",
+  ],
+  ["transform:translateZ(0)", "position:absolute;left:8px;top:8px"],
+  ["will-change:transform", "position:absolute;left:8px;top:8px"],
+  ["transform:translateZ(0)", "position:fixed;left:8px;top:8px"],
+  ["", "left:60px;top:-50px"],
+  ["position:relative", "position:absolute;inset:0;line-height:40px"],
+  ["position:relative", "position:absolute"],
+  ["", "position:absolute"],
+  ["", "position:relative;left:4px"],
+  ["text-indent:2px", ""],
+  ["direction:rtl;position:relative", "position:absolute;right:8px;top:8px"],
+] as const;
+
+const HIDDEN_SEATS = [
+  "transform:scale(0)",
+  "scale:0",
+  "width:0;overflow:hidden",
+  "height:0;overflow:hidden",
+] as const;
+
 const ICON_BUTTON = [
   "display:inline-flex",
   "align-items:center",
@@ -1146,6 +1188,150 @@ const ICONS: readonly EdgeCase[] = [
     html: `<style>.fa-x::after{content:"\\f00d";font-family:"Font Awesome 6 Free";display:inline-block;width:1.25em;height:1em}</style>${iconButton("color:#bbb", '<i class="fa-x" aria-hidden="true"></i>')}`,
     name: "font awesome glyph in an after pseudo-element",
     why: "icon sets that append the glyph put it in ::after: #bbb, 1.92:1",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain", "#c": "none" },
+    html: `${["#bbb", "#949494"]
+      .map(
+        (color, at) =>
+          `<button type="button" id="${at === 0 ? "a" : "c"}" aria-label="Close" style="${ICON_BUTTON}font:24px/1 Arial;color:${color}">×</button>`
+      )
+      .join(
+        ""
+      )}<a href="/next" id="b" aria-label="Next" style="font:24px/1 Arial;color:#bbb"><span aria-hidden="true">›</span></a>`,
+    name: "close and next drawn with a character",
+    why: "a lone × or › is an icon, not words, so it needs 3:1: #bbb is 1.92:1, #949494 is 3.03:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.plus::before{content:"+"}</style><button type="button" id="t" class="plus" aria-label="Add" style="${ICON_BUTTON}font:24px/1 Arial;color:#bbb"></button>`,
+    name: "plus sign in a pseudo-element",
+    why: "the sign is the only thing the button shows: #bbb, 1.92:1",
+  },
+  {
+    expect: { "#a": "certain", "#b": "none", "#c": "none" },
+    html: `${["a", "b"]
+      .map(
+        (id) =>
+          `<input type="reset" id="${id}" aria-label="Clear" value="×" style="width:24px;height:24px;padding:0;border:0;border-radius:50%;font:16px/24px Arial;color:#fff;background:${id === "a" ? "#c2c2c2" : "#666"}">`
+      )
+      .join(
+        ""
+      )}<input type="text" id="c" aria-label="Size" value="×" style="border:1px solid #333;font:16px Arial;color:#ccc;background:#fff">`,
+    name: "eow.alc.co.jp: reset button that shows a cross",
+    why: "white on #c2c2c2 is 1.78:1 and on #666 5.74:1; a cross typed into a text field is a value, not an icon",
+  },
+  {
+    expect: {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+    },
+    html: `<style>.drawn{width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#bbb}.drawn{position:relative}.drawn::before{content:"";position:absolute;left:8px;top:8px;width:24px;height:24px}#a::before,#b::before,#c::before{background:${BLACK_CROSS}}#d::before{content:${BLACK_CROSS}}#e::before{background:#000;-webkit-mask:${BLACK_CROSS};mask:${BLACK_CROSS}}</style>${[
+      "font-size:0",
+      "text-indent:-9999px;overflow:hidden",
+      "color:transparent",
+      "font-size:0",
+      "font-size:0",
+    ]
+      .map(
+        (style, at) =>
+          `<button type="button" id="${"abcde".charAt(at)}" class="drawn" aria-label="Close" style="${style}">×</button>`
+      )
+      .join("")}`,
+    name: "hidden × in a button that draws its icon in a pseudo-element",
+    why: "nobody sees the character, and the black cross is 21:1",
+  },
+  {
+    expect: {
+      ...Object.fromEntries(
+        HIDDEN_SEATS.map((_, at) => [`#gone-${at}`, "none"])
+      ),
+      "#cut": "review",
+      "#pushed": "review",
+      "#small": "certain",
+    },
+    html: `<style>.seat{display:block;width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#bbb}.seat::before{content:"›"}#cut::before{display:block;clip-path:inset(100%)}#pushed::before{margin-left:60px}#small::before{position:absolute}</style>${HIDDEN_SEATS.map(
+      (style, at) =>
+        `<style>#gone-${at}::before{display:block;${style}}</style><button type="button" id="gone-${at}" class="seat" aria-label="Next"></button>`
+    ).join(
+      ""
+    )}<button type="button" id="cut" class="seat" aria-label="Next"></button><button type="button" id="pushed" class="seat" aria-label="Next" style="white-space:nowrap;text-align:left"></button><div style="zoom:.5"><div style="height:200px"></div><button type="button" id="small" class="seat" aria-label="Next"></button></div>`,
+    name: "› in ::before that is scaled away, cut, pushed out or zoomed",
+    why: "a sign that is not drawn has no color, and zoom moves the sign with its button",
+  },
+  {
+    expect: { "#a": "review", "#b": "none", "#c": "review" },
+    html: page(
+      `<style>.row{position:relative;height:60px}.row>div{position:absolute;inset:0;background:rgb(179,179,179)}.row button{position:relative;width:40px;height:40px;padding:0;border:0;background:none;font:24px/1 Arial;color:#fff}.row span{position:relative;display:block;width:40px}.row span::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.3)}</style>
+      <div class="row"><div></div><button type="button" id="a" aria-label="Close" style="background:rgba(0,0,0,.3)">×</button></div>
+      <div class="row"><div></div><span style="background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))"><button type="button" id="b" aria-label="Close">×</button></span></div>
+      <div class="row"><div></div><span><button type="button" id="c" aria-label="Close">×</button></span></div>`
+    ),
+    name: "white × under a see-through shade on a section as gray as the shade on the page",
+    why: "the shade over the gray section gives 4.1:1, not the 2.1:1 over the white page",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>#t::before{content:"H";position:absolute;left:20px;top:20px;transform:translate(-50%,-50%);font-family:icomoon,serif;color:#fff}</style><a href="/2" id="t" aria-label="Next page" style="position:relative;display:block;width:40px;height:40px;font:24px/40px Arial;color:transparent;background:#f0c818">›</a>`,
+    name: "lagranderecre.fr: icon over a transparent ›",
+    why: "the only thing on the yellow link is the white icon, 1.63:1",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "certain" },
+    html: ["font-size:0", "text-indent:-999px", "text-indent:2px"]
+      .map(
+        (style, at) =>
+          `<input type="button" id="${"abc".charAt(at)}" aria-label="Close" value="×" style="width:40px;height:40px;padding:0;border:0;font:24px/1 Arial;color:#bbb;background:#fff;${style}">`
+      )
+      .join(""),
+    name: "input button with its × hidden",
+    why: "a × with no size or pushed out of the button is not painted, so there is no color to measure",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "certain" },
+    html: `<style>.aside{position:relative;width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#fff}#a::after{content:"›";position:absolute;left:60px;top:8px}#b::after{content:"›";position:relative;left:60px}#c::after{content:"›";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#bbb}</style><div style="position:relative;height:90px;background:linear-gradient(90deg,#fff 40px,#222 40px)">${["a", "b"].map((id) => `<div><button type="button" id="${id}" class="aside" aria-label="Next"></button></div>`).join("")}</div><button type="button" id="c" class="aside" aria-label="Next"></button>`,
+    name: "arrow drawn beside its button",
+    why: "the arrow lies over the dark band, not over the white button; one centered in the button is 1.92:1",
+  },
+  {
+    expect: Object.fromEntries(
+      SEATS.map((_, at) => [`#seat-${at}`, "certain"])
+    ),
+    html: `<style>.seat{display:block;width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#bbb}.seat::before{content:"×"}.high{position:relative}</style>${SEATS.map(
+      ([button, mark], at) =>
+        `<style>#seat-${at}::before{${mark}}</style><div style="height:90px"><button type="button" id="seat-${at}" class="seat" aria-label="Close" style="${button}"></button></div>`
+    ).join("")}`,
+    name: "× placed inside its button in every way a pseudo-element allows",
+    why: "the pale cross is on the white button each time: #bbb, 1.92:1",
+  },
+  {
+    expect: { "#a": "review", "#b": "certain" },
+    html: [
+      ["a", "#345"],
+      ["b", "#fff"],
+    ]
+      .map(
+        ([id, section]) =>
+          `<div style="position:relative;height:60px"><div style="position:absolute;inset:0;background:${section}"></div><div style="position:relative;padding:8px;background:rgba(0,0,0,.3)"><button type="button" id="${id}" aria-label="Menu" style="${ICON_BUTTON}color:#fff">${SOLID}</button></div></div>`
+      )
+      .join(""),
+    name: "white icon in a see-through bar over a section",
+    why: "over #345 the bar is dark and the icon 14:1, over white it is #b3b3b3 and the icon 2.10:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<style>#t::first-letter{color:#000}</style><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}font:24px/1 Arial;color:#bbb">×</button>`,
+    name: "× colored by ::first-letter",
+    why: "the character is painted black, 21:1",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<button type="button" id="a" aria-label="Hot" style="${ICON_BUTTON}font:24px/1 Arial;color:#ddd">🔥</button><button type="button" id="b" aria-label="Close" style="${ICON_BUTTON}font:24px/1 Arial;color:#ddd">✖</button>`,
+    name: "emoji in a button",
+    why: "an emoji paints in its own colors, and ✖ may be drawn as one",
   },
   {
     expect: { "#a": "review", "#b": "certain" },

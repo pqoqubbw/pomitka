@@ -5,6 +5,7 @@ import { escapeOf, holds } from "../core/holds";
 import { leadingNumber } from "../core/number";
 import { bySelector } from "../core/selector";
 import { ELLIPSIS } from "../core/text";
+import { WIN } from "../core/win";
 import type { IssueJson } from "./json";
 import { TEXT_MAX } from "./markup";
 
@@ -165,11 +166,11 @@ const isOutside = (el: Element, found: DOMRect): boolean => {
   }
 
   const pinned = escape === "fixed";
-  const left = rect.left + (pinned ? 0 : scrollX);
-  const top = rect.top + (pinned ? 0 : scrollY);
+  const left = rect.left + (pinned ? 0 : WIN.scrollX);
+  const top = rect.top + (pinned ? 0 : WIN.scrollY);
   const page = DOC.page(document);
-  const width = pinned ? innerWidth : page.scrollWidth;
-  const height = pinned ? innerHeight : page.scrollHeight;
+  const width = pinned ? WIN.innerWidth : page.scrollWidth;
+  const height = pinned ? WIN.innerHeight : page.scrollHeight;
 
   return (
     left + rect.width <= 0 ||

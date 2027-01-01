@@ -1,3 +1,5 @@
+import { WIN } from "./win";
+
 type Box = { width: number; height: number; font: number; root: number };
 
 type Shift = { x: number; y: number; sx: number; sy: number; depth: boolean };
@@ -39,11 +41,11 @@ const lengthOf = (raw: string, size: number, box: Box): number => {
   }
 
   if (unit === "vw") {
-    return (amount / 100) * innerWidth;
+    return (amount / 100) * WIN.innerWidth;
   }
 
   if (unit === "vh") {
-    return (amount / 100) * innerHeight;
+    return (amount / 100) * WIN.innerHeight;
   }
 
   return unit === "px" || amount === 0 ? amount : Number.NaN;

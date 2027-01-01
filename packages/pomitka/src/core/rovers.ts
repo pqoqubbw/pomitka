@@ -1,6 +1,7 @@
 import type { Finding, RuleContext } from "../types";
 import { nudged } from "./awaited";
 import { flatParentOf } from "./el";
+import { WIN } from "./win";
 
 type Seen = {
   found: Finding;
@@ -200,7 +201,7 @@ const placeOf = (el: Element, layers: readonly Element[]): string => {
 const onScreen = (el: Element): boolean => {
   const { bottom, top } = el.getBoundingClientRect();
 
-  return bottom > 0 && top < window.innerHeight;
+  return bottom > 0 && top < WIN.innerHeight;
 };
 
 const layersOf = ({ layers }: Seen): readonly Element[] | null => {
@@ -215,7 +216,7 @@ const drivenByScroll = ({ scrolls }: Seen): boolean =>
   SCROLLS.count !== scrolls || performance.now() - SCROLLS.at < EASED_MS;
 
 const rideOf = (el: Element): number => {
-  let ride = window.scrollX + window.scrollY;
+  let ride = WIN.scrollX + WIN.scrollY;
 
   for (let at = flatParentOf(el); at !== null; at = flatParentOf(at)) {
     if (at !== document.scrollingElement) {

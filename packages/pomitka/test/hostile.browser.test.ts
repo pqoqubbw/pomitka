@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { createPomitka, start } from "../src";
 import type { Instance } from "../src";
 import { DOC } from "../src/core/doc";
+import { WIN } from "../src/core/win";
 import { RULES } from "../src/rules";
 import { autocomplete } from "../src/rules/autocomplete";
 import { forcedFocus } from "../src/rules/forced-focus";
@@ -189,6 +190,55 @@ describe("hostile pages", () => {
 
     expect(rulesOf(instance)).toContain("name");
   });
+
+  it("reads the real scroll position past a getter of the page", async () => {
+    const own = Object.getOwnPropertyDescriptor(window, "scrollY");
+
+    document.body.innerHTML = '<div style="height: 5000px"></div>';
+    window.scrollTo(0, 90);
+
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      get: () => 7,
+    });
+
+    try {
+      const path = "../src/core/win?without=getter";
+      const late: unknown = await import(path);
+
+      expect(late).toHaveProperty("WIN.scrollY", 90);
+    } finally {
+      Object.defineProperty(window, "scrollY", own ?? {});
+      window.scrollTo(0, 0);
+    }
+  });
+
+  it.each(["scrollX", "scrollY", "innerWidth", "innerHeight"] as const)(
+    "reads the window's own %s when the page replaces it (online.tokyu-dept.co.jp)",
+    async (key) => {
+      const own = Object.getOwnPropertyDescriptor(window, key);
+
+      document.body.innerHTML =
+        '<div style="width: 5000px; height: 5000px"></div>';
+
+      window.scrollTo(70, 90);
+
+      const real = window[key];
+
+      Object.defineProperty(window, key, { configurable: true, value: 7 });
+
+      try {
+        const path = `../src/core/win?without=${key}`;
+        const late: unknown = await import(path);
+
+        expect(WIN[key]).toBe(real);
+        expect(late).toHaveProperty(`WIN.${key}`, real);
+      } finally {
+        Object.defineProperty(window, key, own ?? {});
+        window.scrollTo(0, 0);
+      }
+    }
+  );
 
   it("keeps the style rules on when Lightning Locker throws from a shadow root's styleSheets", async () => {
     document.body.innerHTML = `<main><style>button:hover { color: red; }</style><div id="host"></div></main>`;
@@ -592,7 +642,7 @@ describe("hostile pages", () => {
       "ownerDocument",
     ];
 
-    document.body.innerHTML = `<style>#spot:hover, form:hover input { outline: 1px solid; }</style><div id="spot" style="width: 20px; height: 20px"></div>`;
+    document.body.innerHTML = `<style>#spot:hover, form:hover input { outline: 1px solid; }</style><div id="spot" style="position: fixed; right: 0; bottom: 0; width: 20px; height: 20px"></div>`;
 
     const spot = document.body.querySelector("#spot");
 

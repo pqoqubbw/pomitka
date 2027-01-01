@@ -419,10 +419,10 @@ const measure = (
   }
 
   const [width, height] = sizeOf(el, box);
-  const innerWidth = width + 2 * ring.offset;
-  const innerHeight = height + 2 * ring.offset;
+  const insideWidth = width + 2 * ring.offset;
+  const insideHeight = height + 2 * ring.offset;
 
-  if (innerWidth <= 0 || innerHeight <= 0) {
+  if (insideWidth <= 0 || insideHeight <= 0) {
     return "the outline offset is larger than the element";
   }
 
@@ -435,8 +435,8 @@ const measure = (
 
   const cut = cutFrom(el, box, ring, [width, height]);
   const area =
-    (innerWidth + 2 * ring.width) * (innerHeight + 2 * ring.width) -
-    innerWidth * innerHeight -
+    (insideWidth + 2 * ring.width) * (insideHeight + 2 * ring.width) -
+    insideWidth * insideHeight -
     cut;
   const ratio = Math.min(
     ...backgrounds.map((background) =>

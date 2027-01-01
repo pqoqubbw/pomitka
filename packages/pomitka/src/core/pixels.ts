@@ -65,7 +65,7 @@ const chosenIn = (layer: string): string => {
 const soleUrl = (layer: string): string | undefined =>
   URL_ONLY.exec(chosenIn(layer))?.groups?.url;
 
-const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
+const DATA_URL: Readonly<RegExp> = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 
 const BARE_PERCENT = /%(?![\da-f]{2})/giu;
 
@@ -1971,6 +1971,7 @@ const vectorAt = (url: string): Drawing | null => {
 export type { Drawing, Grid, Natural };
 export {
   askAnew,
+  DATA_URL,
   drawingAt,
   neverDrawn,
   fetchedBytes,

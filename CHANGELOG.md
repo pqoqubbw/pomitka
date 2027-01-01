@@ -462,6 +462,15 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Turning a button on or off with `disabled` checks the words inside it again, also when a web component holds the button and the page holds the words.
 - A change to the words or icons that a page puts into a slot checks the name of the button around the slot again.
 - `target` leaves out controls inside a web component whose host sits under `aria-disabled`.
+- Contrast stays exact when a thin diagonal line, a cross of two lines or an SVG background made of one or two straight lines strikes through the text, as on the sold-out sizes of shops. These texts were questions before.
+- Icon contrast checks a button or link whose only content is a sign such as `×`, `›`, `+` or `☰`. It also reads the sign from `::before`, `::after` and the value of `<input type="button">`, `reset` and `submit`. The sign needs 3:1.
+- `hidden-focus` gives exact answers inside shadow roots. It leaves out controls in a web component whose host has a negative `tabindex`, because browsers skip them too.
+- Checks no longer depend on `scrollX`, `scrollY`, `innerWidth` and `innerHeight` of the page's `window`. A page script with its own `var scrollY` could change the answers while scrolling.
+- `target` fails small swatches and other wordless controls in a row of three or more of the same size, also when text such as `+17` stands before or after them. They were questions before.
+- Icon contrast no longer fails a clear icon in a see-through header or bar over a section of another color. It took the section for the page background, so a white icon on a dark section could be reported as white on light gray.
+- Icon contrast no longer measures an icon character that is transparent, has no size or is pushed out of its button, such as a hidden `×` under a drawn cross.
+- Icon contrast keeps its answer for a see-through fixed button, such as a "back to top" button, while sections with the same background scroll under it.
+- Text in a sticky or fixed bar keeps its contrast answer while a script slides a background photo on scroll.
 
 ## 0.0.4 (2026-12-26)
 

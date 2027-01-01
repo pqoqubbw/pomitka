@@ -4,6 +4,7 @@ import { describe, firstOwnHit, STYLE_OPAQUE } from "../core/dom";
 import { checkVisibilityOf, closestOf, parentOf } from "../core/el";
 import { pinsAt } from "../core/pinned";
 import { code, note } from "../core/sheet";
+import { WIN } from "../core/win";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
 import type {
   CardCopy,
@@ -31,9 +32,9 @@ const EXEMPT =
 
 const pointsIn = (rect: DOMRect): [number, number][] => {
   const left = Math.max(rect.left + INSET, INSET);
-  const right = Math.min(rect.right - INSET, innerWidth - INSET);
+  const right = Math.min(rect.right - INSET, WIN.innerWidth - INSET);
   const top = Math.max(rect.top + INSET, INSET);
-  const bottom = Math.min(rect.bottom - INSET, innerHeight - INSET);
+  const bottom = Math.min(rect.bottom - INSET, WIN.innerHeight - INSET);
 
   if (left >= right || top >= bottom) {
     return [];
@@ -108,7 +109,7 @@ const barOf = (cover: Element): string => {
 const edgeOf = (cover: Element): string => {
   const rect = cover.getBoundingClientRect();
 
-  return rect.top + rect.height / 2 > innerHeight / 2 ? "bottom" : "top";
+  return rect.top + rect.height / 2 > WIN.innerHeight / 2 ? "bottom" : "top";
 };
 
 const findingFor = (coverage: Coverage, ctx: LiveContext): Finding | null => {

@@ -7,6 +7,7 @@ import { pageShut } from "../core/shut";
 import { truncate } from "../core/text";
 import { criterionOf } from "../core/wcag";
 import type { Criterion, WcagVersion } from "../core/wcag";
+import { WIN } from "../core/win";
 import type {
   Answer,
   Counts,
@@ -222,8 +223,8 @@ const rectOf = (el: Element): IssueJson["rect"] => {
   return {
     height: Math.round(rect.height),
     width: Math.round(rect.width),
-    x: Math.round(rect.left + scrollX),
-    y: Math.round(rect.top + scrollY),
+    x: Math.round(rect.left + WIN.scrollX),
+    y: Math.round(rect.top + WIN.scrollY),
   };
 };
 
@@ -339,7 +340,7 @@ const reportOf = (
     unchecked: context.unchecked,
     url: location.href,
     version: VERSION,
-    viewport: { height: innerHeight, width: innerWidth },
+    viewport: { height: WIN.innerHeight, width: WIN.innerWidth },
     wcag: context.wcag ?? "2.2",
   };
 };

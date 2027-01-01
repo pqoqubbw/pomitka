@@ -9,6 +9,7 @@ import {
 } from "../core/el";
 import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
+import { WIN } from "../core/win";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
 import { settle } from "../live/keyboard";
@@ -69,8 +70,8 @@ const fillsWindow = (el: Element): boolean => {
   const { height, width } = el.getBoundingClientRect();
 
   return (
-    width >= window.innerWidth * VIEW_SHARE &&
-    height >= window.innerHeight * VIEW_SHARE
+    width >= WIN.innerWidth * VIEW_SHARE &&
+    height >= WIN.innerHeight * VIEW_SHARE
   );
 };
 

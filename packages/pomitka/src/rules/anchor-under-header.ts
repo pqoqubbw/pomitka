@@ -5,6 +5,7 @@ import { attrOf, checkVisibilityOf, closestOf, parentOf } from "../core/el";
 import { pixelsOf } from "../core/number";
 import { pinsAt } from "../core/pinned";
 import { code } from "../core/sheet";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Evidence,
@@ -89,7 +90,7 @@ const portOf = (target: Element): Port => {
     }
   }
 
-  return { scrolled: scrollY, top: 0 };
+  return { scrolled: WIN.scrollY, top: 0 };
 };
 
 const pinnedCover = (hit: Element, target: Element): Element | null => {

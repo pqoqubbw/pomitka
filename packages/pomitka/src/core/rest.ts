@@ -1,5 +1,6 @@
 import type { RuleContext } from "../types";
 import { nudged } from "./awaited";
+import { WIN } from "./win";
 
 type Waiting = { els: Set<WeakRef<Element>>; page: boolean };
 
@@ -11,7 +12,7 @@ const SEEN = new WeakMap<
 >();
 
 const atRest = (): boolean =>
-  Math.abs(window.scrollX) < 1 && Math.abs(window.scrollY) < 1;
+  Math.abs(WIN.scrollX) < 1 && Math.abs(WIN.scrollY) < 1;
 
 const wakeRested = (): void => {
   if (!atRest()) {

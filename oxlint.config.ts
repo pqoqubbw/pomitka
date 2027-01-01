@@ -5,6 +5,11 @@ import vitest from "ultracite/oxlint/vitest";
 
 import { PADDING } from "./lint/padding.mjs";
 
+const REPLACED = ["scrollX", "scrollY", "innerWidth", "innerHeight"];
+
+const REPLACED_MESSAGE =
+  "A page's own global of that name replaces the window's. Use WIN from core/win.ts.";
+
 export default defineConfig({
   env: core.env ?? {},
   extends: [core, react, vitest],
@@ -95,6 +100,10 @@ export default defineConfig({
       files: ["packages/pomitka/src/**"],
       excludeFiles: ["packages/pomitka/src/cli/**"],
       rules: {
+        "eslint/no-restricted-globals": [
+          "error",
+          ...REPLACED.map((name) => ({ message: REPLACED_MESSAGE, name })),
+        ],
         "eslint/no-restricted-properties": [
           "error",
           {
@@ -108,6 +117,11 @@ export default defineConfig({
             object: "Array",
             property: "from",
           },
+          ...REPLACED.map((property) => ({
+            message: REPLACED_MESSAGE,
+            object: "window",
+            property,
+          })),
         ],
         "unicorn/prefer-string-replace-all": "off",
       },

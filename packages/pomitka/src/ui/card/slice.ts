@@ -1,5 +1,6 @@
 import { DOC } from "../../core/doc";
 import { capitalize } from "../../core/text";
+import { WIN } from "../../core/win";
 import { headlineOf } from "../../report/describe";
 import { idOf } from "../../report/json";
 import type { Issue } from "../../types";
@@ -94,7 +95,7 @@ const cardSlice: SliceFactory = (ctx: Ctx): Slice => {
     const spec = specOf(issue, rule);
     const host = hostOf();
     const budget =
-      Math.min(CARD_WIDTH, innerWidth - EDGE * 2) -
+      Math.min(CARD_WIDTH, WIN.innerWidth - EDGE * 2) -
       HEAD.inset -
       HEAD.tile -
       HEAD.gap -

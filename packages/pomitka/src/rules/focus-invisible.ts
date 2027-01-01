@@ -12,6 +12,7 @@ import { FOCUS_GUARDS } from "../core/focus-guards";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
+import { WIN } from "../core/win";
 import { deepActive } from "../live/action";
 import { countInput, onKeyboardFocus, settle } from "../live/keyboard";
 import type {
@@ -192,7 +193,7 @@ const whyHidden = (el: Element): Why | null => {
     return "empty";
   }
 
-  return box.right + scrollX <= 0 || box.bottom + scrollY <= 0
+  return box.right + WIN.scrollX <= 0 || box.bottom + WIN.scrollY <= 0
     ? "offscreen"
     : null;
 };

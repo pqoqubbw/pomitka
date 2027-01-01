@@ -89,6 +89,99 @@ describe("findings that follow the page without a rescan", () => {
     });
   });
 
+  it.each([
+    ["the top", 0],
+    ["the middle", 1400],
+  ])(
+    "judges a see-through button fixed to the corner the same when the check starts at %s (mecshopping.it)",
+    async (_, top) => {
+      document.body.innerHTML = `<div style="position:fixed;right:20px;top:40px;z-index:2"><button id="up" aria-label="Back to top" style="display:flex;padding:8px;border:0;background:rgba(0,0,0,.8);color:#fff;opacity:.5"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M2 2h20v20H2z" fill="currentColor"/></svg></button></div>
+        <div style="height:1200px;background:#fff"></div><div style="height:3000px;background:#123"></div>`;
+
+      window.scrollTo(0, top);
+
+      const engine = await audit("aa", [nonTextContrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const verdicts = found(engine);
+
+      window.scrollTo(0, 0);
+
+      expect(verdicts).toStrictEqual(["up:non-text-contrast:certain"]);
+    }
+  );
+
+  const ICON =
+    '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M2 2h20v20H2z" fill="currentColor"/></svg>';
+
+  const upButton = (style: string): string =>
+    `<button id="up" aria-label="Back to top" style="display:flex;padding:8px;border:0;background:none;color:#fff;${style}">${ICON}</button>`;
+
+  const inBar = (style: string, section: string): string =>
+    `<div style="position:fixed;left:0;top:0;width:200px;padding:20px;background:rgba(0,0,0,.4);z-index:2">${upButton(style)}</div>${section}`;
+
+  it.each([
+    [
+      "a section as gray as the page under the bar and the button",
+      inBar(
+        "background:rgba(255,255,255,.25)",
+        '<div style="height:4000px;background:rgb(179,179,179)"></div>'
+      ),
+    ],
+    [
+      "a section as gray as the page under the bar",
+      inBar(
+        "",
+        '<div style="height:4000px;background:rgb(153,153,153)"></div>'
+      ),
+    ],
+    [
+      "a white section in a group with a blend mode",
+      inBar(
+        "",
+        '<div style="height:4000px;mix-blend-mode:difference"><div style="height:4000px;background:#fff"></div></div>'
+      ),
+    ],
+    [
+      "a white section in an inverted group",
+      inBar(
+        "",
+        '<div style="height:4000px;filter:invert(1)"><div style="height:4000px;background:#fff"></div></div>'
+      ),
+    ],
+    [
+      "a layer in a half clear group",
+      `<div style="background:#000;height:300px"><div style="position:relative;opacity:.5;height:80px;background:#999"><div style="position:absolute;inset:0;background:rgb(77,77,77)"></div><div style="position:relative">${upButton("")}</div></div></div>`,
+    ],
+    [
+      "a white layer between a see-through bar and the button",
+      `<div style="padding:20px;height:40px;background:rgba(0,0,0,.4)">${upButton("position:relative;z-index:2;color:#666")}</div><div style="position:absolute;inset:0;z-index:1;background:#fff"></div>`,
+    ],
+  ])("never fails a clear icon over %s", async (_, html) => {
+    document.body.innerHTML = html;
+
+    const engine = await audit("aa", [nonTextContrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(found(engine)).not.toContain("up:non-text-contrast:certain");
+  });
+
+  it("keeps the answer for a cross in a button that scrolls with its box", async () => {
+    document.body.innerHTML = `<style>#up::before{content:"×";position:absolute;margin:8px}</style><div id="box" style="position:relative;overflow:auto;height:200px"><button id="up" aria-label="Close" style="display:block;width:40px;height:40px;margin-top:120px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#bbb"></button><div style="height:900px"></div></div>`;
+    document.querySelector("#box")?.scrollTo(0, 100);
+
+    const engine = await audit("aa", [nonTextContrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(found(engine)).toStrictEqual(["up:non-text-contrast:certain"]);
+  });
+
   it("ignores text parked below its box by a reveal animation", async () => {
     const engine = await started(
       `<div id="box" style="overflow:hidden;height:56px;font:40px/56px sans-serif"><div style="transform:translateY(100%);opacity:0">3 billion users</div></div>`,

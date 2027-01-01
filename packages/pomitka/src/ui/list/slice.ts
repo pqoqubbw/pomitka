@@ -1,3 +1,4 @@
+import { WIN } from "../../core/win";
 import { sentence } from "../category";
 import { EDGE } from "../dock";
 import { h } from "../dom";
@@ -199,8 +200,8 @@ const listSlice: SliceFactory = (ctx): Slice => {
     }
 
     const cap = Math.min(
-      Math.round(innerHeight * LIST_SHARE),
-      innerHeight - BADGE_STACK - EDGE
+      Math.round(WIN.innerHeight * LIST_SHARE),
+      WIN.innerHeight - BADGE_STACK - EDGE
     );
     const spare = cap - (root.offsetHeight - body.offsetHeight);
     let best = 0;

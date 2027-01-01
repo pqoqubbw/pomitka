@@ -13,6 +13,7 @@ const SHADOW_SAFE: readonly string[] = [
   "contrast",
   "deprecated-aria",
   "empty-roledescription",
+  "hidden-focus",
   "image-alt",
   "lang-valid",
   "name",

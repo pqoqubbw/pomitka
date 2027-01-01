@@ -1,6 +1,7 @@
 import type { RuleContext } from "../types";
 import { boxedBy } from "./dom";
 import { recheckQuietly } from "./later";
+import { WIN } from "./win";
 
 type Watch = {
   boxless: WeakMap<Element, Set<Element>>;
@@ -52,20 +53,19 @@ const watchOf = (ctx: RuleContext): Watch => {
   return watch;
 };
 
-const onScreen = (
-  el: Element,
-  { innerHeight, innerWidth }: Window
-): boolean => {
+const onScreen = (el: Element): boolean => {
   const { bottom, left, right, top } = el.getBoundingClientRect();
 
-  return bottom > 0 && right > 0 && top < innerHeight && left < innerWidth;
+  return (
+    bottom > 0 && right > 0 && top < WIN.innerHeight && left < WIN.innerWidth
+  );
 };
 
 const noteSeen = (text: Element, ctx: RuleContext): void => {
   const { since } = watchOf(ctx);
   const el = boxedBy(text);
 
-  if (!since.has(el) && onScreen(el, ctx.win)) {
+  if (!since.has(el) && onScreen(el)) {
     since.set(el, Number.NEGATIVE_INFINITY);
   }
 };
@@ -75,7 +75,7 @@ const wasSeen = (text: Element, ctx: RuleContext): boolean => {
   const el = boxedBy(text);
   const at = since.get(el);
 
-  if (at === undefined && onScreen(el, ctx.win)) {
+  if (at === undefined && onScreen(el)) {
     since.set(el, Number.NEGATIVE_INFINITY);
 
     return true;

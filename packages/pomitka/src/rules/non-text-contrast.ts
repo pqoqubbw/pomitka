@@ -49,7 +49,7 @@ import { drawsIcon, setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
-import { leadingNumber } from "../core/number";
+import { leadingNumber, pixelsOf } from "../core/number";
 import {
   GAUGES,
   beforeEither,
@@ -77,6 +77,8 @@ import {
   foundAcross,
   selectIn,
 } from "../core/roots";
+import { seatedIn, seatedPseudo } from "../core/seat";
+import type { Seated } from "../core/seat";
 import { note } from "../core/sheet";
 import { standInOf } from "../core/stand-in";
 import { suggestColor } from "../core/suggest";
@@ -144,7 +146,11 @@ type Look = {
   inside: Rgba;
 };
 
-type Graphic = { el: Element; pseudo: "::before" | "::after" | null };
+type Graphic = {
+  el: Element;
+  loose?: boolean;
+  pseudo: "::before" | "::after" | null;
+};
 
 type Content =
   | { kind: "text" }
@@ -162,8 +168,6 @@ type Target = {
 };
 
 const RULE_ID = "non-text-contrast";
-
-const COLOR_SLACK = 0.5;
 
 const CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"];
 
@@ -331,6 +335,9 @@ const privateUse = (text: string): boolean => {
   );
 };
 
+const DRAWN_SIGN =
+  /^(?:[-+<>‹›«»×−←→↑↓⇐⇒⟨⟩≡⋮⋯…⌃⌄⌵▴▵▸▹▾▿◂◃△▲▽▼►◄☰✕✗✘❮❯➔➜➝⟵⟶⨉⨯]|<<|>>|\.\.\.)$/u;
+
 const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
   const { content } = getComputedStyle(el, pseudo);
 
@@ -340,10 +347,47 @@ const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
 const iconFontText = (el: Element, text: string, pseudo: string): boolean =>
   privateUse(text) || setInIcons(getComputedStyle(el, pseudo));
 
+const setInPlace = (el: Element, style: CSSStyleDeclaration): boolean =>
+  leadingNumber(style.fontSize) > 0 &&
+  Math.abs(pixelsOf(style.textIndent)) < el.getBoundingClientRect().width / 2;
+
+const drawnAt = (graphic: Graphic, seated: Seated): Graphic[] =>
+  seated === "out" ? [] : [{ ...graphic, loose: seated === "unsure" }];
+
 const wordsIn = (el: Element, ctx: RuleContext): Text | null =>
   flatNodes(el, ctx)
     .filter(isTextNode)
     .find((node) => node.data.trim() !== "") ?? null;
+
+const drawnAlone = (
+  el: Element,
+  own: string,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  privateUse(own) ||
+  DRAWN_SIGN.test(own.trim()) ||
+  drawsIcon(wordsIn(el, ctx), style);
+
+const seatedWords = (el: Element, ctx: RuleContext): Graphic[] => {
+  const words = wordsIn(el, ctx);
+  const ink = parseColor(getComputedStyle(el).webkitTextFillColor);
+
+  if (words === null || ink?.rgba.a === 0) {
+    return [];
+  }
+
+  const range = DOC.createRange(document);
+
+  range.selectNodeContents(words);
+
+  const glyph = range.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+
+  return glyph.width > 0
+    ? drawnAt({ el, pseudo: null }, box.width > 0 ? seatedIn(glyph, box) : "in")
+    : [];
+};
 
 const shownPseudo = (style: CSSStyleDeclaration): boolean =>
   style.display !== "none" &&
@@ -358,9 +402,15 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
       continue;
     }
 
-    if (iconFontText(el, text, pseudo)) {
-      if (shownPseudo(getComputedStyle(el, pseudo))) {
-        return { el, pseudo };
+    if (iconFontText(el, text, pseudo) || DRAWN_SIGN.test(text.trim())) {
+      const style = getComputedStyle(el, pseudo);
+
+      const [graphic] = shownPseudo(style)
+        ? drawnAt({ el, pseudo }, seatedPseudo(el, style))
+        : [];
+
+      if (graphic !== undefined) {
+        return graphic;
       }
 
       continue;
@@ -421,8 +471,8 @@ const inspect = (
   const own = flatWords(el, ctx);
 
   if (own.trim() !== "") {
-    if (privateUse(own) || drawsIcon(wordsIn(el, ctx), style)) {
-      graphics.push({ el, pseudo: null });
+    if (drawnAlone(el, own, style, ctx)) {
+      graphics.push(...seatedWords(el, ctx));
     } else if (HUMAN_TEXT.test(own)) {
       return "text";
     }
@@ -556,6 +606,16 @@ const shownDrawings = (
   );
 };
 
+const isSign = ({ el, pseudo }: Graphic, ctx: RuleContext): boolean =>
+  DRAWN_SIGN.test(
+    (pseudo === null ? flatWords(el, ctx) : pseudoText(el, pseudo)).trim()
+  );
+
+const repaints = (el: Element): boolean =>
+  ["::first-letter", "::first-line"].some(
+    (name) => getComputedStyle(el, name).color !== getComputedStyle(el).color
+  );
+
 const contentOf = (control: Element, ctx: RuleContext): Content => {
   const graphics: Graphic[] = [];
   const queue: [Element, number][] = [[control, 0]];
@@ -596,6 +656,10 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
   const [graphic] = drawn;
 
   if (graphic) {
+    if (isSign(graphic, ctx) && repaints(graphic.el)) {
+      return { kind: "other" };
+    }
+
     return { graphic, kind: "graphic" };
   }
 
@@ -2678,11 +2742,7 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
 };
 
 const sameColor = (a: Rgba, b: Rgba): boolean =>
-  a.a === 1 &&
-  b.a === 1 &&
-  Math.abs(a.r - b.r) <= COLOR_SLACK &&
-  Math.abs(a.g - b.g) <= COLOR_SLACK &&
-  Math.abs(a.b - b.b) <= COLOR_SLACK;
+  a.a === 1 && b.a === 1 && alikeColor(a, b);
 
 const outlinedGlyph = (
   style: CSSStyleDeclaration,
@@ -2833,6 +2893,120 @@ const paintsNothing = (node: Element, style: CSSStyleDeclaration): boolean =>
   node.shadowRoot === null &&
   !CONTROLS.has(tagOf(node));
 
+type GroundsUnder = (node: Element) => readonly Rgba[];
+
+const branchBeside = (el: Element, node: Element): Element => {
+  let branch = el;
+
+  for (
+    let up = flatParentOf(el);
+    up !== null && !holdsFlat(up, node);
+    up = flatParentOf(up)
+  ) {
+    branch = up;
+  }
+
+  return branch;
+};
+
+const paintsPlain = (node: Element, branch: Element): boolean => {
+  const parent = flatParentOf(branch);
+
+  for (
+    let up: Element | null = node;
+    up !== null && up !== parent;
+    up = flatParentOf(up)
+  ) {
+    const { filter, mixBlendMode } = getComputedStyle(up);
+
+    if (mixBlendMode !== "normal" || !inertFilter(filter)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const coatless = ({
+  backgroundColor,
+  backgroundImage,
+  boxShadow,
+}: CSSStyleDeclaration): boolean =>
+  backgroundImage === "none" &&
+  boxShadow === "none" &&
+  parseColor(backgroundColor)?.rgba.a === 0;
+
+const paintsNone = (el: Element, branch: Element): boolean => {
+  for (
+    let up: Element | null = el;
+    up !== null && holdsFlat(branch, up);
+    up = flatParentOf(up)
+  ) {
+    const at = up;
+
+    if (
+      !coatless(getComputedStyle(at)) ||
+      !PSEUDOS.every((name) => {
+        const style = getComputedStyle(at, name);
+
+        return style.content === "none" || coatless(style);
+      })
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const inClearGroups = (branch: Element): boolean => {
+  for (let up = flatParentOf(branch); up !== null; up = flatParentOf(up)) {
+    if (getComputedStyle(up).opacity !== "1") {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const groundsOf = (
+  el: Element,
+  back: Rgba,
+  rect: DOMRect,
+  ctx: RuleContext
+): GroundsUnder => {
+  const known = new Map<Element, readonly Rgba[]>();
+
+  const around = (branch: Element): readonly Rgba[] => {
+    const scene = inClearGroups(branch) ? sceneOf(branch, rect, ctx) : null;
+
+    return scene !== null &&
+      scene.reasons.length === 0 &&
+      scene.walked.maybe.length === 0
+      ? [scene.outside]
+      : [];
+  };
+
+  return (node) => {
+    const branch = branchBeside(el, node);
+    const bare = paintsNone(el, branch);
+
+    if (
+      holdsFlat(el, node) ||
+      !paintsPlain(node, branch) ||
+      (paintsAbove(node, branch) && !bare)
+    ) {
+      return [];
+    }
+
+    const found = known.get(branch) ?? around(branch);
+
+    known.set(branch, found);
+
+    return bare && inClearGroups(branch) ? [back, ...found] : found;
+  };
+};
+
 const paintsAlike = (
   {
     el,
@@ -2841,23 +3015,25 @@ const paintsAlike = (
     style,
   }: { el: Element; node: Element; rect: DOMRect; style: CSSStyleDeclaration },
   bg: { outOfGamut: boolean; rgba: Rgba },
-  back: Rgba,
+  groundsUnder: GroundsUnder,
   away: boolean
 ): boolean => {
   const clear = bg.rgba.a === 0 && !away;
 
+  const matches = (): boolean =>
+    groundsUnder(node).some((ground) => sameColor(bg.rgba, ground));
+
   return (
     (clear && paintsNothing(node, style)) ||
     (insideBorders(node, style, rect) &&
-      (clear ||
-        (!bg.outOfGamut && sameColor(bg.rgba, back) && !paintsAbove(node, el))))
+      (clear || (!bg.outOfGamut && !paintsAbove(node, el) && matches())))
   );
 };
 
 const sameBackUnder =
   (
     el: Element,
-    back: Rgba,
+    groundsUnder: GroundsUnder,
     { plates, rect }: { plates: readonly Element[]; rect: DOMRect },
     ctx: RuleContext
   ): Harmless =>
@@ -2895,7 +3071,12 @@ const sameBackUnder =
       return false;
     }
 
-    return paintsAlike({ el, node, rect, style }, bg, back, away);
+    return paintsAlike(
+      { el, node, rect: at ?? rect, style },
+      bg,
+      groundsUnder,
+      away
+    );
   };
 
 const SPACES = /\s+/u;
@@ -2962,10 +3143,10 @@ const decide = (
   target: Target,
   rect: DOMRect,
   measure: {
+    back: Rgba;
     reasons: readonly string[];
     ratio: number;
     data: Data;
-    back: Rgba;
   },
   ctx: RuleContext
 ): Finding | null => {
@@ -3002,7 +3183,12 @@ const decide = (
       rect,
       ctx,
       target.allowed,
-      sameBackUnder(target.el, back, { plates: target.plates ?? [], rect }, ctx)
+      sameBackUnder(
+        target.el,
+        groundsOf(target.el, back, rect, ctx),
+        { plates: target.plates ?? [], rect },
+        ctx
+      )
     )
   ) {
     return review(COVERED_REASON, data);
@@ -3729,6 +3915,7 @@ const pictured = (
   graphic: Graphic,
   rect: DOMRect
 ): string[] => [
+  ...(graphic.loose === true ? [REASONS.pseudo] : []),
   ...(plainFill(graphic, rect) ? [REASONS.sample] : []),
   ...(mayBeBrand(control, graphic.el) ? [REASONS.brand] : []),
 ];
@@ -3865,12 +4052,25 @@ const iconFinding = (
   );
 };
 
-const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
-  if (control instanceof HTMLInputElement) {
-    return null;
+const TEXT_BUTTONS = new Set(["button", "reset", "submit"]);
+
+const drawnIn = (control: Element, ctx: RuleContext): Content => {
+  if (!(control instanceof HTMLInputElement)) {
+    return contentOf(control, ctx);
   }
 
-  const content = contentOf(control, ctx);
+  const style = getComputedStyle(control);
+
+  return DRAWN_SIGN.test(control.value.trim()) &&
+    TEXT_BUTTONS.has(control.type) &&
+    setInPlace(control, style) &&
+    style.backgroundImage === "none"
+    ? { graphic: { el: control, pseudo: null }, kind: "graphic" }
+    : { kind: "other" };
+};
+
+const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
+  const content = drawnIn(control, ctx);
 
   if (content.kind !== "graphic") {
     return null;
@@ -5202,10 +5402,11 @@ const skipped = (el: Element, ctx: RuleContext): boolean =>
 const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   const role = roleOf(el);
 
-  if (el instanceof HTMLInputElement) {
-    return el.type === "checkbox" || el.type === "radio"
-      ? nativeChoice(el, ctx)
-      : null;
+  if (
+    el instanceof HTMLInputElement &&
+    (el.type === "checkbox" || el.type === "radio")
+  ) {
+    return nativeChoice(el, ctx);
   }
 
   if (CHOICE_ROLES.has(role)) {
