@@ -35,26 +35,18 @@ import {
   flatParentOf,
   hasAttrOf,
   holdsFlat,
-  isElementNode,
   isTextNode,
   matchesOf,
   namedParentOf,
   parentOf,
 } from "../core/el";
-import { placedPseudo } from "../core/fade";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
 import { glassy } from "../core/glass";
 import { pageHost } from "../core/here";
 import { hoverTainted } from "../core/hover";
 import { stopTones } from "../core/hull";
 import { drawsIcon, setInIcons } from "../core/icon-font";
-import {
-  OUT_OF_FLOW,
-  PSEUDOS,
-  SIDES,
-  HUMAN_TEXT,
-  WEB_PROTOCOLS,
-} from "../core/keywords";
+import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
 import { leadingNumber, pixelsOf } from "../core/number";
@@ -85,6 +77,8 @@ import {
   foundAcross,
   selectIn,
 } from "../core/roots";
+import { seatedIn, seatedPseudo } from "../core/seat";
+import type { Seated } from "../core/seat";
 import { note } from "../core/sheet";
 import { standInOf } from "../core/stand-in";
 import { suggestColor } from "../core/suggest";
@@ -152,7 +146,11 @@ type Look = {
   inside: Rgba;
 };
 
-type Graphic = { el: Element; pseudo: "::before" | "::after" | null };
+type Graphic = {
+  el: Element;
+  loose?: boolean;
+  pseudo: "::before" | "::after" | null;
+};
 
 type Content =
   | { kind: "text" }
@@ -349,39 +347,12 @@ const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
 const iconFontText = (el: Element, text: string, pseudo: string): boolean =>
   privateUse(text) || setInIcons(getComputedStyle(el, pseudo));
 
-const midIn = (glyph: DOMRect, box: DOMRect): boolean => {
-  const x = glyph.left + glyph.width / 2;
-  const y = glyph.top + glyph.height / 2;
+const setInPlace = (el: Element, style: CSSStyleDeclaration): boolean =>
+  leadingNumber(style.fontSize) > 0 &&
+  Math.abs(pixelsOf(style.textIndent)) < el.getBoundingClientRect().width / 2;
 
-  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
-};
-
-const setInPlace = (style: CSSStyleDeclaration): boolean =>
-  leadingNumber(style.fontSize) > 0 && leadingNumber(style.textIndent) === 0;
-
-const seatedPseudo = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const box = el.getBoundingClientRect();
-  const { m41, m42 } = new DOMMatrix(
-    style.transform === "none" ? "" : style.transform
-  );
-  const glyph = OUT_OF_FLOW.has(style.position)
-    ? placedPseudo(el, style)
-    : new DOMRect(
-        box.left + pixelsOf(style.left),
-        box.top + pixelsOf(style.top),
-        box.width,
-        box.height
-      );
-
-  return (
-    leadingNumber(style.fontSize) > 0 &&
-    Math.abs(pixelsOf(style.textIndent)) < box.width &&
-    midIn(
-      new DOMRect(glyph.x + m41, glyph.y + m42, glyph.width, glyph.height),
-      box
-    )
-  );
-};
+const drawnAt = (graphic: Graphic, seated: Seated): Graphic[] =>
+  seated === "out" ? [] : [{ ...graphic, loose: seated === "unsure" }];
 
 const wordsIn = (el: Element, ctx: RuleContext): Text | null =>
   flatNodes(el, ctx)
@@ -413,8 +384,8 @@ const seatedWords = (el: Element, ctx: RuleContext): Graphic[] => {
   const glyph = range.getBoundingClientRect();
   const box = el.getBoundingClientRect();
 
-  return glyph.width > 0 && (box.width === 0 || midIn(glyph, box))
-    ? [{ el, pseudo: null }]
+  return glyph.width > 0
+    ? drawnAt({ el, pseudo: null }, box.width > 0 ? seatedIn(glyph, box) : "in")
     : [];
 };
 
@@ -434,8 +405,12 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
     if (iconFontText(el, text, pseudo) || DRAWN_SIGN.test(text.trim())) {
       const style = getComputedStyle(el, pseudo);
 
-      if (shownPseudo(style) && seatedPseudo(el, style)) {
-        return { el, pseudo };
+      const [graphic] = shownPseudo(style)
+        ? drawnAt({ el, pseudo }, seatedPseudo(el, style))
+        : [];
+
+      if (graphic !== undefined) {
+        return graphic;
       }
 
       continue;
@@ -641,26 +616,6 @@ const repaints = (el: Element): boolean =>
     (name) => getComputedStyle(el, name).color !== getComputedStyle(el).color
   );
 
-const EMPTY_CONTENT = new Set(["", "none", "normal"]);
-
-const showsPictureIn = (el: Element): boolean =>
-  PSEUDOS.some((pseudo) => {
-    const style = getComputedStyle(el, pseudo);
-
-    return (
-      !EMPTY_CONTENT.has(style.content) &&
-      shownPseudo(style) &&
-      (style.content.includes("url(") ||
-        (style.maskImage !== "" && style.maskImage !== "none") ||
-        (style.backgroundImage !== "none" && !spreadsGradient(style)))
-    );
-  });
-
-const hasPicture = (control: Element, ctx: RuleContext): boolean =>
-  [control, ...flatNodes(control, ctx).filter(isElementNode)].some(
-    (el) => mayHavePseudos(el, ctx) && showsPictureIn(el)
-  );
-
 const contentOf = (control: Element, ctx: RuleContext): Content => {
   const graphics: Graphic[] = [];
   const queue: [Element, number][] = [[control, 0]];
@@ -701,10 +656,7 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
   const [graphic] = drawn;
 
   if (graphic) {
-    if (
-      isSign(graphic, ctx) &&
-      (repaints(graphic.el) || hasPicture(control, ctx))
-    ) {
+    if (isSign(graphic, ctx) && repaints(graphic.el)) {
       return { kind: "other" };
     }
 
@@ -2941,7 +2893,7 @@ const paintsNothing = (node: Element, style: CSSStyleDeclaration): boolean =>
   node.shadowRoot === null &&
   !CONTROLS.has(tagOf(node));
 
-type Backing = { back: Rgba; groundUnder: (node: Element) => Rgba | null };
+type GroundsUnder = (node: Element) => readonly Rgba[];
 
 const branchBeside = (el: Element, node: Element): Element => {
   let branch = el;
@@ -2957,37 +2909,85 @@ const branchBeside = (el: Element, node: Element): Element => {
   return branch;
 };
 
+const paintsPlain = (node: Element, branch: Element): boolean => {
+  const parent = flatParentOf(branch);
+
+  for (
+    let up: Element | null = node;
+    up !== null && up !== parent;
+    up = flatParentOf(up)
+  ) {
+    const { filter, mixBlendMode } = getComputedStyle(up);
+
+    if (mixBlendMode !== "normal" || !inertFilter(filter)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const paintsNone = (el: Element, branch: Element): boolean => {
+  for (
+    let up = flatParentOf(el);
+    up !== null && holdsFlat(branch, up);
+    up = flatParentOf(up)
+  ) {
+    const { backgroundColor } = getComputedStyle(up);
+
+    if (parseColor(backgroundColor)?.rgba.a !== 0) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const inClearGroups = (branch: Element): boolean => {
+  for (let up = flatParentOf(branch); up !== null; up = flatParentOf(up)) {
+    if (getComputedStyle(up).opacity !== "1") {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const groundsOf = (
   el: Element,
+  back: Rgba,
   rect: DOMRect,
   ctx: RuleContext
-): Backing["groundUnder"] => {
-  const known = new Map<Element, Rgba | null>();
+): GroundsUnder => {
+  const known = new Map<Element, readonly Rgba[]>();
+
+  const around = (branch: Element): readonly Rgba[] => {
+    const scene = inClearGroups(branch) ? sceneOf(branch, rect, ctx) : null;
+
+    return scene !== null &&
+      scene.reasons.length === 0 &&
+      scene.walked.maybe.length === 0
+      ? [scene.outside]
+      : [];
+  };
 
   return (node) => {
     const branch = branchBeside(el, node);
+    const bare = paintsNone(el, branch);
 
-    if (holdsFlat(el, node) || paintsAbove(node, branch)) {
-      return null;
+    if (
+      holdsFlat(el, node) ||
+      !paintsPlain(node, branch) ||
+      (paintsAbove(node, branch) && !bare)
+    ) {
+      return [];
     }
 
-    const found = known.get(branch);
+    const found = known.get(branch) ?? around(branch);
 
-    if (found !== undefined) {
-      return found;
-    }
+    known.set(branch, found);
 
-    const scene = sceneOf(branch, rect, ctx);
-    const ground =
-      scene === null ||
-      scene.reasons.length > 0 ||
-      scene.walked.maybe.length > 0
-        ? null
-        : scene.outside;
-
-    known.set(branch, ground);
-
-    return ground;
+    return bare && inClearGroups(branch) ? [back, ...found] : found;
   };
 };
 
@@ -2999,19 +2999,13 @@ const paintsAlike = (
     style,
   }: { el: Element; node: Element; rect: DOMRect; style: CSSStyleDeclaration },
   bg: { outOfGamut: boolean; rgba: Rgba },
-  { back, groundUnder }: Backing,
+  groundsUnder: GroundsUnder,
   away: boolean
 ): boolean => {
   const clear = bg.rgba.a === 0 && !away;
 
-  const matches = (): boolean => {
-    const ground = groundUnder(node);
-
-    return (
-      sameColor(bg.rgba, back) ||
-      (ground !== null && sameColor(bg.rgba, ground))
-    );
-  };
+  const matches = (): boolean =>
+    groundsUnder(node).some((ground) => sameColor(bg.rgba, ground));
 
   return (
     (clear && paintsNothing(node, style)) ||
@@ -3023,7 +3017,7 @@ const paintsAlike = (
 const sameBackUnder =
   (
     el: Element,
-    backing: Backing,
+    groundsUnder: GroundsUnder,
     { plates, rect }: { plates: readonly Element[]; rect: DOMRect },
     ctx: RuleContext
   ): Harmless =>
@@ -3064,7 +3058,7 @@ const sameBackUnder =
     return paintsAlike(
       { el, node, rect: at ?? rect, style },
       bg,
-      backing,
+      groundsUnder,
       away
     );
   };
@@ -3133,10 +3127,10 @@ const decide = (
   target: Target,
   rect: DOMRect,
   measure: {
+    back: Rgba;
     reasons: readonly string[];
     ratio: number;
     data: Data;
-    back: Rgba;
   },
   ctx: RuleContext
 ): Finding | null => {
@@ -3175,7 +3169,7 @@ const decide = (
       target.allowed,
       sameBackUnder(
         target.el,
-        { back, groundUnder: groundsOf(target.el, rect, ctx) },
+        groundsOf(target.el, back, rect, ctx),
         { plates: target.plates ?? [], rect },
         ctx
       )
@@ -3905,6 +3899,7 @@ const pictured = (
   graphic: Graphic,
   rect: DOMRect
 ): string[] => [
+  ...(graphic.loose === true ? [REASONS.pseudo] : []),
   ...(plainFill(graphic, rect) ? [REASONS.sample] : []),
   ...(mayBeBrand(control, graphic.el) ? [REASONS.brand] : []),
 ];
@@ -4052,7 +4047,7 @@ const drawnIn = (control: Element, ctx: RuleContext): Content => {
 
   return DRAWN_SIGN.test(control.value.trim()) &&
     TEXT_BUTTONS.has(control.type) &&
-    setInPlace(style) &&
+    setInPlace(control, style) &&
     style.backgroundImage === "none"
     ? { graphic: { el: control, pseudo: null }, kind: "graphic" }
     : { kind: "other" };

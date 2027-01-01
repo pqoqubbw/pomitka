@@ -111,6 +111,39 @@ const spotOn = (id: string, look: string): string =>
 
 const BLACK_CROSS = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 4L20 20M20 4L4 20' stroke='black' stroke-width='3'/%3E%3C/svg%3E")`;
 
+const SEATS = [
+  [
+    "position:relative",
+    "position:absolute;left:100%;top:8px;translate:-100% 0",
+  ],
+  [
+    "position:relative",
+    "position:absolute;left:100%;top:8px;margin-left:-32px",
+  ],
+  [
+    "position:relative;width:24px;height:24px",
+    "position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;line-height:30px;text-align:center",
+  ],
+  [
+    "position:relative;width:80px;height:80px;transform:scale(.5)",
+    "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)",
+  ],
+  [
+    "position:relative;width:80px;height:80px;transform:scale(.4)",
+    "position:absolute;right:4px;top:28px",
+  ],
+  ["transform:translateZ(0)", "position:absolute;left:8px;top:8px"],
+  ["will-change:transform", "position:absolute;left:8px;top:8px"],
+  ["transform:translateZ(0)", "position:fixed;left:8px;top:8px"],
+  ["", "left:60px;top:-50px"],
+  ["position:relative", "position:absolute;inset:0;line-height:40px"],
+  ["position:relative", "position:absolute"],
+  ["", "position:absolute"],
+  ["", "position:relative;left:4px"],
+  ["text-indent:2px", ""],
+  ["direction:rtl;position:relative", "position:absolute;right:8px;top:8px"],
+] as const;
+
 const ICON_BUTTON = [
   "display:inline-flex",
   "align-items:center",
@@ -1189,7 +1222,7 @@ const ICONS: readonly EdgeCase[] = [
       "#d": "none",
       "#e": "none",
     },
-    html: `<style>.drawn{width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#bbb}.drawn::before{content:"";display:block;width:24px;height:24px;margin:8px}#a::before,#b::before,#c::before{background:${BLACK_CROSS}}#d::before{content:${BLACK_CROSS}}#e::before{background:#000;-webkit-mask:${BLACK_CROSS};mask:${BLACK_CROSS}}</style>${[
+    html: `<style>.drawn{width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#bbb}.drawn{position:relative}.drawn::before{content:"";position:absolute;left:8px;top:8px;width:24px;height:24px}#a::before,#b::before,#c::before{background:${BLACK_CROSS}}#d::before{content:${BLACK_CROSS}}#e::before{background:#000;-webkit-mask:${BLACK_CROSS};mask:${BLACK_CROSS}}</style>${[
       "font-size:0",
       "text-indent:-9999px;overflow:hidden",
       "color:transparent",
@@ -1212,7 +1245,7 @@ const ICONS: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none", "#b": "none", "#c": "certain" },
-    html: ["font-size:0", "text-indent:-999px", ""]
+    html: ["font-size:0", "text-indent:-999px", "text-indent:2px"]
       .map(
         (style, at) =>
           `<input type="button" id="${"abc".charAt(at)}" aria-label="Close" value="×" style="width:40px;height:40px;padding:0;border:0;font:24px/1 Arial;color:#bbb;background:#fff;${style}">`
@@ -1226,6 +1259,17 @@ const ICONS: readonly EdgeCase[] = [
     html: `<style>.aside{position:relative;width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#fff}#a::after{content:"›";position:absolute;left:60px;top:8px}#b::after{content:"›";position:relative;left:60px}#c::after{content:"›";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#bbb}</style><div style="position:relative;height:90px;background:linear-gradient(90deg,#fff 40px,#222 40px)">${["a", "b"].map((id) => `<div><button type="button" id="${id}" class="aside" aria-label="Next"></button></div>`).join("")}</div><button type="button" id="c" class="aside" aria-label="Next"></button>`,
     name: "arrow drawn beside its button",
     why: "the arrow lies over the dark band, not over the white button; one centered in the button is 1.92:1",
+  },
+  {
+    expect: Object.fromEntries(
+      SEATS.map((_, at) => [`#seat-${at}`, "certain"])
+    ),
+    html: `<style>.seat{display:block;width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#bbb}.seat::before{content:"×"}.high{position:relative}</style>${SEATS.map(
+      ([button, mark], at) =>
+        `<style>#seat-${at}::before{${mark}}</style><div style="height:90px"><button type="button" id="seat-${at}" class="seat" aria-label="Close" style="${button}"></button></div>`
+    ).join("")}`,
+    name: "× placed inside its button in every way a pseudo-element allows",
+    why: "the pale cross is on the white button each time: #bbb, 1.92:1",
   },
   {
     expect: { "#a": "review", "#b": "certain" },

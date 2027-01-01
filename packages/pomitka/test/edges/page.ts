@@ -1878,6 +1878,18 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8 exempts targets in a sentence",
   },
   {
+    expect: { "#a": "review", "#b": "review", "#c": "review" },
+    html: `<div style="display:flex;align-items:center;gap:4px;margin:40px 8px;font:16px/24px sans-serif"><span style="order:-1">Follow us on</span><span style="order:3">or write to the editors.</span>${["a", "b", "c"].map((id) => `<a href="/${id}" id="${id}" aria-label="Site ${id}" style="order:1;width:14px;height:14px;background:#726931"></a>`).join("")}</div>`,
+    name: "three icon links moved into a sentence with order",
+    why: "on screen the icons stand between the words",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain", "#c": "certain" },
+    html: `<div style="display:flex;align-items:center;gap:6px;margin:40px 8px;font:12px/18px sans-serif"><!-- colors --><span style="display:none">Colors</span>${["a", "b", "c"].map((id) => `<button type="button" id="${id}" aria-label="Color ${id}" style="width:14px;height:14px;padding:0;border:0;background:#726931"></button>`).join("<!---->")}<p style="margin:0">+17</p></div>`,
+    name: "color swatches between comments and a hidden label",
+    why: "nothing of it is on screen, so the swatches are still a set with a count after it",
+  },
+  {
     expect: { "#a": "review", "#b": "review", "#c": "none" },
     html: `<div style="display:flex;align-items:center;gap:6px;margin:40px 8px;font:12px/18px sans-serif">${["a", "b", "c"].map((id) => `<button type="button" id="${id}" aria-label="Color ${id}" ${id === "c" ? "disabled" : ""} style="width:14px;height:14px;padding:0;border:0;background:#726931"></button>`).join("")}<p style="margin:0">+17</p></div>`,
     name: "two small buttons, a disabled one and a short text",

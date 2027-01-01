@@ -2208,7 +2208,14 @@ const besideText = (t: Entry, item: Element): boolean => {
 
 const SET_MIN = 3;
 
-const isBlank = (node: Node): boolean => (node.textContent ?? "").trim() === "";
+const isBlank = (node: Node): boolean =>
+  isElementNode(node)
+    ? (node.textContent ?? "").trim() === "" ||
+      getComputedStyle(node).display === "none"
+    : !isTextNode(node) || node.data.trim() === "";
+
+const keepsOrder = (node: Node): boolean =>
+  !isElementNode(node) || getComputedStyle(node).order === "0";
 
 const isLive = (el: Element): boolean => {
   const target = matchesOf(el, TARGETS) ? el : el.querySelector(TARGETS);
@@ -2223,7 +2230,9 @@ const flanked = (row: readonly Node[], set: readonly Element[]): boolean => {
   const worded = row.flatMap((node, index) => (isBlank(node) ? [] : [index]));
 
   return (
-    worded.some((index) => index > start) && worded.some((index) => index < end)
+    !row.every(keepsOrder) ||
+    (worded.some((index) => index > start) &&
+      worded.some((index) => index < end))
   );
 };
 
