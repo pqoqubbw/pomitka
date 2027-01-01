@@ -48,7 +48,7 @@ const railOf = (effect: string): string => `
     .rail li { position: relative; flex: 0 0 300px; height: 200px; list-style: none; font: 16px/24px Arial; color: #fff; }
   </style>
   <section style="background: #fff"><div style="position: relative; width: 600px"><div class="rail"><ul>
-    ${["", 'data-expect-webkit="contrast:review"', "", "", ""].map((webkit) => `<li><p style="margin: 0; padding: 16px" ${PASSES} ${webkit}>Autumn collection</p></li>`).join("")}
+    ${`<li><p style="margin: 0; padding: 16px" ${PASSES}>Autumn collection</p></li>`.repeat(5)}
   </ul></div></div></section>`;
 
 const story = (frame: string, verdict: string): string => `

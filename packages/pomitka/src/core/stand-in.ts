@@ -1,13 +1,14 @@
 import { isInvisible, tagOf, visuallyHidden } from "./dom";
-import { nextSiblingOf, parentOf } from "./el";
+import { nextSiblingOf, previousSiblingOf, upOf } from "./el";
 
 const standInOf = (input: Element): Element | null => {
   let anchor = input;
-  const parent = parentOf(input);
+  const parent = upOf(input);
 
   if (
     parent !== null &&
-    parent.childElementCount === 1 &&
+    previousSiblingOf(input) === null &&
+    nextSiblingOf(input) === null &&
     visuallyHidden(parent)
   ) {
     anchor = parent;

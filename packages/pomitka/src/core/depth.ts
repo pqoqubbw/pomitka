@@ -1,6 +1,6 @@
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf } from "./el";
+import { boxParentOf } from "./el";
 import { sliceIn } from "./epoch";
 import { CONTAINED } from "./holds";
 import { SCROLLING } from "./keywords";
@@ -106,16 +106,6 @@ const keepsDepth = (style: CSSStyleDeclaration, strict = false): boolean =>
   Object.entries(GROUPED).every(([name, initial]) =>
     ["", initial].includes(style.getPropertyValue(name))
   );
-
-const boxParentOf = (el: Element): Element | null => {
-  let parent = flatParentOf(el);
-
-  while (parent !== null && getComputedStyle(parent).display === "contents") {
-    parent = flatParentOf(parent);
-  }
-
-  return parent;
-};
 
 const inDepth = (el: Element, climb = 0): boolean => {
   const style = getComputedStyle(el);

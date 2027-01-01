@@ -33,6 +33,8 @@ const STRUCTURE: readonly Transform[] = [
   "div",
   "contents",
   "shadow",
+  "split",
+  "slots",
   "attributes",
   "classes",
   "iframe",
@@ -57,6 +59,18 @@ const SHADOW_BLIND = new Set(["orientation-lock", "target", "toolbar-name"]);
 const INLINE_ONLY: Partial<Record<Transform, ReadonlySet<string>>> = {
   classes: new Set(["spacing"]),
 };
+
+const NESTED: ReadonlySet<Transform> = new Set(["slots", "split"]);
+
+const PAINTED: ReadonlySet<string> = new Set([
+  "contrast",
+  "placeholder-contrast",
+  "non-text-contrast",
+]);
+
+const nests = ({ html = "", rules }: Fixture, transform: Transform): boolean =>
+  (rules === undefined || rules.some((rule) => PAINTED.has(rule))) &&
+  (transform === "slots" || !html.includes("<style"));
 
 const PROBE = "/packages/pomitka/test/invariance-probe.ts";
 const BASE = "/packages/pomitka/test/";
@@ -195,6 +209,7 @@ const certainOf = (
   return found
     .filter((item) => item.endsWith(" certain"))
     .filter((item) => exempt?.has(ruleOf(item)) !== true)
+    .filter((item) => !NESTED.has(transform) || PAINTED.has(ruleOf(item)))
     .toSorted();
 };
 
@@ -379,7 +394,11 @@ const ownOf = (
   fixture: Fixture,
   transforms: readonly Transform[]
 ): Transform[] =>
-  transforms.filter((transform) => fixture.skip?.includes(transform) !== true);
+  transforms.filter(
+    (transform) =>
+      fixture.skip?.includes(transform) !== true &&
+      (!NESTED.has(transform) || nests(fixture, transform))
+  );
 
 const checkAll = async (
   listed: readonly Fixture[],

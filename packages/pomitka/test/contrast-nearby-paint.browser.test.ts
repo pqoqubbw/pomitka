@@ -590,6 +590,71 @@ describe("paint near a text", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each(["remove", "hide"])(
+    "fails the words again when a layer in a wrapper without size goes away: %s",
+    async (way) => {
+      document.body.innerHTML = `<div style="position: relative; width: 300px; background: rgb(255, 255, 255)"><p style="margin: 0; font: 16px/24px Arial; color: rgb(204, 204, 204)">Words</p><div><div class="lid" style="position: absolute; inset: 0; background: rgb(255, 255, 255)"></div></div></div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      const before = engine.issues.size;
+      const lid = document.querySelector(".lid");
+
+      if (way === "remove") {
+        lid?.remove();
+      } else {
+        lid?.setAttribute("style", "display: none");
+      }
+
+      await expect
+        .poll(() => [before, engine?.issues.size], SETTLE)
+        .toStrictEqual([0, 1]);
+    }
+  );
+
+  it("follows a layer that comes and goes in a wrapper without size", async () => {
+    document.body.innerHTML = `<div style="position: relative; width: 300px; background: rgb(255, 255, 255)"><p style="margin: 0; font: 16px/24px Arial; color: rgb(204, 204, 204)">Words</p><div class="port"></div></div>`;
+
+    const running = await audit("aa", [contrast]);
+    const found = (): number => running.issues.size;
+    const wrapper = document.createElement("div");
+
+    engine = running;
+    wrapper.innerHTML = `<div style="position: absolute; inset: 0; background: rgb(255, 255, 255)"></div>`;
+    expect(found()).toBe(1);
+
+    document.querySelector(".port")?.append(wrapper);
+    await expect.poll(found, SETTLE).toBe(0);
+
+    wrapper.remove();
+    await expect.poll(found, SETTLE).toBe(1);
+  });
+
+  it("forgets nothing when a second layer joins a wrapper without size", async () => {
+    document.body.innerHTML = `<div class="box" style="position: relative; width: 300px; background: rgb(255, 255, 255)"><p style="margin: 0; font: 16px/24px Arial; color: rgb(204, 204, 204)">Words</p></div>`;
+
+    const running = await audit("aa", [contrast]);
+    const found = (): number => running.issues.size;
+    const wrapper = document.createElement("div");
+    const lid = document.createElement("div");
+
+    engine = running;
+    wrapper.innerHTML = `<div style="position: absolute; right: 0; top: 60px; width: 20px; height: 20px; background: rgb(255, 255, 255)"></div>`;
+
+    lid.setAttribute(
+      "style",
+      "position: absolute; inset: 0; background: rgb(255, 255, 255)"
+    );
+
+    document.querySelector(".box")?.append(wrapper);
+    await running.flushNow();
+    wrapper.append(lid);
+    await expect.poll(found, SETTLE).toBe(0);
+
+    wrapper.remove();
+    await expect.poll(found, SETTLE).toBe(1);
+  });
+
   it("checks the cells again when the highlight moves to another column", async () => {
     document.body.innerHTML = `
       <style>

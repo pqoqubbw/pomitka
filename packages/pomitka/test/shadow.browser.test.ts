@@ -4,7 +4,9 @@ import { createPomitka } from "../src";
 import type { Instance, Issue } from "../src";
 import { uniqueTarget } from "../src/core/ids";
 import { contrast } from "../src/rules/contrast";
+import { emptyHeading } from "../src/rules/empty-heading";
 import { name } from "../src/rules/name";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 
 const live: Instance[] = [];
 
@@ -90,15 +92,15 @@ describe("shadow dom", () => {
   });
 
   it("sends findings that rely on layout to review inside shadow roots", async () => {
-    host("open", '<p style="color:#bbb;background:#fff">faint words here</p>');
+    host("open", "<h2></h2>");
 
-    const instance = make({});
+    const instance = make({ rules: [emptyHeading] });
 
     await instance.settled();
 
     const [issue] = instance.issues();
 
-    expect(issue?.rule).toBe("contrast");
+    expect(issue?.rule).toBe("empty-heading");
     expect(issue?.tier).toBe("review");
   });
 
@@ -163,6 +165,81 @@ describe("shadow dom", () => {
     await expect
       .poll(() => summary(instance.issues()), { interval: 20, timeout: 800 })
       .toStrictEqual(["name:certain"]);
+  });
+
+  it("rechecks a button when the color of its slotted icon changes", async () => {
+    const shadow = host(
+      "open",
+      '<button type="button" aria-label="Add" style="background:#fff"><slot></slot></button>'
+    );
+
+    shadow.host.innerHTML =
+      '<svg width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="#111" stroke-width="2" d="M5 12h14M12 5v14"/></svg>';
+
+    const instance = make({ rules: [nonTextContrast] });
+
+    await instance.settled();
+
+    const before = summary(instance.issues());
+
+    shadow.host.querySelector("path")?.setAttribute("stroke", "#ddd");
+    await instance.settled();
+
+    expect([before, summary(instance.issues())]).toStrictEqual([
+      [],
+      ["non-text-contrast:certain"],
+    ]);
+  });
+
+  it("rechecks a button when words arrive in its slot and when they go", async () => {
+    const { host: card } = host(
+      "open",
+      '<button type="button" aria-label="Add" style="background:#fff;color:#111"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="#ddd" stroke-width="2" d="M5 12h14M12 5v14"/></svg><slot></slot></button>'
+    );
+    const instance = make({ rules: [nonTextContrast] });
+    const seen: string[][] = [];
+
+    await instance.settled();
+    seen.push(summary(instance.issues()));
+
+    const word = document.createTextNode("Add");
+
+    card.append(word);
+    await instance.settled();
+    seen.push(summary(instance.issues()));
+
+    word.data = "";
+    await instance.settled();
+    seen.push(summary(instance.issues()));
+
+    expect(seen).toStrictEqual([
+      ["non-text-contrast:certain"],
+      [],
+      ["non-text-contrast:certain"],
+    ]);
+  });
+
+  it("rechecks slotted words when the button around them is turned on", async () => {
+    const shadow = host(
+      "open",
+      '<button type="button" disabled style="background:#fff;color:#bbb"><slot></slot></button>'
+    );
+
+    shadow.host.textContent = "Save";
+
+    const instance = make({ rules: [contrast] });
+
+    await instance.settled();
+
+    const before = summary(instance.issues());
+
+    shadow.querySelector("button")?.toggleAttribute("disabled", false);
+    await instance.settled();
+
+    expect([before, summary(instance.issues())]).toStrictEqual([
+      [],
+      ["contrast:certain"],
+    ]);
   });
 
   it("rechecks slotted light children when a shadow wrapper hides them", async () => {

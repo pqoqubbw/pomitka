@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { COLOR_TOKEN, parseColor } from "./color";
 import type { Rgba } from "./color";
-import { firstChildOf, flatParentOf, nextSiblingOf } from "./el";
+import { firstChildOf, flatParentOf, holdsFlat, nextSiblingOf } from "./el";
 import { fadeAxes, maskRange } from "./mask";
 import { leadingNumber } from "./number";
 import { paintsAbove } from "./order";
@@ -175,7 +175,7 @@ const sheetOver = (el: Element, ctx: RuleContext): FadeSheet | null => {
     for (const sheet of sheetsIn(host, ctx)) {
       if (
         meets(sheet.box, box) &&
-        (sheet.el.contains(el) || paintsAbove(sheet.el, el))
+        (holdsFlat(sheet.el, el) || paintsAbove(sheet.el, el))
       ) {
         ground ??= groundOf(el);
 

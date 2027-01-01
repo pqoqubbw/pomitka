@@ -207,6 +207,46 @@ const flatParentOf = (el: Element): Element | null => {
   return (above as Element | null | undefined) ?? hostAbove(el);
 };
 
+const boxParentOf = (el: Element): Element | null => {
+  let parent = flatParentOf(el);
+
+  while (parent !== null && getComputedStyle(parent).display === "contents") {
+    parent = flatParentOf(parent);
+  }
+
+  return parent;
+};
+
+const namedParentOf = (el: Element): Element | null => {
+  let parent = flatParentOf(el);
+
+  while (parent instanceof HTMLSlotElement) {
+    parent = flatParentOf(parent);
+  }
+
+  return parent;
+};
+
+const rootNodeOf = (node: Node): Node => Node.prototype.getRootNode.call(node);
+
+const holdsFlat = (outer: Element, inner: Element): boolean => {
+  if (Node.prototype.contains.call(outer, inner)) {
+    return true;
+  }
+
+  if (rootNodeOf(outer) === rootNodeOf(inner)) {
+    return false;
+  }
+
+  for (let at: Element | null = inner; at !== null; at = flatParentOf(at)) {
+    if (at === outer) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const isForeignTo = (el: Element): boolean => {
   for (
     let node: Element | null = el;
@@ -400,6 +440,7 @@ const hasClobberedForm = (doc: Document): boolean => {
 };
 
 export {
+  boxParentOf,
   attrOf,
   isDocumentNode,
   closestUp,
@@ -413,6 +454,7 @@ export {
   firstChildOf,
   flatClosestOf,
   flatParentOf,
+  holdsFlat,
   isClobbered,
   isElementNode,
   isForeignTo,
@@ -421,11 +463,13 @@ export {
   isTextNode,
   loadFrom,
   matchesOf,
+  namedParentOf,
   nextSiblingOf,
   nodeAfter,
   nodeBefore,
   parentOf,
   previousSiblingOf,
+  rootNodeOf,
   slotOf,
   stubbedAround,
   upOf,

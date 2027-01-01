@@ -3,6 +3,12 @@ import type { EdgeCase } from "../edges";
 const host = (inner: string, outer = ""): string =>
   `<div id="h">${outer}<template shadowrootmode="open">${inner}</template></div>`;
 
+const CROSS =
+  '<svg width="24" height="24" viewBox="0 0 24 24" style="display:block"><path fill="none" stroke="currentColor" stroke-width="2" d="M5 12h14M12 5v14"/></svg>';
+
+const iconButton = (inner: string, attrs = ""): string =>
+  `<button type="button" id="a"${attrs} style="display:flex;padding:8px;border:0;background:#fff;color:#111;font:16px/24px Arial"><span style="color:#ddd">${CROSS}</span>${inner}</button>`;
+
 const TABLE: Record<string, readonly EdgeCase[]> = {
   "aria-attr": [
     {
@@ -31,6 +37,46 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       ),
       name: "dark text in a shadow root",
       why: "passes 1.4.3",
+    },
+    {
+      expect: { "#h >>> #a": "certain" },
+      html: host(
+        `<p id="a" style="color:#bbb;background:#fff;font:16px sans-serif">pale</p>`
+      ),
+      name: "pale text in a shadow root",
+      why: "the browser paints it like any other text, 1.9:1",
+    },
+    {
+      expect: { "#a": "certain", "#b": "none" },
+      html: `${host(
+        `<div style="position:relative;background:#fff"><slot></slot></div>`,
+        `<p id="a" style="margin:0;color:#bbb;font:16px/24px sans-serif">pale</p>`
+      )}${host(
+        `<div style="position:relative;background:#fff"><slot></slot><div style="position:absolute;inset:0;background:#fff"></div></div>`,
+        `<p id="b" style="margin:0;color:#bbb;font:16px/24px sans-serif">pale</p>`
+      )}`,
+      name: "slotted text under an opaque layer of the host's own shadow root",
+      why: "the layer covers the second text, so nobody sees it",
+    },
+    {
+      expect: { "#a": "review" },
+      html: `<div style="position:relative;width:300px;height:200px;background:#fff">${host(
+        `<img alt="" data-src="/a.jpg" style="display:block;width:300px;height:200px">`
+      )}<p id="a" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Videos</p></div>`,
+      name: "caption over a photo that another component still has to load",
+      why: "the picture shows under the words once it is there",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: `<x-button aria-disabled="true" id="h"><template shadowrootmode="open"><button type="button" id="a" style="background:#fff;color:#bbb">Save</button></template></x-button>`,
+      name: "pale button of a component that is disabled on its host",
+      why: "the whole control is off, which 1.4.3 exempts",
+    },
+    {
+      expect: { "#h": "none", "#b": "none", "#c": "certain" },
+      html: `${host('<button type="button" disabled style="background:#fff;color:#bbb"><slot></slot></button>', "Save")}<div><span id="b">Save</span><template shadowrootmode="open"><button type="button" aria-disabled="true" style="background:#fff;color:#bbb"><slot></slot></button></template></div><div><span id="c">Save</span><template shadowrootmode="open"><button type="button" style="background:#fff;color:#bbb"><slot></slot></button></template></div>`,
+      name: "pale text slotted into a disabled button",
+      why: "the button that draws the text is off, the last one is not",
     },
   ],
   "dup-id": [
@@ -246,6 +292,70 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       ),
       name: "tiny targets in a shadow root",
       why: "engine downgrades inside shadow roots",
+    },
+  ],
+  "non-text-contrast": [
+    {
+      expect: { "#h >>> #a": "certain" },
+      html: host(iconButton("<slot></slot>", ' aria-label="Save"')),
+      name: "icon button with an empty slot",
+      why: "the faint icon is all the button shows, 1.36:1",
+    },
+    ...[
+      { inner: "<slot></slot>", name: "its own text", outer: "Save" },
+      { inner: "<slot>Save</slot>", name: "the slot's fallback text" },
+      {
+        inner: '<style>slot::after{content:"Save"}</style><slot></slot>',
+        name: "a pseudo-element of the slot",
+      },
+      {
+        inner: "<slot></slot>",
+        name: "a slotted element",
+        outer: "<span>Save</span>",
+      },
+    ].map(({ inner, name, outer }): EdgeCase => ({
+      expect: { "#h >>> #a": "none" },
+      html: host(iconButton(inner), outer),
+      name: `faint icon in a button named by ${name}`,
+      why: "the dark word beside the icon says the same",
+    })),
+    {
+      expect: { "#h >>> #a": "review" },
+      html: `<x-button disabled id="h"><template shadowrootmode="open">${iconButton("", ' aria-label="Save"')}</template></x-button>`,
+      name: "icon button of a component that is disabled on its host",
+      why: "the whole control is off, which 1.4.11 exempts",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: host(
+        `<button type="button" id="a" aria-label="Save" style="position:relative;padding:4px;border:0;background:#fff;color:#fff"><slot name="back" style="display:block;position:absolute;inset:0;background:#111"></slot><span style="position:relative;display:block">${CROSS}</span></button>`
+      ),
+      name: "white icon on a slot that paints a dark box",
+      why: "the slot has a box and a fill of its own",
+    },
+    {
+      expect: { "#h >>> #a": "certain", "#h >>> #b": "none" },
+      html: host(
+        ["#ddd", "#222"]
+          .map(
+            (color, at) =>
+              `<button type="button" id="${at === 0 ? "a" : "b"}" aria-label="Save" style="width:40px;height:40px;padding:0;border:0;background:#fff;color:${color}">${CROSS}</button>`
+          )
+          .join("")
+      ),
+      name: "icon buttons in a shadow root",
+      why: "the browser paints them like any other icon, #ddd on white is 1.36:1",
+    },
+    {
+      expect: { "#a": "none", "#b": "review" },
+      html: ["#111", "#ddd"]
+        .map(
+          (color, at) =>
+            `<div role="checkbox" aria-checked="false" tabindex="0" id="${at === 0 ? "a" : "b"}" aria-label="Pick" style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:1px solid #ddd;background:#fff"><span style="display:flex"><template shadowrootmode="open"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="${color}"/></svg></template></span></div>`
+        )
+        .join(""),
+      name: "checkbox whose mark is drawn by another component",
+      why: "the dark mark shows where the box is, the faint one is left to a person",
     },
   ],
 };

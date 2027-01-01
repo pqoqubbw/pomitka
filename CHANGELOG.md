@@ -449,6 +449,19 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A cookie dialog or another layer that fills the whole window gets one question, also when it is opaque or when a pseudo-element of an inner element dims the page. Texts and small links behind it are judged once it closes, instead of one question each (voyages.carrefour.fr 120, listafirme.ro 75).
 - Contrast asks about small text that a transform scales up to the size of large text when its ratio is between 3:1 and 4.5:1. It was a failure before.
 - `target` gives a small button beside a carousel one answer at every slide. It fails when a link is too close at every position of the strip, and passes when the strip can stop where none is.
+- Text, placeholder and icon contrast give exact answers inside shadow roots. Every failure there was a question before. Cookie banners and web components often draw their text and icons this way (landal.nl, donnerwetter.de, wiescirolnicze.pl).
+- Contrast sees when a web component lays an opaque layer over text that it takes through a slot. Such hidden text was a failure before.
+- Contrast asks about text over a place where another component still has to load its picture. It was a failure before.
+- Contrast treats the child of a slot or of a `display: contents` wrapper as a flex or grid item, so its `z-index` can lift it over the text. Text hidden this way was a failure before.
+- Icon contrast sees the mark of a checkbox that a component draws in its own shadow root. A dark mark in a faint box was a failure before.
+- Icon contrast asks about an icon partly under a clear progress bar or scroller on pages that style pseudo-elements. It was a failure before.
+- Icon contrast no longer asks about the mark of a checked box that a pseudo-element fills with a thick border, as Adobe Spectrum does.
+- Text in a slot of a disabled button no longer fails contrast. It was a failure before.
+- Icon contrast sees the box of a checkbox inside a `display: contents` wrapper. The mark of such a checked box was a failure before.
+- Contrast checks text again when an opaque layer appears over it or goes away inside a wrapper without a size of its own, as portals of dialogs and toasts do. The text under such a new layer stayed a failure before, and it stayed without an answer after the layer was gone.
+- Turning a button on or off with `disabled` checks the words inside it again, also when a web component holds the button and the page holds the words.
+- A change to the words or icons that a page puts into a slot checks the name of the button around the slot again.
+- `target` leaves out controls inside a web component whose host sits under `aria-disabled`.
 
 ## 0.0.4 (2026-12-26)
 

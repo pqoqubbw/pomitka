@@ -19,7 +19,6 @@ import {
   attrOf,
   checkVisibilityOf,
   closestOf,
-  closestUp,
   controlsOf,
   domIdOf,
   firstChildOf,
@@ -28,6 +27,8 @@ import {
   insideClobbered,
   isClobbered,
   isDocumentNode,
+  flatClosestOf,
+  flatParentOf,
   isElementNode,
   isForeignTo,
   isStubbed,
@@ -261,6 +262,7 @@ const SUBTREE_ATTRS = new Set([
   "aria-hidden",
   "aria-disabled",
   "dir",
+  "disabled",
   "lang",
 ]);
 
@@ -573,6 +575,8 @@ const PREPARE_RETRIES = 2;
 const LATE_TRIES = 3;
 
 const MAX_FLARED = 2000;
+
+const NO_SKIPS: ReadonlySet<Element> = new Set();
 
 const TERMS = new Set(["dt", "dd"]);
 
@@ -1551,9 +1555,9 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    markShallow(closestOf(el, HEADINGS));
+    markShallow(flatClosestOf(el, HEADINGS));
 
-    const owner = closestOf(el, NAME_OWNERS);
+    const owner = flatClosestOf(el, NAME_OWNERS);
 
     if (owner) {
       markShallow(owner);
@@ -1563,7 +1567,9 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       if (owner === el) {
-        markShallow(closestUp(el, NAME_OWNERS));
+        const above = flatParentOf(el);
+
+        markShallow(above === null ? null : flatClosestOf(above, NAME_OWNERS));
       }
     }
 
@@ -1594,6 +1600,27 @@ const createEngine = (options: EngineOptions): Engine => {
     } catch {
       return null;
     }
+  };
+
+  const slotHosts = new Map<Element, boolean>();
+
+  const markSlotHost = (host: Element): void => {
+    if (shadowOf(host) !== null) {
+      slotHosts.set(host, minorSignal && slotHosts.get(host) !== false);
+    }
+  };
+
+  const markSlotOwners = (): void => {
+    for (const [host, minor] of slotHosts) {
+      minorSignal = minor;
+
+      for (const slot of shadowOf(host)?.querySelectorAll("slot") ?? []) {
+        markNameOwners(slot);
+      }
+    }
+
+    minorSignal = false;
+    slotHosts.clear();
   };
 
   const shadowLoads = new AbortController();
@@ -2619,6 +2646,76 @@ const createEngine = (options: EngineOptions): Engine => {
     return led > free;
   };
 
+  const boxAround = (el: Element): Box | null => {
+    for (let at: Element | null = el; at !== null; at = upOf(at)) {
+      const box = boxOf(at);
+
+      if (box !== null || at === root) {
+        return box;
+      }
+    }
+
+    return null;
+  };
+
+  const nodesOf = function* nodesOf(
+    scope: Scope,
+    skip: ReadonlySet<Element>
+  ): Generator<Element> {
+    const own = isElementNode(scope) ? shadowOf(scope) : null;
+
+    if (own) {
+      yield* nodesOf(own, skip);
+    }
+
+    let node = firstChildOf(scope);
+
+    while (node) {
+      if (skip.has(node) || matchesOf(node, ignoreSelector)) {
+        node = following(node, scope);
+
+        continue;
+      }
+
+      yield node;
+
+      const shadow = shadowOf(node);
+
+      if (shadow) {
+        yield* nodesOf(shadow, skip);
+      }
+
+      node = firstChildOf(node) ?? following(node, scope);
+    }
+  };
+
+  const contentBox = (el: Element, room: { left: number }): Box | null => {
+    const boxes: Box[] = [];
+
+    for (const node of isRendered(el) ? nodesOf(el, NO_SKIPS) : []) {
+      if (room.left <= 0) {
+        break;
+      }
+
+      const box = boxOf(node);
+
+      room.left -= 1;
+
+      if (box !== null) {
+        boxes.push(box);
+      }
+    }
+
+    return boxes.length === 0
+      ? null
+      : {
+          bottom: Math.max(...boxes.map(({ bottom }) => bottom)),
+          left: Math.min(...boxes.map(({ left }) => left)),
+          right: Math.max(...boxes.map(({ right }) => right)),
+          top: Math.min(...boxes.map(({ top }) => top)),
+        };
+  };
+
   const spotsOf = (painted: readonly [Element, Element | null][]): Spot[] => {
     const spots: Spot[] = [];
     const room = { left: MAX_FLARED };
@@ -2632,7 +2729,7 @@ const createEngine = (options: EngineOptions): Engine => {
       const now = el.isConnected ? paintOf(table ?? el, room) : null;
       const known = paintBoxes.get(el);
       const before =
-        known ?? (around !== null && inside(around) ? boxOf(around) : null);
+        known ?? (around !== null && inside(around) ? boxAround(around) : null);
       const from = el.isConnected ? (table ?? upOf(el)) : around;
 
       if (now === null) {
@@ -2641,7 +2738,9 @@ const createEngine = (options: EngineOptions): Engine => {
         paintBoxes.set(el, now);
       }
 
-      const boxes = [now, before].filter((box) => box !== null);
+      const boxes = [now ?? contentBox(el, room), before].filter(
+        (box) => box !== null
+      );
 
       if (boxes.length > 0 && from !== null && inside(from)) {
         spots.push({
@@ -2691,37 +2790,6 @@ const createEngine = (options: EngineOptions): Engine => {
     });
 
     return outermost([...grounds, ...raised]);
-  };
-
-  const nodesOf = function* nodesOf(
-    scope: Scope,
-    skip: ReadonlySet<Element>
-  ): Generator<Element> {
-    const own = isElementNode(scope) ? shadowOf(scope) : null;
-
-    if (own) {
-      yield* nodesOf(own, skip);
-    }
-
-    let node = firstChildOf(scope);
-
-    while (node) {
-      if (skip.has(node) || matchesOf(node, ignoreSelector)) {
-        node = following(node, scope);
-
-        continue;
-      }
-
-      yield node;
-
-      const shadow = shadowOf(node);
-
-      if (shadow) {
-        yield* nodesOf(shadow, skip);
-      }
-
-      node = firstChildOf(node) ?? following(node, scope);
-    }
   };
 
   const flaggedIn = (
@@ -4460,8 +4528,8 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    markShallow(closestOf(el, NAME_OWNERS));
-    markShallow(closestOf(el, HEADINGS));
+    markShallow(flatClosestOf(el, NAME_OWNERS));
+    markShallow(flatClosestOf(el, HEADINGS));
 
     for (let up = parentOf(el); up && up !== root; up = parentOf(up)) {
       if (store.holds(up)) {
@@ -4722,6 +4790,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (record.type === "childList") {
       markShallow(el);
       markNameOwners(node);
+      markSlotHost(el);
       markTerm(neighbor(record.nextSibling, false));
 
       for (const added of record.addedNodes) {
@@ -4750,6 +4819,7 @@ const createEngine = (options: EngineOptions): Engine => {
     } else if (record.type === "characterData") {
       markShallow(el);
       markNameOwners(node);
+      markSlotHost(el);
     } else {
       onAttribute(el, record);
     }
@@ -4772,6 +4842,7 @@ const createEngine = (options: EngineOptions): Engine => {
       onRecord(record, moves);
     }
 
+    markSlotOwners();
     wakeLeft(records);
   };
 

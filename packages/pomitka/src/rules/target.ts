@@ -25,6 +25,7 @@ import {
   attrOf,
   checkVisibilityOf,
   closestOf,
+  flatClosestOf,
   domIdOf,
   firstChildOf,
   flatParentOf,
@@ -696,7 +697,7 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
   !(
     ctx.isOwn(el) ||
     matchesOf(el, ":disabled") ||
-    closestOf(el, TURNED_OFF) !== null ||
+    flatClosestOf(el, TURNED_OFF) !== null ||
     isUnexposed(el) ||
     isInvisible(el)
   );
