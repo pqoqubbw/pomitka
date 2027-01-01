@@ -472,6 +472,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Icon contrast keeps its answer for a see-through fixed button, such as a "back to top" button, while sections with the same background scroll under it.
 - Text in a sticky or fixed bar keeps its contrast answer while a script slides a background photo on scroll.
 - `positive-tabindex` asks once for each place where Tab jumps ahead, at the first element reached too early. Pages whose positive values follow the page order, such as pekao.com.pl, get no questions. Before, every element with a positive value got one.
+- `target` counts the parts of a button or link that take its clicks. A link around a tall picture, or a small button with a wider empty child for touch, no longer fails for the size of its own line or box.
+- Icon contrast asks about a pale color swatch with a faint rim instead of failing it, since the color is what people pick.
 
 ## 0.0.4 (2026-12-26)
 
