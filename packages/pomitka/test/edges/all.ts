@@ -37,6 +37,21 @@ const SKIPS: Readonly<Record<string, Skip>> = {
     skip: ["classes"],
     why: "a size from a class says nothing about an inline image without a source, so its room is unknown",
   },
+  "contrast contrast: appleguyza.co.za product details beside the zoomed photo of a gallery":
+    {
+      skip: ["classes"],
+      why: "an opacity from a class is not one a script set, so the clear photo is not expected to appear",
+    },
+  "contrast contrast: gallery box that a photo beside it stretches, or that moves apart from the words":
+    {
+      skip: ["classes"],
+      why: "an opacity from a class is not one a script set, so the clear photo is not expected to appear",
+    },
+  "non-text non-text-contrast: an icon that passes only once its section is fully shown":
+    {
+      skip: ["classes"],
+      why: "an opacity from a class is not one a script set, so the icon is not expected to get darker",
+    },
   "contrast contrast: two lines of which a mask hides the first": {
     skip: ["slots"],
     why: "the pixel replay does not copy words that reach a masked host through a slot, so they stay a question",

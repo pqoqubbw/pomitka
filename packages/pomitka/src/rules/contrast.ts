@@ -21091,6 +21091,7 @@ export {
   soleFill,
   spreadOf,
   FIRST_QUIET_MS,
+  LAZY_REASON,
   SCRIPT_BUDGET_MS,
   SHADOW_LENGTH,
   SHADOW_SPLIT,

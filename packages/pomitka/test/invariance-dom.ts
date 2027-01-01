@@ -2,6 +2,7 @@ import "./edge-elements";
 import { tagOf } from "../src/core/dom";
 import { replayBusy, replayIdle } from "../src/core/replay";
 import { RULES } from "../src/rules";
+import { LAZY_REASON } from "../src/rules/contrast";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
@@ -415,6 +416,24 @@ const listOf = (engine: Engine, keys: ReadonlyMap<Element, number>): string[] =>
     return key === undefined ? [] : [`${key} ${issue.rule} ${issue.tier}`];
   });
 
+const freshOf = (
+  engine: Engine,
+  keys: ReadonlyMap<Element, number>,
+  seen: readonly string[]
+): string[] =>
+  [...engine.issues.values()].flatMap((issue) => {
+    const name = `${keys.get(issue.el) ?? ""} ${issue.rule}`;
+    const sure = `${name} certain`;
+
+    if (!keys.has(issue.el)) {
+      return [];
+    }
+
+    return issue.reason === LAZY_REASON && seen.includes(sure)
+      ? [sure]
+      : [`${name} ${issue.tier}`];
+  });
+
 const paintOf = (keys: ReadonlyMap<Element, number>): string[] =>
   [...keys].map(([el, key]) => {
     const style = getComputedStyle(el);
@@ -447,7 +466,7 @@ const scrolled = async (
     const fresh = await settle(target, only);
 
     await quiet(fresh);
-    found[phase] = listOf(fresh, page.keys);
+    found[phase] = freshOf(fresh, page.keys, found["scroll-start"] ?? []);
     fresh.stop();
   }
 
