@@ -2738,9 +2738,9 @@ const createEngine = (options: EngineOptions): Engine => {
         paintBoxes.set(el, now);
       }
 
-      const inner =
-        now === null && el.isConnected ? contentBox(el, room) : null;
-      const boxes = [now ?? inner, before].filter((box) => box !== null);
+      const boxes = [now ?? contentBox(el, room), before].filter(
+        (box) => box !== null
+      );
 
       if (boxes.length > 0 && from !== null && inside(from)) {
         spots.push({
