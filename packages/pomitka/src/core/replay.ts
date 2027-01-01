@@ -6326,7 +6326,7 @@ const liftable = (node: Node, scene: Scene): boolean =>
   (node.style.display !== "inline" || node.el.getClientRects().length === 1);
 
 const lifterOf =
-  (node: Node, scene: Scene, facts: Facts) =>
+  (node: Node, scene: Scene, facts: Facts, drawn: DOMRect) =>
   (layer: Layer): Layer | null => {
     const { el, rect, style } = node;
     const reach = scene.raw ? viewOf() : scene.reach;
@@ -6349,7 +6349,12 @@ const lifterOf =
       return { ...layer, image: `url("${vector.data}")` };
     }
 
-    const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));
+    const shown = backdropIn(
+      el,
+      layer,
+      { reach, rect, spread: drawn !== rect, style },
+      wakeOf(scene)
+    );
 
     if (shown === "absent") {
       return { ...layer, image: "none" };
@@ -6388,8 +6393,8 @@ const lifterOf =
       origin: "border-box",
       repeat: "no-repeat",
       size: `${shown.width}px ${shown.height}px`,
-      x: `${shown.left + reach.left - rect.left}px`,
-      y: `${shown.top + reach.top - rect.top}px`,
+      x: `${shown.left + reach.left - drawn.left}px`,
+      y: `${shown.top + reach.top - drawn.top}px`,
     };
   };
 
@@ -6418,7 +6423,7 @@ const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
       node,
       facts,
       true,
-      liftable(node, scene) ? lifterOf(node, scene, facts) : null
+      liftable(node, scene) ? lifterOf(node, scene, facts, node.rect) : null
     ),
     ...edgesOf(style, false),
     ...columnUnder(node, scene),
@@ -9579,6 +9584,63 @@ const canvasLifts = (
   eachIs(style.backgroundClip, "border-box") &&
   !style.backgroundOrigin.includes("content-box");
 
+const canvasFill = ({ backgroundColor }: CSSStyleDeclaration): string =>
+  `<div style="${escaped(
+    `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${backgroundColor}`
+  )}"></div>`;
+
+const rasterOnly = (image: string): boolean => {
+  const url = soleUrl(image);
+
+  return (
+    image === "none" || (typeof url === "string" && vectorAt(url) === null)
+  );
+};
+
+const canvasSpreads = (
+  { style }: Node,
+  scene: Scene,
+  root: CSSStyleDeclaration
+): boolean =>
+  scene.frame === null &&
+  !scene.raw &&
+  !bordered(root) &&
+  !bordered(style) &&
+  !blendsLayers(style) &&
+  !style.backgroundOrigin.includes("content-box") &&
+  argsOfList(style.backgroundImage).every(rasterOnly);
+
+const spreadCanvas = (
+  node: Node,
+  scene: Scene,
+  facts: Facts,
+  { origin, root }: { origin: Point; root: CSSStyleDeclaration }
+): string => {
+  const { height, left, top, width } = scene.reach;
+  const drawn = new DOMRect(left, top, width, height);
+  const lift = lifterOf(node, scene, facts, drawn);
+  let read = canvasSpreads(node, scene, root);
+  const look = read
+    ? layersOf(node, facts, false, (layer) => {
+        const shown = lift(layer);
+
+        read &&= shown !== null;
+
+        return shown;
+      })
+    : [];
+
+  if (!read) {
+    facts.unknown += 1;
+
+    return UNKNOWN;
+  }
+
+  return (
+    canvasFill(node.style) + tagged([...placedAt(drawn, origin), ...look], "")
+  );
+};
+
 const canvasNode = (
   scene: Scene,
   facts: Facts,
@@ -9635,21 +9697,17 @@ const canvasNode = (
   }
 
   if (tiles === null) {
-    facts.unknown += 1;
-
-    return UNKNOWN;
+    return spreadCanvas(node, scene, facts, { origin, root });
   }
 
-  const fill = `<div style="${escaped(
-    `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${style.backgroundColor}`
-  )}"></div>`;
+  const fill = canvasFill(style);
 
   if (style.backgroundImage === "none") {
     return fill;
   }
 
   const lift = canvasLifts(node, scene, root)
-    ? lifterOf(node, scene, facts)
+    ? lifterOf(node, scene, facts, rect)
     : null;
   const blended = blendsLayers(style);
 
