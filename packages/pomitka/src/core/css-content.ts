@@ -25,6 +25,12 @@ const HEX = 16;
 
 const REPLACEMENT = "�";
 
+const PICTURES: ReadonlySet<string> = new Set([
+  "-webkit-image-set",
+  "image-set",
+  "url",
+]);
+
 const SILENT_WORDS: ReadonlySet<string> = new Set([
   "no-open-quote",
   "no-close-quote",
@@ -260,7 +266,7 @@ const tokenText = (
         return counterText(style, token.args);
       }
 
-      return null;
+      return PICTURES.has(token.name) ? "" : null;
     }
 
     case "word": {

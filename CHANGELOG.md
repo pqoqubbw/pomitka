@@ -488,6 +488,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - On pages that use `content-visibility: auto` without a size, as WP Rocket does, `contrast` no longer asks about text that overlaps a picture from another section only because the browser has not laid out the sections yet. Those questions went away after a scroll.
 - `contrast` reads a page background picture below the first screen as well. On pages with `html { height: 100% }` and a picture on `body`, text further down got a question, because the browser repeats the picture past the root element.
 - The flash check measures a blinking `::before` or `::after` by its own colors and size. It used the colors and size of the element it belongs to.
+- A link or button whose only content is a picture from CSS, such as `content: url(pdf.gif)`, now fails for its missing name. It used to get a question.
 
 ## 0.0.4 (2026-12-26)
 

@@ -529,6 +529,12 @@ const NAME: EdgeCase[] = [
     "the name is one private use character. WCAG 2.2 defines a name as text and text as something in human language"
   ),
   edge(
+    "sanskritdocuments.org links whose only content is a picture from the stylesheet",
+    `<style>a::after{content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'/%3E")}.named::after{content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'/%3E") / "PDF"}.worded::after{content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'/%3E") " PDF"}</style><a id="a" href="/p.pdf"> </a><a id="b" class="named" href="/q.pdf"> </a><a id="c" class="worded" href="/r.pdf"> </a><a id="d" href="/s.pdf" title="PDF"> </a>`,
+    { "#a": "certain", "#b": "none", "#c": "none", "#d": "none" },
+    "a picture in content has no text unless the stylesheet gives it some after a slash"
+  ),
+  edge(
     "icon font buttons that may still say something",
     '<style>.i::before{content:"\\f002"}.apple::before{content:"\\f8ff"}.alt::before{content:"\\f002" / "Search"}.many::before{content:"\\e001\\e002\\e003"}</style><button id="a" title="Search"><i class="i"></i></button><button id="b" aria-describedby="t"><i class="i"></i></button><span id="t">Search</span><button id="c"><i class="i" title="Search"></i></button><button id="d"><i class="apple"></i></button><button id="e"><i class="alt"></i></button><button id="f"><i class="many"></i></button>',
     {
