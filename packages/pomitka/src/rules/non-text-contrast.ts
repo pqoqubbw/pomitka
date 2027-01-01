@@ -137,7 +137,12 @@ type Scene = {
   reasons: string[];
 };
 
-type Paint = { color: Rgba | null; reasons: string[]; rim?: Rgba } | null;
+type Paint = {
+  color: Rgba | null;
+  colors?: readonly Rgba[];
+  reasons: string[];
+  rim?: Rgba;
+} | null;
 
 type Look = {
   cues: Cue[];
@@ -2737,8 +2742,8 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   }
 
   return rim !== undefined && reasons.length === 1 && rimmed(drawn, svg)
-    ? { color, reasons, rim }
-    : { color, reasons };
+    ? { color, colors, reasons, rim }
+    : { color, colors, reasons };
 };
 
 const sameColor = (a: Rgba, b: Rgba): boolean =>
@@ -3936,6 +3941,43 @@ const rimClears = (
     return clearRatio(contrastRatio(fg, bg), walked.maybe);
   });
 
+const apartFromBack = (
+  paint: NonNullable<Paint>,
+  {
+    canvases,
+    chain,
+    walked,
+  }: Omit<Stage, "canvas" | "floor"> & { walked: Walked },
+  ctx: RuleContext
+): NonNullable<Paint> => {
+  const { colors = [], reasons } = paint;
+
+  if (colors.length < 2 || walked.reasons.length + walked.maybe.length > 0) {
+    return paint;
+  }
+
+  const shown = colors.filter((color) =>
+    canvases.some((each) => {
+      const { bg, fg } = compose(chain, color, each, ctx, walked);
+
+      return !sameColor(fg, bg);
+    })
+  );
+  const [color] = shown;
+
+  if (color === undefined || shown.length === colors.length) {
+    return paint;
+  }
+
+  return {
+    color,
+    reasons:
+      shown.length > 1
+        ? reasons
+        : reasons.filter((reason) => reason !== REASONS.colors),
+  };
+};
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -3949,9 +3991,9 @@ const iconFinding = (
     return null;
   }
 
-  const paint = paintOf(graphic, ctx);
+  const painted = paintOf(graphic, ctx);
 
-  if (paint === null) {
+  if (painted === null) {
     return null;
   }
 
@@ -3967,6 +4009,7 @@ const iconFinding = (
     return null;
   }
 
+  const paint = apartFromBack(painted, { canvases, chain, walked }, ctx);
   const unsure = [
     ...(walked.wide ? [REASONS.wide] : []),
     ...(!walked.opaque && canvas.unknown ? [REASONS.scheme] : []),

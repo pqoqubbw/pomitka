@@ -548,6 +548,18 @@ const NAME: EdgeCase[] = [
     "browsers expose the title as a description and may read the placeholder"
   ),
   edge(
+    "kids-world.dk size select whose label holds only a chevron",
+    '<style>.i::after{content:"\\f107"}</style><label class="i"><select id="a"><option>98 cm</option></select></label><label class="i">Size <select id="b"><option>98 cm</option></select></label><label class="i"><select id="c" aria-describedby="t"><option>98 cm</option></select></label><span id="t">Size</span><label class="i"><select id="d" title="Size"><option>98 cm</option></select></label><label for="e"><i class="i" title="Size"></i></label><input id="e">',
+    {
+      "#a": "certain",
+      "#b": "none",
+      "#c": "review",
+      "#d": "review",
+      "#e": "review",
+    },
+    "the select has no other name, and a private use character is not text in a human language"
+  ),
+  edge(
     "links with an icon font glyph beside a picture that has not loaded",
     '<style>.i::before{content:"\\e001"}</style><a id="a" href="/v"><img alt="Film trailer" loading="lazy" style="visibility:hidden"><i class="i"></i></a><a id="b" href="/w"><div class="lazy" style="width:100px;height:50px"></div><i class="i"></i></a>',
     { "#a": "review", "#b": "review" },

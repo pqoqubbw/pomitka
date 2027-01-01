@@ -373,6 +373,12 @@ const ARIA_REF: EdgeCase[] = [
     "Radix and Headless UI mount popups only while open"
   ),
   edge(
+    "tsc.ca quick shop button whose overlay mounts on click",
+    '<button id="a" type="button" aria-haspopup="true" aria-controls="overlay">Quick shop</button><button id="b" type="button" aria-haspopup="true" aria-expanded="true" aria-controls="overlay">Quick shop</button><button id="c" type="button" aria-haspopup="false" aria-controls="overlay">Quick shop</button>',
+    { "#a": "none", "#b": "review", "#c": "review" },
+    "a popup that is not in the page is closed, unless the button says it is open"
+  ),
+  edge(
     "expanded trigger controls a missing popup",
     '<button id="a" type="button" aria-expanded="true" aria-controls="menu-1">Menu</button>',
     { "#a": "review" },

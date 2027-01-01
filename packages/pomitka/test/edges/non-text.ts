@@ -1143,6 +1143,42 @@ const ICONS: readonly EdgeCase[] = [
     why: "several colors, review",
   },
   {
+    expect: { "#t": "safe" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#2b2b2b" d="M7 7h10v10H7z"/></svg>'
+    ),
+    name: "deguisetoi cart whose white plate lies on a white button",
+    why: "a plate in the color of the button shows nothing, so only the dark cart counts",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#ccc" d="M7 7h10v10H7z"/></svg>'
+    ),
+    name: "pale sign on a white plate on a white button",
+    why: "the plate shows nothing, and #ccc on white is 1.6:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><circle fill="#bbb" cx="12" cy="12" r="11"/><path fill="#fff" d="M7 7h10v10H7z"/></svg>'
+    ),
+    name: "white sign cut into a pale circle on a white button",
+    why: "both edges of the circle meet white at 1.9:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "background:#e4e4e4",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#ccc" d="M7 7h10v10H7z"/></svg>'
+    ),
+    name: "pale sign on a white plate on a gray button",
+    why: "the plate shows on gray, so two colors are left",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",

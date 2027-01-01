@@ -27,9 +27,13 @@ const CLOSED_VALUES = new Set(["false"]);
 const valueOf = (el: Element, name: string): string =>
   attrOf(el, name)?.trim().toLowerCase() ?? "";
 
+const NO_POPUP = new Set(["", "false"]);
+
 const closedPopup = (el: Element): boolean =>
   CLOSED_VALUES.has(valueOf(el, "aria-expanded")) ||
-  CLOSED_VALUES.has(valueOf(el, "aria-selected"));
+  CLOSED_VALUES.has(valueOf(el, "aria-selected")) ||
+  (!NO_POPUP.has(valueOf(el, "aria-haspopup")) &&
+    valueOf(el, "aria-expanded") !== "true");
 
 const named = (el: Element): boolean => accessibleName(el).name !== "";
 

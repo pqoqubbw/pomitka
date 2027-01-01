@@ -2532,6 +2532,23 @@ const MEDIA: readonly EdgeCase[] = [
     why: "the stated colors give 4.54:1 and 4.52:1, and WCAG compares the stated colors; just below it the painted pixel may still reach it",
   },
   {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;width:300px;background:#fff;overflow:hidden auto"><div style="height:1600px"><div style="position:sticky;top:20px;height:1100px"><div style="height:210px;background:url(${MEDIA_PNG}) 0 0/cover"></div></div></div><div style="position:relative;height:600px"><p id="t" style="margin:200px 0;color:rgb(0 0 0/.4)">Sport</p></div></div>`,
+    name: "gray text below a sticky column in a wrapper that never scrolls (delo.si)",
+    why: "the column stays where it is, so it never passes over the text",
+  },
+  {
+    expect: {
+      "#a": "none",
+      "#b": "none",
+      "#c": "certain",
+      "#d": "review",
+    },
+    html: `<div style="background:#fff;padding:8px;font:16px/24px Arial;color:#363636"><p><s id="a" style="opacity:.68">39,99</s></p><div style="opacity:.68"><p id="b">39,99</p></div><p><s id="c" style="opacity:.67">39,99</s></p><p><s id="d" style="opacity:.678">39,99</s></p></div>`,
+    name: "eminza.it old prices faded by opacity to just above the threshold",
+    why: "the stated colors give 4.52:1, 4.39:1 and 4.49:1, the same as see-through text",
+  },
+  {
     expect: { "#a": "none", "#b": "certain", "#c": "review" },
     html: `<style>.view{position:relative;width:200px;height:90px;overflow:hidden;font:14px/20px Arial}.cell{position:absolute;left:0;top:10px;width:300px}.low{top:50px}.rows{position:absolute;width:200px;height:45402px;overflow:hidden;box-sizing:border-box;border-bottom:1px solid #f2f2f5}.bar{position:absolute;right:0;top:0;width:10px;height:90px;z-index:1;background:rgba(229,229,234,.4);opacity:.6}.wide{width:60px}</style><div class="view"><div id="a" class="cell" style="color:#343434">Abigayle Heidenreich and company</div><div id="b" class="cell low" style="color:#999">Abigayle Heidenreich and company</div><div class="rows"></div><div class="bar" role="scrollbar" aria-controls="a" aria-valuenow="0"></div></div><div class="view"><div id="c" class="cell" style="color:#343434">Abigayle Heidenreich and company</div><div class="rows"></div><div class="bar wide" role="scrollbar" aria-controls="c" aria-valuenow="0"></div></div>`,
     name: "rsuitejs.com table cell that ends under a drawn scrollbar",

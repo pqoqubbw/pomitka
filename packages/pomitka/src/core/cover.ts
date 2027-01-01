@@ -6409,6 +6409,59 @@ const passesTaps = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
     ...innerPainters(pin.el, index, ctx),
   ].every((painter) => letsThrough(painter, index)) && !takesTaps(pin.el, ctx);
 
+const tapRects = (
+  el: Element,
+  ports: readonly Element[],
+  ctx: RuleContext
+): DOMRect[] => [
+  ...(takesTap(el)
+    ? [
+        (
+          ports.find(
+            (port) => port !== el && holdsFlat(port, el) && ridesIn(el, port)
+          ) ?? el
+        ).getBoundingClientRect(),
+      ]
+    : []),
+  ...(mayPlacePseudos(el, ctx) && checkVisibilityOf(el)
+    ? PSEUDOS.flatMap((pseudo) =>
+        getComputedStyle(el, pseudo).pointerEvents === "none"
+          ? []
+          : (reachFrom(el, pseudo) ?? [])
+      )
+    : []),
+];
+
+const tapsAside = (pin: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("cover:aside", newTaken);
+  let aside = known.get(pin);
+
+  if (aside === undefined) {
+    const all =
+      getComputedStyle(pin).pointerEvents === "none"
+        ? [pin, ...pin.querySelectorAll("*")]
+        : [];
+
+    if (
+      all.length === 0 ||
+      all.length > MAX_INSIDE ||
+      all.some((el) => ctx.shadowRootOf(el) !== null)
+    ) {
+      aside = false;
+    } else {
+      const ports = all.filter((el) => scrolls(getComputedStyle(el)));
+
+      aside = !coversView(
+        boxAround(all.flatMap((el) => tapRects(el, ports, ctx)))
+      );
+    }
+
+    known.set(pin, aside);
+  }
+
+  return aside;
+};
+
 const weighs = (
   pin: Pinned,
   el: Element,
@@ -6419,7 +6472,9 @@ const weighs = (
   (pin.below || pin.full || deep) &&
   !(
     taps &&
-    (passesTaps(pin, index, ctx) || (pin.below && underneath(pin.el, el)))
+    (passesTaps(pin, index, ctx) ||
+      (pin.below && underneath(pin.el, el)) ||
+      tapsAside(pin.el, ctx))
   );
 
 const pinnedCover = (
@@ -8131,7 +8186,6 @@ const restingHit = (
 };
 
 const holdsStill = (scroller: Element): boolean =>
-  scroller === DOC.body(document) &&
   scroller.scrollHeight <= scroller.clientHeight &&
   scroller.scrollWidth <= scroller.clientWidth;
 
@@ -8169,8 +8223,7 @@ const reachRect = (
   chain: readonly Element[],
   index: Index
 ): DOMRect | null => {
-  const [first, second] = chain;
-  const outer = first !== undefined && holdsStill(first) ? second : first;
+  const outer = chain.find((scroller) => !holdsStill(scroller));
 
   if (outer === undefined) {
     return rect;
