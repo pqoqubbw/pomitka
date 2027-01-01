@@ -1220,7 +1220,7 @@ const ICONS: readonly EdgeCase[] = [
       spotOn("left", "text-align:left"),
       spotOn("tall", "height:48px;line-height:20px"),
       spotOn("wide", "text-indent:22px"),
-      spotOn("edge", "padding-left:30px"),
+      spotOn("edge", "padding-left:24px;font-size:14px;line-height:16px"),
       spotOn("second", ""),
       spotOn("big", "height:48px;font-size:60px"),
       spotOn("padded", ""),
