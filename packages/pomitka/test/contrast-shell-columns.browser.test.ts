@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const FLOOR = "#0b0f0c";
@@ -24,6 +24,9 @@ const picture = (left: string, right: string): string => {
 
   return canvas.toDataURL("image/png");
 };
+
+const plate = (color: string, more = ""): string =>
+  `<div style="position: absolute; inset: 0; background: ${color}; ${more}"></div>`;
 
 const link = (top: number, expects: string): string =>
   `<a href="#p${top}" style="position: absolute; left: 12px; top: ${top}px; font: 14px/20px Arial; color: #9ea3a2" ${expects}>Checkbox</a>`;
@@ -271,6 +274,105 @@ describe("text in the columns and bars of a docs page", () => {
         ({ el, tier }) => `${el.textContent}:${tier}`
       )
     ).toStrictEqual(["Send:certain"]);
+  });
+
+  it.each([
+    [
+      "at the end of a grid",
+      "display: grid",
+      "align-self: end; margin-bottom: 40px",
+      "",
+    ],
+    [
+      "in the second row of a grid",
+      "display: grid",
+      "",
+      '<div style="height: 300px"></div>',
+    ],
+    [
+      "below a margin in a flex row",
+      "display: flex; align-items: flex-start",
+      "margin-top: 320px",
+      "",
+    ],
+  ])(
+    "judges a sticky caption %s on the banner it rests on (nerogiardini.it)",
+    async (_name, wrap, place, before) => {
+      document.body.innerHTML = `
+        <div style="background: #fff; height: 2600px">
+          <section style="position: relative; height: 600px; ${wrap}">
+            ${before}
+            <div style="position: absolute; inset: 300px 0 0; background: #111"></div>
+            <div style="position: sticky; top: 40px; height: 40px; ${place}"><p style="margin: 0; font: 16px/24px Arial; color: #fff">Borse Donna</p><p style="margin: 0; font: 16px/24px Arial; color: #444">Acquista</p></div>
+          </section>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      const verdicts: string[][] = [];
+
+      for (const top of [0, 380, 1400]) {
+        window.scrollTo(0, top);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+
+        verdicts.push(
+          [...engine.issues.values()].map(
+            ({ el, tier }) => `${el.textContent}:${tier}`
+          )
+        );
+      }
+
+      window.scrollTo(0, 0);
+
+      const want = REPLAYS
+        ? ["Acquista:certain"]
+        : ["Borse Donna:review", "Acquista:review"];
+
+      expect(verdicts).toStrictEqual([want, want, want]);
+    }
+  );
+
+  it("lays a label its component slots over a colored plate above that plate (thuiskompas.nl)", async () => {
+    const buttons = {
+      dark: [plate("#111"), ""],
+      faded: [plate("#111", "width: 40px"), ""],
+      striped: [plate("#111"), plate("#fff", "width: 40px")],
+      teal: [plate("#03a0ab"), ""],
+    };
+
+    document.body.replaceChildren(
+      ...Object.entries(buttons).map(([name, [under = "", over = ""]]) => {
+        const host = document.createElement("div");
+
+        host.style.cssText =
+          "width: 200px; margin: 20px; background: #fff; font: 600 16px/24px Arial";
+
+        host.textContent = name;
+
+        host
+          .attachShadow({ mode: "open" })
+          .append(
+            document
+              .createRange()
+              .createContextualFragment(
+                `<a href="#x" style="position: relative; display: block; color: #fff">${under}<div style="position: relative"><slot></slot></div>${over}</a>`
+              )
+          );
+
+        return host;
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(
+        ({ data, el, tier }) =>
+          `${el.textContent}:${tier}${tier === "certain" ? ` ${data?.ratio}` : ""}`
+      )
+    ).toStrictEqual(["faded:review", "striped:review", "teal:certain 3.17"]);
   });
 
   it("does not let a closed code sample cover the text after it, and checks it once open (element-plus.org)", async () => {

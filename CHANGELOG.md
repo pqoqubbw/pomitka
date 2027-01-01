@@ -496,6 +496,12 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a sideways gradient behind text that wraps along the joined lines, the way the browser lays it out. A gradient with stops in pixels was read on the first line only, so text on a dark second line could pass.
 - The flash check measures both `::before` and `::after` of one element, skips one hidden behind the background of its element, and no longer cuts a fixed flashing layer to a small box that does not clip it. It asks when it can't tell how large flashing text in a pseudo-element is.
 - `contrast` no longer forgets a photo that has a small loading picture behind it. White titles on loaded photos failed with 1:1 on invia.cz, and dark text on such a photo could pass unchecked.
+- `contrast` judges a sticky caption on the banner it rests on when grid or flex alignment, a margin or an earlier row moves it down. It was measured where the top of the banner is, so white text over a photo failed with 1.06:1 on nerogiardini.it, and white text on black failed too.
+- A failure that holds over a shape or a see-through photo beside the text reports the painted color and ratio. White on a pink circle was listed as 1:1 on white on pampili.com.br instead of 3.52:1.
+- `contrast` puts text that a web component slots over its own colored plate above that plate. White text on a dark button passes instead of getting a question, and a failing one shows its real ratio (thuiskompas.nl).
+- `contrast` asks about the faded last line of a cut-off text when the "Show more" button stands a few pixels below the fade. The button had to touch the text before, so such a line failed on kurz-mal-weg.de.
+- `contrast` asks about text over an `<input type="image">`. It was judged as if the picture were not there.
+- Layout checks know the names `flow-start` and `flow-end`, which Chrome 161 reports for `flex-start` and `flex-end`. Until now they treated such items as if their place were unknown.
 
 ## 0.0.4 (2026-12-26)
 

@@ -114,7 +114,7 @@ import { times, NATIVE_PROMISE, indexed } from "./native";
 import { leadingNumber } from "./number";
 import type { Fore, Painter } from "./order";
 import {
-  GAUGES,
+  isGauge,
   MEDIA,
   beforeEither,
   buriedUnder,
@@ -3823,7 +3823,7 @@ const gates = (
   backdropOf(style) === "none";
 
 const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
-  GAUGES.has(tagOf(el)) ||
+  isGauge(el) ||
   scene.request.native(el, style) ||
   cutFill(style) ||
   linedOver(style, rect, scene.reach) ||

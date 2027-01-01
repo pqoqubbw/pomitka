@@ -38,6 +38,10 @@ const masked = (button: string): string => `
     ${button}
   </div>`;
 
+const below = (gap: number): string => `
+  ${masked("")}
+  <button type="button" style="display: block; margin-top: ${gap}px; width: 600px; height: 32px; border: 0; background: rgb(17, 17, 17); color: rgb(255, 255, 255)">Show more</button>`;
+
 describe("contrast under a sheet that fades text out", () => {
   let engine: Engine | null = null;
 
@@ -93,6 +97,18 @@ describe("contrast under a sheet that fades text out", () => {
     const cut = verdicts(await check(masked("")));
 
     expect(cut).toContain("certain const");
+  });
+
+  it("kurz-mal-weg.de text cut short under a mask asks once when its Show more button stands a little below, and fails when the next button stands far below", async () => {
+    const near = await check(below(8));
+
+    await expect(asked(near, 1)).resolves.toStrictEqual(["review const"]);
+
+    near.stop();
+
+    const far = await check(below(80));
+
+    expect(verdicts(far)).toContain("certain const");
   });
 
   it("atlassian.design code under a mask asks once when the code inside scrolls sideways", async () => {

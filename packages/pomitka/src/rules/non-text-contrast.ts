@@ -51,7 +51,7 @@ import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
 import { leadingNumber, pixelsOf } from "../core/number";
 import {
-  GAUGES,
+  isGauge,
   beforeEither,
   paintsAbove,
   paintsBefore,
@@ -3070,7 +3070,7 @@ const sameBackUnder =
       spill !== undefined ||
       bg === null ||
       MEDIA.has(tagOf(node)) ||
-      GAUGES.has(tagOf(node)) ||
+      isGauge(node) ||
       !flatBox(node, style)
     ) {
       return false;

@@ -1,7 +1,7 @@
 import { animates } from "./animated";
 import { DOC } from "./doc";
 import { TOP_LAYER, tagOf } from "./dom";
-import { boxParentOf, flatParentOf, matchesOf } from "./el";
+import { boxParentOf, flatParentOf, matchesOf, slotOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { CONTAINED } from "./holds";
 
@@ -502,6 +502,13 @@ const lower = (a: Rank, b: Rank): boolean => {
 
 const CLEAR: ReadonlySet<string> = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
 
+const newSlots = (): WeakMap<Element, Element> => new WeakMap();
+
+const slotHolding = (node: Node): Element | null =>
+  node.nodeType === node.TEXT_NODE && (node.nodeValue ?? "").trim() !== ""
+    ? slotOf(node)
+    : null;
+
 const canvasOf = (floor: Element): boolean => {
   const root = DOC.documentElement(floor.ownerDocument);
 
@@ -521,11 +528,28 @@ const overFloor = (painter: Element, floor: Element | null): boolean => {
   return rankOf(painter, floor, false).layer !== SUNK || holdsSunk(floor);
 };
 
+const inkParent = (el: Element): Element => {
+  if (el.shadowRoot === null) {
+    return el;
+  }
+
+  const known = epochMemo("order:slots", newSlots);
+  const slot =
+    known.get(el) ??
+    [...el.childNodes].map(slotHolding).find((found) => found !== null) ??
+    el;
+
+  known.set(el, slot);
+
+  return slot;
+};
+
 const paintsBetween = (
   painter: Element,
-  text: Element,
+  holder: Element,
   floor: Element | null
 ): boolean => {
+  const text = inkParent(holder);
   const top = commonOf(painter, text);
 
   return (
@@ -534,7 +558,8 @@ const paintsBetween = (
   );
 };
 
-const paintsAbove = (painter: Element, text: Element): boolean => {
+const paintsAbove = (painter: Element, holder: Element): boolean => {
+  const text = inkParent(holder);
   const top = commonOf(painter, text);
 
   return (
@@ -543,7 +568,8 @@ const paintsAbove = (painter: Element, text: Element): boolean => {
   );
 };
 
-const paintsOver = (painter: Element, text: Element): boolean => {
+const paintsOver = (painter: Element, holder: Element): boolean => {
+  const text = inkParent(holder);
   const top = commonOf(painter, text);
 
   return (
@@ -615,6 +641,12 @@ const sunkBelow = (
 
 const GAUGES: ReadonlySet<string> = new Set(["meter", "progress"]);
 
+const IMAGE_BUTTON = 'input[type="image" i]';
+
+const isGauge = (el: Element): boolean =>
+  GAUGES.has(tagOf(el)) ||
+  (tagOf(el) === "input" && matchesOf(el, IMAGE_BUTTON));
+
 const raisedIn = (painter: Element, owner: Element): boolean =>
   rankOf(painter, owner, false).layer >= PLACED;
 
@@ -648,7 +680,8 @@ const sinksUnder = (
 const paintsBefore = (a: Element, b: Element): boolean =>
   beforeEither({ el: a, fore: null }, { el: b, fore: null });
 
-const foreAbove = (host: Element, fore: Fore, text: Element): boolean => {
+const foreAbove = (host: Element, fore: Fore, holder: Element): boolean => {
+  const text = inkParent(holder);
   const top = commonOf(host, text);
 
   return !lower(rankOf(host, top, false, fore), rankOf(text, top, true));
@@ -669,7 +702,8 @@ export {
   inGecko,
   namedForTransition,
   CLEAR,
-  GAUGES,
+  inkParent,
+  isGauge,
   ITEM,
   MEDIA,
   flowsInline,

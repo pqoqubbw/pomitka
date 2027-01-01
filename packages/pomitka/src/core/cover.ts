@@ -74,7 +74,7 @@ import {
   foreAbove,
   CLEAR,
   commonOf,
-  GAUGES,
+  isGauge,
   holdsSunk,
   isolates,
   MEDIA,
@@ -384,7 +384,7 @@ const paintsBox = (
 
   return (
     (media && !blank) ||
-    GAUGES.has(tagOf(el)) ||
+    isGauge(el) ||
     !CLEAR.has(s.backgroundColor) ||
     frosted(s) ||
     hasPicture(el, s) ||
@@ -5059,7 +5059,9 @@ const outOfFlow = (s: CSSStyleDeclaration): boolean =>
 
 const FROM_TOP: ReadonlySet<string> = new Set([
   "flex-start",
+  "flow-start",
   "normal",
+  "self-start",
   "start",
   "stretch",
 ]);
@@ -5159,6 +5161,39 @@ const pulledTop = (el: Element, block: Element, pull: number): Home => {
   };
 };
 
+const stacksUnder = (el: Element): boolean => {
+  const { left, right } = el.getBoundingClientRect();
+  let prev = roomyBefore(el);
+
+  for (let at = 0; prev !== null && at < MAX_STACK; at += 1) {
+    const box = prev.getBoundingClientRect();
+
+    if (box.left < right - SLACK && box.right > left + SLACK) {
+      return true;
+    }
+
+    prev = roomyBefore(prev);
+  }
+
+  return prev !== null;
+};
+
+const homedHigh = (
+  s: CSSStyleDeclaration,
+  block: Element,
+  held: CSSStyleDeclaration
+): boolean => {
+  const { display, flexDirection } = held;
+  const stacked = FLEXES.has(display) && flexDirection.startsWith("column");
+  const aligned = s.alignSelf === "auto" ? held.alignItems : s.alignSelf;
+
+  return (
+    (leadingNumber(s.marginTop) <= SLACK || joinsMargins(block, held)) &&
+    (!ITEMS_IN.has(display) ||
+      FROM_TOP.has(stacked ? held.justifyContent : aligned))
+  );
+};
+
 const homeFloor = (
   el: Element,
   block: Element,
@@ -5171,12 +5206,16 @@ const homeFloor = (
     return pulledTop(el, block, pull);
   }
 
+  const under =
+    s.bottom === "auto" && leadingNumber(s.marginTop) >= 0
+      ? flowFloor(el, block)
+      : null;
+  const floor = Math.max(top, under ?? top);
+  const held = getComputedStyle(block);
+
   return {
-    sure: true,
-    top:
-      s.bottom === "auto" && leadingNumber(s.marginTop) >= 0
-        ? Math.max(top, flowFloor(el, block) ?? top)
-        : top,
+    sure: homedHigh(s, block, held) && (under !== null || !stacksUnder(el)),
+    top: floor,
   };
 };
 
@@ -6752,7 +6791,7 @@ const flowsDown = (s: CSSStyleDeclaration): boolean =>
   FLOWS.has(s.display) ||
   (s.display === "flex" &&
     s.flexDirection === "column" &&
-    ["flex-start", "normal", "start"].includes(s.justifyContent));
+    FROM_TOP.has(s.justifyContent));
 
 const PLAIN_ORDER = "0";
 const MAX_STACK = 20;
@@ -7880,7 +7919,7 @@ const tapsShut = (el: Element, ctx: RuleContext): boolean =>
 const startsFlex = (s: CSSStyleDeclaration): boolean =>
   (s.display === "flex" || s.display === "inline-flex") &&
   s.flexDirection === "column" &&
-  (s.justifyContent === "normal" || s.justifyContent === "flex-start");
+  FROM_TOP.has(s.justifyContent);
 
 const restOf = (el: Element): number | null => {
   const block = parentOf(el);

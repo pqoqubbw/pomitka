@@ -77,6 +77,21 @@ const photoCard = (color: string): string => `
     <p style="${TYPE}; position: absolute; left: 20px; bottom: 20px; color: ${color}" ${UNSURE}>Last minute</p>
   </div>`;
 
+const imageButton = (color: string): string => `
+  <div style="position: relative; width: 300px; height: 160px; background: #fff">
+    <input type="image" alt="Search" src="${BLACK}" style="position: absolute; inset: 0; width: 300px; height: 160px">
+    <p style="${TYPE}; position: absolute; left: 20px; bottom: 20px; color: ${color}" ${UNSURE}>Last minute</p>
+  </div>`;
+
+const badge = (color: string): string => `
+  <style>@keyframes float { to { transform: translateY(-5px) } }</style>
+  <div style="animation: float 2s infinite alternate; width: 110px; margin: 40px">
+    <div style="position: relative; display: grid; place-items: center; width: 110px; height: 110px; overflow: hidden; transform: rotate(-24deg)">
+      <div style="position: absolute; inset: 0; background: ${color}; clip-path: circle(50%)"></div>
+      <div class="badge" style="position: relative; font: 700 13px/29px Arial; color: #fff">Kids</div>
+    </div>
+  </div>`;
+
 const inner = (verdict: string): string =>
   `<div style="height: 100px; overflow: auto"><p style="${TYPE}; color: #999" ${verdict}>Our policy on privacy</p><div style="height: 400px"></div></div>`;
 
@@ -153,6 +168,8 @@ const CASES: Record<string, string> = {
     photoCard("#fff"),
   "dark text on a photo that has a small loading picture behind it":
     photoCard("#111"),
+  "pale text on an image button": imageButton("#999"),
+  "dark text on an image button": imageButton("#111"),
   "a broken page picture over a dark fill": `${pagePicture("#000 url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(UNSURE)}`,
   "a dark page picture that loads": `${pagePicture(`url("${BLACK}") 0 0 / 100% 100%`)}
@@ -339,6 +356,20 @@ describe("contrast on real pages, part seven", () => {
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reports the color of a turned badge, not the page behind it (pampili.com.br)", async () => {
+    document.body.innerHTML = badge("rgb(226, 84, 152)");
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ data, tier }) => [
+        tier,
+        data?.bg,
+        data?.ratio,
+      ])
+    ).toStrictEqual([["certain", "rgb(226 84 152)", 3.52]]);
   });
 
   it("ignores pictures that meet a text only until their section is laid out (energievergelijk.nl)", async () => {

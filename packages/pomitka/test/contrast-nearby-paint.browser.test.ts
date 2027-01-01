@@ -22,6 +22,11 @@ const stage = (css: string, layer: string, text: string): string => `
 const ringed = (box: string): string =>
   `<div style="position: absolute; left: 0; top: 0; width: 200px; height: 80px; ${box}"></div>`;
 
+const alignedRow = (align: string, text: string): string => `
+  <div class="row" style="position: relative; display: flex; align-items: ${align}; justify-content: flex-start; width: 300px; height: 100px; margin: 20px">
+    <p style="position: absolute; left: 0; ${text}; margin: 0; color: #333; font: 16px/24px Arial">Words beside a bar</p>
+  </div>`;
+
 const SIDE = '<div class="side" style="position: absolute; inset: 0"></div>';
 
 const line = (radius: string): string =>
@@ -680,5 +685,15 @@ describe("paint near a text", () => {
 
     end?.classList.remove("hl");
     await expect.poll(found, SETTLE).toStrictEqual([]);
+  });
+
+  it("places a bar drawn by a pseudo-element when the row aligns it to an edge", async () => {
+    document.body.innerHTML = `
+      <style>.row::before { content: ""; width: 200px; height: 10px; background: #111 }</style>
+      <div style="background: #fff">${alignedRow("flex-start", "bottom: 0")}${alignedRow("flex-end", "top: 0")}</div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
