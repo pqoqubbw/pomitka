@@ -1188,6 +1188,24 @@ const ICONS: readonly EdgeCase[] = [
     why: "without the plate two colors are left, a pale one and a dark one",
   },
   {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#fff" stroke="#ddd"/></svg>'
+    ),
+    name: "white swatch with a faint rim on a white page",
+    why: "white is the color to pick, so the pale rim is no sign",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#2b2b2b" d="M7 7h5v10H7z"/><path fill="#ccc" d="M12 7h5v10h-5z"/></svg>'
+    ),
+    name: "two-tone sign on a white plate with the dark part first",
+    why: "the order of the shapes does not change what is seen",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",

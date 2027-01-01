@@ -3950,9 +3950,13 @@ const apartFromBack = (
   }: Omit<Stage, "canvas" | "floor"> & { walked: Walked },
   ctx: RuleContext
 ): NonNullable<Paint> => {
-  const { colors = [], reasons } = paint;
+  const { colors = [], reasons, rim } = paint;
 
-  if (colors.length < 2 || walked.reasons.length + walked.maybe.length > 0) {
+  if (
+    colors.length < 2 ||
+    rim !== undefined ||
+    walked.reasons.length + walked.maybe.length > 0
+  ) {
     return paint;
   }
 
@@ -3965,17 +3969,12 @@ const apartFromBack = (
   );
   const [color] = shown;
 
-  if (color === undefined || shown.length === colors.length) {
-    return paint;
-  }
-
-  return {
-    color,
-    reasons:
-      shown.length > 1
-        ? reasons
-        : reasons.filter((reason) => reason !== REASONS.colors),
-  };
+  return color === undefined || shown.length > 1
+    ? paint
+    : {
+        color,
+        reasons: reasons.filter((reason) => reason !== REASONS.colors),
+      };
 };
 
 const iconFinding = (

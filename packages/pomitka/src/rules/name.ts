@@ -510,7 +510,9 @@ const labeledOnly = (el: Element): boolean => {
   return (
     labels.length > 0 &&
     !OTHER_NAMES.some((name) => hasAttrOf(el, name)) &&
-    labels.every((label) => label.querySelector("[title]") === null)
+    labels.every(
+      (label) => label.querySelector("[title]") === null && !titledInside(label)
+    )
   );
 };
 

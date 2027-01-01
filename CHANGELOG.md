@@ -479,7 +479,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` fails a field whose label holds only an icon font character. It was a question before.
 - `aria-ref` no longer asks about `aria-controls` on a button with `aria-haspopup` while its popup is closed, since many pages add the popup to the page only when it opens.
 - Text faded by `opacity` to just above the contrast threshold, such as 4.52:1, passes without a question.
-- Text below a sticky column no longer gets a question when both sit in a wrapper with `overflow: auto` that has nothing to scroll.
+- Text below a sticky column no longer gets a question when both sit in a wrapper with `overflow: auto` that is taller than the window and has nothing to scroll.
 
 ## 0.0.4 (2026-12-26)
 

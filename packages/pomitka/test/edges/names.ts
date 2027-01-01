@@ -549,13 +549,14 @@ const NAME: EdgeCase[] = [
   ),
   edge(
     "kids-world.dk size select whose label holds only a chevron",
-    '<style>.i::after{content:"\\f107"}</style><label class="i"><select id="a"><option>98 cm</option></select></label><label class="i">Size <select id="b"><option>98 cm</option></select></label><label class="i"><select id="c" aria-describedby="t"><option>98 cm</option></select></label><span id="t">Size</span><label class="i"><select id="d" title="Size"><option>98 cm</option></select></label><label for="e"><i class="i" title="Size"></i></label><input id="e">',
+    '<style>.i::after{content:"\\f107"}</style><label class="i"><select id="a"><option>98 cm</option></select></label><label class="i">Size <select id="b"><option>98 cm</option></select></label><label class="i"><select id="c" aria-describedby="t"><option>98 cm</option></select></label><span id="t">Size</span><label class="i"><select id="d" title="Size"><option>98 cm</option></select></label><label for="e"><i class="i" title="Size"></i></label><input id="e"><label for="f"><i class="i"></i><svg width="10" height="10" role="presentation"><title>Search</title></svg></label><input id="f">',
     {
       "#a": "certain",
       "#b": "none",
       "#c": "review",
       "#d": "review",
       "#e": "review",
+      "#f": "review",
     },
     "the select has no other name, and a private use character is not text in a human language"
   ),

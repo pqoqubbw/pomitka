@@ -8186,6 +8186,8 @@ const restingHit = (
 };
 
 const holdsStill = (scroller: Element): boolean =>
+  (scroller === DOC.body(document) ||
+    scroller.clientHeight > WIN.innerHeight) &&
   scroller.scrollHeight <= scroller.clientHeight &&
   scroller.scrollWidth <= scroller.clientWidth;
 

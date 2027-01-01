@@ -2544,6 +2544,12 @@ const MEDIA: readonly EdgeCase[] = [
     why: "scrolling carries the text over the column",
   },
   {
+    expect: { "#a": "review", "#b": "review" },
+    html: `<div style="position:relative;width:300px;max-height:480px;background:#fff;overflow:auto"><div style="position:sticky;top:0;height:60px;background:url(${MEDIA_PNG}) 0 0/cover"></div><div style="position:relative"><p id="a" style="margin:60px 0;color:rgb(0 0 0/.4)">Sport</p><p id="b" style="margin:0;color:#444">Sport</p></div></div>`,
+    name: "text below a sticky photo in a short panel that has nothing to scroll yet",
+    why: "the next row can make the panel scroll and carry the text over the photo",
+  },
+  {
     expect: {
       "#a": "none",
       "#b": "none",
