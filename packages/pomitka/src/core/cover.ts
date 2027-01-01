@@ -890,6 +890,15 @@ const blocksClicks = (s: CSSStyleDeclaration): boolean =>
   s.pointerEvents !== "none" &&
   s.mixBlendMode === "normal";
 
+const pageAsleep = (): boolean => {
+  const body: Element | null = DOC.body(document);
+
+  return body !== null && getComputedStyle(body).pointerEvents === "none";
+};
+
+const dimsIdle = (s: CSSStyleDeclaration): boolean =>
+  s.position === "fixed" && s.mixBlendMode === "normal" && pageAsleep();
+
 const shadeTones = (s: CSSStyleDeclaration): readonly Rgba[] => {
   if (s.backgroundImage.includes("-gradient(")) {
     return stopTones(s.backgroundImage) ?? [];
@@ -1033,7 +1042,9 @@ const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
     style: getComputedStyle(host, name),
   })).filter(
     ({ last, style }) =>
-      blocksClicks(style) && dimsAs(host, style) && !pulsesFore(host, last)
+      (blocksClicks(style) || dimsIdle(style)) &&
+      dimsAs(host, style) &&
+      !pulsesFore(host, last)
   );
   const by =
     fores.length > 0 && strengthOf(host) >= SHADE ? speakerFor(host) : null;

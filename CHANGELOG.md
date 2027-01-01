@@ -491,6 +491,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A link or button whose only content is a picture from CSS, such as `content: url(pdf.gif)`, now fails for its missing name. It used to get a question.
 - `contrast` reads the photo under text that has a `drop-shadow()` filter, such as `drop-shadow-md` in Tailwind. White text with a dark drop shadow over a dark photo now passes. It always got a question before.
 - `contrast` measures inline text whose background breaks over several lines, such as a gradient underline or a marker pen under a long link. It was asked about as soon as the text wrapped. bpb.de went from 25 questions to 2.
+- `contrast` asks once about a page that a pseudo-element dims behind a cookie banner when the page takes no clicks meanwhile (`pointer-events: none` on `body`). On anglingdirect.co.uk 582 texts failed for the dimmed colors until the banner was closed.
 
 ## 0.0.4 (2026-12-26)
 

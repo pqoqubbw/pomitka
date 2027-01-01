@@ -1283,6 +1283,45 @@ describe("contrast decided without the viewport", () => {
   });
 
   it.each([
+    [
+      "whose body takes no clicks (anglingdirect.co.uk)",
+      "pointer-events:none",
+      [`page:contrast:review:${VEIL_REASON}`],
+    ],
+    [
+      "that still takes clicks",
+      "",
+      ["gray:contrast:certain:", "text:contrast:certain:"],
+    ],
+  ])(
+    "judges a pseudo-element that lets clicks through over a page %s",
+    async (_, body, expected) => {
+      document.body.style.cssText = body;
+      document.body.innerHTML = `<style>.waits::after{content:"";position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.65)}#page{pointer-events:none}</style><div id="page" class="waits"><p id="text" style="${TEXT}color:#282832;background:#e0f2fc">Backed by patents</p><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p></div>`;
+
+      try {
+        const engine = await audit("aa", [contrast]);
+
+        engines.push(engine);
+        await settle(engine);
+
+        const open = snapshot(engine);
+
+        document.body.removeAttribute("style");
+        document.querySelector("#page")?.classList.remove("waits");
+        await settle(engine);
+
+        expect([open, snapshot(engine)]).toStrictEqual([
+          expected,
+          ["gray:contrast:certain:"],
+        ]);
+      } finally {
+        document.body.removeAttribute("style");
+      }
+    }
+  );
+
+  it.each([
     {
       host: "html",
       html: `<style>html::before{WASH}</style>`,
