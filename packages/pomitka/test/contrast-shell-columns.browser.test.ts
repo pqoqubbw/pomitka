@@ -367,6 +367,24 @@ describe("text in the columns and bars of a docs page", () => {
       '<ul style="margin: 0"><li><p style="height: 140px; margin: 0 0 60px"></p></li></ul>',
     ],
     [
+      "a header whose floats hang out",
+      "position: relative",
+      '<div><div style="float: left; width: 90px; height: 200px"></div></div>',
+      "0; clear: both",
+    ],
+    [
+      "a column on the flex line above",
+      "position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start",
+      '<div style="flex: 0 0 50%; height: 200px"></div>',
+      "0; flex: 0 0 50%; margin-left: 50%",
+    ],
+    [
+      "the padding of its own scroller, held below it",
+      "position: relative; box-sizing: border-box; height: 400px; padding-top: 100px; overflow: auto",
+      "",
+      "100px",
+    ],
+    [
       "nothing, held below the top from the start",
       "position: relative",
       "",
@@ -414,6 +432,22 @@ describe("text in the columns and bars of a docs page", () => {
       expect(caught).toStrictEqual([true, true]);
     }
   );
+
+  it("judges a sticky header cell where its table holds it from the start", async () => {
+    document.body.innerHTML = `
+      <div style="position: absolute; inset: 64px 0 auto; height: 30px; background: #111"></div>
+      <table style="position: relative; border-spacing: 0; font: 16px/24px Arial">
+        <thead><tr><th style="position: sticky; top: 64px; padding: 0; color: #444">Price</th></tr></thead>
+        <tbody><tr><td style="height: 2000px"></td></tr></tbody>
+      </table>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ el }) => el.textContent)
+    ).toStrictEqual(["Price"]);
+  });
 
   it("never fails white text on a band below a float that hangs out of the block before it", async () => {
     document.body.innerHTML = `

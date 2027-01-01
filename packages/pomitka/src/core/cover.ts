@@ -18,6 +18,7 @@ import {
   attrOf,
   checkVisibilityOf,
   closestOf,
+  firstChildOf,
   flatClosestOf,
   flatParentOf,
   holdsFlat,
@@ -4987,7 +4988,7 @@ const portOf = (
     bottom: top + node.clientHeight,
     moved: node.scrollTop,
     scroll: node.scrollHeight - node.clientHeight - node.scrollTop,
-    top,
+    top: top + (leadingNumber(s.paddingTop) || 0),
   };
 };
 
@@ -5262,17 +5263,20 @@ const rowTop = (
   const before = getComputedStyle(prev);
   const own = el.getBoundingClientRect();
   const box = prev.getBoundingClientRect();
-  const beside =
-    held.direction === "rtl"
-      ? own.right <= box.left + SLACK
-      : box.right <= own.left + SLACK;
-
+  const rtl = held.direction === "rtl";
+  const apart = rtl ? box.left - own.right : own.left - box.right;
+  const between =
+    (rtl
+      ? leadingNumber(before.marginLeft) + leadingNumber(s.marginRight)
+      : leadingNumber(before.marginRight) + leadingNumber(s.marginLeft)) +
+    (leadingNumber(held.columnGap) || 0);
   const lined = held.display.endsWith("grid")
-    ? held.gridAutoFlow === "row"
-    : FLEXES.has(held.display) && held.flexDirection === "row";
+    ? held.gridAutoFlow === "row" && apart >= between - SLACK
+    : FLEXES.has(held.display) &&
+      held.flexDirection === "row" &&
+      Math.abs(apart - between) <= SLACK;
 
   return lined &&
-    beside &&
     box.height > 0 &&
     s.gridRowStart === "auto" &&
     before.gridRowStart === "auto" &&
@@ -5304,8 +5308,8 @@ const pastPrev = (
   }
 
   if (prev.getBoundingClientRect().height === 0) {
-    return Math.max(own, leadingNumber(marginBottom)) <=
-      leadingNumber(marginTop)
+    return firstChildOf(prev) === null &&
+      Math.max(own, leadingNumber(marginBottom)) <= leadingNumber(marginTop)
       ? under
       : null;
   }
@@ -5315,8 +5319,19 @@ const pastPrev = (
   return hem === null ? null : under + Math.max(hem, own);
 };
 
+const outerSpan = (el: Element, s: CSSStyleDeclaration): number =>
+  el.getBoundingClientRect().width +
+  leadingNumber(s.marginLeft) +
+  leadingNumber(s.marginRight);
+
+const innerRoom = (block: Element, held: CSSStyleDeclaration): number =>
+  block.clientWidth -
+  leadingNumber(held.paddingLeft) -
+  leadingNumber(held.paddingRight);
+
 const besideFloat = (
   el: Element,
+  block: Element,
   s: CSSStyleDeclaration,
   prev: Element
 ): number | null => {
@@ -5325,7 +5340,8 @@ const besideFloat = (
   const box = prev.getBoundingClientRect();
 
   return before.float !== "none" &&
-    s.clear === "none" &&
+    outerSpan(el, s) + outerSpan(prev, before) <=
+      innerRoom(block, getComputedStyle(block)) + SLACK &&
     holdsPlace(before) &&
     unshifted(before) &&
     roomyBefore(prev) === null &&
@@ -5370,7 +5386,12 @@ const homeRest = (
   const beside = sideBySide(el, held);
   const prev = beside ? null : roomyBefore(el);
 
-  if (parentOf(el) !== block || !unshifted(s) || scaled(block)) {
+  if (
+    parentOf(el) !== block ||
+    s.clear !== "none" ||
+    !unshifted(s) ||
+    scaled(block)
+  ) {
     return null;
   }
 
@@ -5379,7 +5400,7 @@ const homeRest = (
   }
 
   if (!items && s.float !== "none" && prev !== null) {
-    return bareFrom(el, prev) ? besideFloat(el, s, prev) : null;
+    return bareFrom(el, prev) ? besideFloat(el, block, s, prev) : null;
   }
 
   if (!startsHigh(s, held) || !(beside || bareFrom(el, prev))) {
@@ -5420,6 +5441,9 @@ const homeFloor = (
   };
 };
 
+const roamsIn = (el: Element, block: Element): Element =>
+  displayOf(el) === "table-cell" ? (closestOf(el, "table") ?? block) : block;
+
 const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const around = portAround(pin, outer);
 
@@ -5437,10 +5461,14 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const home = homeFloor(pin.el, block, style);
   const held =
     top === "auto" ? -Infinity : port.top + leadingNumber(top) - port.moved;
+  const last = roamsIn(pin.el, block).getBoundingClientRect().bottom;
   const rest =
     home.rest === null
       ? null
-      : Math.max(home.rest, Math.min(held, own.top + room));
+      : Math.max(
+          home.rest,
+          Math.min(held, last - range.bottom + own.top + room)
+        );
 
   return {
     down: Math.max(
