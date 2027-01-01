@@ -1433,23 +1433,50 @@ const inOneRow = (boxes: readonly Box[], lane: Lane): boolean => {
   });
 };
 
-const slideTargets = (
-  t: Entry,
-  parent: Element,
-  lane: Lane
-): (Box | undefined)[] =>
-  [...parent.children]
-    .filter((child) => fillsLane(boxOn(child), lane))
-    .map((slide) =>
-      [slide, ...slide.querySelectorAll(TARGETS)]
-        .filter((el) => matchesOf(el, TARGETS))
-        .map(boxOn)
-        .find(
-          (box) =>
-            fillsLane(box, lane) &&
-            nearBox(centersOf(t), [alongLane(box, lane)])
-        )
+const VISIBLE = { visibilityProperty: true } as const;
+
+const slideTarget = (t: Entry, slide: Element, lane: Lane): Box | undefined =>
+  [slide, ...slide.querySelectorAll(TARGETS)]
+    .filter((el) => matchesOf(el, TARGETS) && checkVisibilityOf(el, VISIBLE))
+    .map(boxOn)
+    .find(
+      (box) =>
+        fillsLane(box, lane) && nearBox(centersOf(t), [alongLane(box, lane)])
     );
+
+const roomAtEnds = (
+  kids: readonly Element[],
+  node: Element,
+  strip: Element,
+  { side }: Lane
+): number => {
+  const [lead, trail] =
+    side === "x" ? (["Left", "Right"] as const) : (["Top", "Bottom"] as const);
+  const margins = kids.map((kid) => {
+    const s = getComputedStyle(kid);
+
+    return Math.max(
+      leadingNumber(s[`margin${lead}`]),
+      leadingNumber(s[`margin${trail}`])
+    );
+  });
+  let room = Math.max(0, ...margins);
+
+  for (let at: Element | null = node; at; at = flatParentOf(at)) {
+    const s = getComputedStyle(at);
+
+    room += Math.max(
+      leadingNumber(s[`padding${lead}`]),
+      leadingNumber(s[`padding${trail}`])
+    );
+
+    if (at === strip) {
+      break;
+    }
+  }
+
+  return room;
+};
 
 const carouselAt = (
   t: Entry,
@@ -1466,11 +1493,23 @@ const carouselAt = (
     node && strip.contains(node);
     node = flatParentOf(node)
   ) {
-    const found = slideTargets(t, node, lane);
-    const boxes = found.filter((box) => box !== undefined);
+    const kids = [...node.children].filter((kid) => {
+      const { h, w } = boxOn(kid);
 
-    if (found.length > 1) {
-      return boxes.length === found.length && inOneRow(boxes, lane);
+      return h > 0 && w > 0;
+    });
+    const slides = kids.filter((kid) => fillsLane(boxOn(kid), lane));
+
+    if (slides.length > 1) {
+      const boxes = slides
+        .map((slide) => slideTarget(t, slide, lane))
+        .filter((box) => box !== undefined);
+
+      return (
+        boxes.length === kids.length &&
+        inOneRow(boxes, lane) &&
+        roomAtEnds(kids, node, strip, lane) <= AA_SIZE / 2
+      );
     }
   }
 

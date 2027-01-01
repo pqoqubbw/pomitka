@@ -1153,6 +1153,47 @@ describe("contrast decided without the viewport", () => {
     }
   );
 
+  it.each([
+    [
+      "a folded menu in a glass header",
+      '<header style="position:absolute;top:0;left:0;width:100%;height:56px;overflow:hidden;backdrop-filter:blur(4px)"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:#fff"></div></header>',
+    ],
+    [
+      "a folded menu in a header with paint containment",
+      '<header style="position:absolute;top:0;left:0;width:100%;height:56px;contain:paint"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:#fff"></div></header>',
+    ],
+    [
+      "a folded dim layer",
+      '<header style="position:absolute;top:0;left:0;width:100%;height:56px;overflow:hidden;transform:translateZ(0)"><div style="position:fixed;left:0;top:0;width:100vw;height:100vh;background:rgba(0,0,0,.5)"></div></header>',
+    ],
+    [
+      "a dim pseudo-element that is almost faded out",
+      '<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><div style="position:fixed;inset:0;z-index:9;pointer-events:none"><div style="opacity:.05"><div class="w" style="position:fixed;inset:0"></div></div></div>',
+    ],
+  ])("judges the page beside %s", async (_, layer) => {
+    document.body.innerHTML = `<div style="height:100px"></div><main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p></main>${layer}`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual(["gray:contrast:certain:"]);
+  });
+
+  it("does not ask about the whole page for a layer whose pseudo-element dims only its top", async () => {
+    document.body.innerHTML = `<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5);mask-image:linear-gradient(#000 10%,transparent 20%)}</style><div style="height:300px"></div><p id="gray" style="${TEXT}color:#999">Flights and hotels</p><div style="position:fixed;inset:0;z-index:9;pointer-events:none"><div class="w" style="position:fixed;inset:0"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `gray:contrast:review:${COVERED_REASON}`,
+    ]);
+  });
+
   it("says nothing about the page behind an open menu that fills the screen and stops the page from scrolling", async () => {
     document.body.innerHTML = `<style>html { overflow: hidden }</style><p id="gray" style="${TEXT}color:#999">Flights and hotels</p><div id="menu" style="position:fixed;inset:0;z-index:9;background:#fff"><p id="item" style="${TEXT}color:#222">Weekend trips</p></div>`;
 

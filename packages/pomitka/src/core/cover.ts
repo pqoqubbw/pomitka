@@ -1018,6 +1018,7 @@ const dimsAs = (
   s.display !== "none" &&
   !unseen(s) &&
   (s.position === "absolute" || s.position === "fixed") &&
+  (s.maskImage === "" || s.maskImage === "none") &&
   sheer(s) &&
   coversView(areaOfPseudo(host, s.position, s).box, ctx) &&
   !cutShort(s.clipPath, areaOfPseudo(host, s.position, s).box, ctx.win);
@@ -7119,7 +7120,8 @@ const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
       ({ box, el, style }) =>
         (pin.full &&
           fillsAnywhere(box, pin.el, ctx) &&
-          (dims(el, style) || dimsFore(el, ctx)) &&
+          ((dims(el, style) && strengthOf(flatParentOf(el) ?? el) >= SHADE) ||
+            (dimsFore(el, ctx) && strengthOf(el) >= SHADE)) &&
           !cutUpTo(el, pin.el, ctx)) ||
         spotlights(el, style, ctx)
     );
@@ -7360,9 +7362,14 @@ const keepsRoom = (pin: Element): boolean => {
   );
 };
 
+const PAINT_HELD = /content|paint|strict/u;
+
+const clipsTaps = (s: CSSStyleDeclaration): boolean =>
+  s.clipPath !== "none" || s.getPropertyValue("clip") !== "auto";
+
 const shapedAbove = (el: Element): boolean => {
   for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
-    if (getComputedStyle(at).clipPath !== "none") {
+    if (clipsTaps(getComputedStyle(at))) {
       return true;
     }
   }
@@ -7380,8 +7387,9 @@ const shownPart = (el: Element): DOMRect => {
 
     if (clips && !viewportFlow(node)) {
       const box = node.getBoundingClientRect();
-      const across = s.overflowX !== "visible";
-      const down = s.overflowY !== "visible";
+      const held = PAINT_HELD.test(s.contain);
+      const across = held || s.overflowX !== "visible";
+      const down = held || s.overflowY !== "visible";
 
       rect = cutTo(
         rect,
@@ -7402,6 +7410,9 @@ const staysWhole = (veil: Glaze, ctx: RuleContext): boolean =>
   veil.fore !== null ||
   (coversPage(shownPart(veil.el), ctx, headOver(veil)) &&
     !shapedAbove(veil.el));
+
+const showsWhole = ({ el, full }: Pinned, ctx: RuleContext): boolean =>
+  !full || (coversView(shownPart(el), ctx) && !shapedAbove(el));
 
 const PAGE_VIEWS = 2;
 
@@ -7473,15 +7484,13 @@ const sheetsOver = (ctx: RuleContext): readonly Element[] =>
   ctx.pass("cover:sheets", () =>
     pageLocked()
       ? indexOf(ctx).pinned.flatMap((pin) =>
-          hidesView(pin, SLACK, ctx) ? [pin.el] : []
+          hidesView(pin, SLACK, ctx) && showsWhole(pin, ctx) ? [pin.el] : []
         )
       : []
   );
 
 const hidesPage = (pin: Pinned, ctx: RuleContext): boolean =>
-  coversView(pin.el.getBoundingClientRect(), ctx) &&
-  hidesView(pin, MAX_ROUND, ctx) &&
-  !pageLocked();
+  hidesView(pin, MAX_ROUND, ctx) && !pageLocked();
 
 const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
   ctx.pass("cover:veils", () => {
@@ -7491,6 +7500,7 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
       .filter(
         (pin) =>
           (pin.veil || dimsInside(pin, index, ctx) || hidesPage(pin, ctx)) &&
+          showsWhole(pin, ctx) &&
           !keepsRoom(pin.el) &&
           !backsPage(pin.el, ctx)
       )
@@ -7636,11 +7646,6 @@ const stopsTaps = (el: Element, ctx: RuleContext): boolean => {
       }))
   );
 };
-
-const PAINT_HELD = /content|paint|strict/u;
-
-const clipsTaps = (s: CSSStyleDeclaration): boolean =>
-  s.clipPath !== "none" || s.getPropertyValue("clip") !== "auto";
 
 const holdsPaint = (s: CSSStyleDeclaration): boolean =>
   s.overflowX !== "visible" ||

@@ -71,6 +71,18 @@ const PAGES: readonly [string, string][] = [
     ),
   ],
   [
+    "fails text with an ellipsis that runs onto the shadow of its box",
+    page(
+      "#fff",
+      "background: #fff; box-shadow: 100px 0 0 0 #000",
+      `overflow: hidden; text-overflow: ellipsis; color: #666${PROVEN}`
+    ),
+  ],
+  [
+    "fails text that runs onto the shadow of a box without a fill",
+    page("#fff", "box-shadow: 100px 0 0 0 #000", `color: #666${PROVEN}`),
+  ],
+  [
     "passes text that is cut before it reaches the shadow of its box",
     `<section style="padding: 20px 20px 20px 80px; background: #fff"><div style="width: 90px; background: #fff; box-shadow: 0 0 60px 20px #000"><div style="overflow: hidden"><p style="width: 260px; margin: 0; font: 13px/20px Arial; white-space: nowrap; color: #666">1.799,99 lei recommended price</p></div></div></section>`,
   ],

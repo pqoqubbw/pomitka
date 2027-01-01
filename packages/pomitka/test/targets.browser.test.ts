@@ -212,6 +212,45 @@ describe("targets", () => {
     }
   );
 
+  it.each([
+    [
+      "starts with room before its first slide",
+      "padding-left: 20px; gap: 20px",
+      '<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>'.repeat(
+        3
+      ),
+      "margin-left: 0",
+    ],
+    [
+      "ends with a block that is no link",
+      "",
+      `${'<a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd">Summer</a>'.repeat(2)}<div style="flex: none; width: 200px; height: 120px"></div>`,
+      "margin-left: 250px",
+    ],
+    [
+      "holds a hidden slide",
+      "",
+      '<a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd">Summer</a><a href="/summer" style="flex: none; width: 320px; height: 120px; background: #ddd; visibility: hidden">Summer</a>',
+      "margin-left: 150px",
+    ],
+  ])(
+    "gives one answer at every slide to a dot under a carousel that %s",
+    async (_, strip, slides, dot) => {
+      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${dot}"></button></section>`;
+
+      for (const left of [0, 320, 520]) {
+        document
+          .querySelector("#strip")
+          ?.scrollTo({ behavior: "instant", left });
+
+        engine?.stop();
+        engine = await audit("aa", [target]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      }
+    }
+  );
+
   it("fails a thin bar under every slide of a carousel that a transform moves (toysrus.co.za)", async () => {
     const slide = `<a href="/summer" style="flex: none; width: 300px; height: 120px; background: #ddd">Summer</a>`;
 

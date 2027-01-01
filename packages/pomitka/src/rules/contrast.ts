@@ -3937,7 +3937,7 @@ const overhangs = (
 ): boolean =>
   box === whole &&
   !layer.contents &&
-  layer.bg.a > 0 &&
+  (layer.bg.a > 0 || layer.casts) &&
   layer.image === null &&
   layer.blur === 0 &&
   !frosted(layer.style.backdropFilter) &&
@@ -3951,17 +3951,6 @@ const halfOver = (
 ): boolean =>
   crossesFill(layer, boxes) ||
   (text.node !== null && !carried && overhangs(layer, boxes));
-
-const openUpTo = (
-  node: Element,
-  chain: readonly Element[],
-  ctx: RuleContext
-): boolean =>
-  chain.slice(0, chain.indexOf(node)).every((at) => {
-    const { clips, scrolls } = readLayer(at, ctx);
-
-    return !clips && !scrolls;
-  });
 
 const piecesPast = (
   box: DOMRect,
@@ -3996,13 +3985,12 @@ const castsPast = (
 const halfTones = (
   node: Element,
   layer: Layer,
-  { crossed, open }: { crossed: boolean; open: boolean },
+  crossed: boolean,
   boxes: { box: DOMRect; seen: DOMRect; whole: DOMRect }
 ): readonly Rgba[] => {
-  const casts =
-    (open || boxes.box !== boxes.whole) && castsPast(node, layer, boxes)
-      ? shadowTones(layer.style.boxShadow)
-      : [];
+  const casts = castsPast(node, layer, boxes)
+    ? shadowTones(layer.style.boxShadow)
+    : [];
 
   return [
     ...(crossed ? [layer.bg, ...layer.insets.map(({ color }) => color)] : []),
@@ -4149,12 +4137,7 @@ const paintReasons = (
     return {
       bare: true,
       box,
-      half: halfTones(
-        node,
-        layer,
-        { crossed, open: openUpTo(node, chain, ctx) },
-        { box, seen, whole }
-      ),
+      half: halfTones(node, layer, crossed, { box, seen, whole }),
       reasons: glassOver(node, layer, { box, seen, whole }, ctx),
       text: seen,
     };
