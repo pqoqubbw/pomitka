@@ -9017,7 +9017,7 @@ const addsUp = (
 ): boolean =>
   unlayered(drawn, walked) &&
   drawn.every((node, at) =>
-    seeThrough(readLayer(node, ctx), provenAt(walked, at))
+    seeThrough({ ...readLayer(node, ctx), opacity: 1 }, provenAt(walked, at))
   ) &&
   contrastRatio(TEXT_MIX, BACK_MIX) >= need;
 

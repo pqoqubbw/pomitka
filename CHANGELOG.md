@@ -474,6 +474,13 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `positive-tabindex` asks once for each place where Tab jumps ahead, at the first element reached too early. Pages whose positive values follow the page order, such as pekao.com.pl, get no questions. Before, every element with a positive value got one.
 - `target` counts the parts of a button or link that take its clicks. A link around a tall picture, or a small button with a wider empty child for touch, no longer fails for the size of its own line or box.
 - Icon contrast asks about a pale color swatch with a faint rim instead of failing it, since the color is what people pick.
+- `target` decides about small targets under a dim layer that lets clicks through, as long as the parts of it that take clicks, such as a cookie notice at the bottom, do not fill the window.
+- Icon contrast no longer asks about an icon with a plate in the color of its button when the part you can see stands out enough.
+- `name` fails a field whose label holds only an icon font character. It was a question before.
+- `aria-ref` no longer asks about `aria-controls` on a button with `aria-haspopup` while its popup is closed, since many pages add the popup to the page only when it opens.
+- Text faded by `opacity` to just above the contrast threshold, such as 4.52:1, passes without a question.
+- Text below a sticky column no longer gets a question when both sit in a wrapper with `overflow: auto` that is taller than the window and has nothing to scroll.
+- Icon contrast asks about an icon that is clear on one end of a gradient and lost on the other. A dark icon on a button that runs from white to dark got no finding before.
 
 ## 0.0.4 (2026-12-26)
 

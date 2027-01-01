@@ -94,10 +94,10 @@ describe("small targets behind a scrim", () => {
   });
 
   it.each([0, 600])(
-    "asks about small buttons above a half sheet scrolled to %i",
+    "fails small buttons above a half sheet that leaves them in reach, scrolled to %i",
     async (top) => {
       document.body.innerHTML = `${PAGE}<div style="${SCRIM}; pointer-events: none"><div class="sheet" style="position: absolute; bottom: 0; left: 0; right: 0; height: 50vh; overflow: auto; pointer-events: auto; background: #fff"><div style="height: 400vh">Pick your size</div></div></div>`;
-      expectAll(".dots", "target:review");
+      expectAll(".dots", "target:certain");
       document.querySelector(".sheet")?.scrollTo(0, top);
       engine = await audit("aa", [target]);
 

@@ -19,6 +19,9 @@ const ROW = "display:flex;gap:2px;margin:40px 8px";
 const pair = (style: string, tag = "button"): string =>
   `<div style="${ROW}"><${tag} id="a" style="${style}"></${tag}><${tag} id="b" style="${style}"></${tag}></div>`;
 
+const notice = (inside: string): string =>
+  `<div style="position:fixed;inset:0;z-index:9;pointer-events:none"><div style="position:fixed;inset:0;background:rgb(0 0 0/25%)"></div>${inside}</div>`;
+
 const CELL = "width:60px;height:20px;overflow:hidden;white-space:nowrap";
 
 const linkIn = (id: string, width: number): string =>
@@ -1422,6 +1425,30 @@ const TARGET: readonly EdgeCase[] = [
     html: `${pair(SMALL)}<div style="position:fixed;visibility:hidden;inset:0;z-index:9;background:rgba(0,0,0,.6)"></div>`,
     name: "buttons under a hidden fixed backdrop",
     why: "the same for a layer fixed to the viewport",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: `${pair(SMALL)}${notice('<div style="pointer-events:auto;position:fixed;inset:auto 0 0;height:30%;background:#fff">Cookies</div>')}`,
+    name: "buttons under a dim layer that lets clicks through to them (immoscoop.be)",
+    why: "only the notice at the bottom takes clicks",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: `${pair(SMALL)}${notice('<div style="pointer-events:auto;position:fixed;inset:0 0 50%;background:#fff">Cookies</div><div style="pointer-events:auto;position:fixed;inset:50% 0 0;background:#fff">Settings</div>')}`,
+    name: "buttons under two panels that fill the view",
+    why: "together the panels take every click",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: `${pair(SMALL)}${notice('<div style="pointer-events:auto;height:100px;overflow:auto;background:#fff"><div style="position:fixed;inset:0;background:#fff">Cookies</div></div>')}`,
+    name: "buttons under a panel that leaves its small scroller",
+    why: "the scroller does not clip a fixed panel, so the panel takes every click",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: `<style>.notice::before{content:"";position:fixed;inset:0}</style>${pair(SMALL)}${notice('<div class="notice" style="pointer-events:auto;position:fixed;inset:auto 0 0;height:30%;background:#fff">Cookies</div>')}`,
+    name: "buttons under a notice whose ::before fills the view",
+    why: "the pseudo-element takes the clicks for the notice",
   },
   {
     expect: { "#a": "review", "#b": "review" },

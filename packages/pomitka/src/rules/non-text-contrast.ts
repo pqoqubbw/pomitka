@@ -137,7 +137,12 @@ type Scene = {
   reasons: string[];
 };
 
-type Paint = { color: Rgba | null; reasons: string[]; rim?: Rgba } | null;
+type Paint = {
+  color: Rgba | null;
+  colors?: readonly Rgba[];
+  reasons: string[];
+  rim?: Rgba;
+} | null;
 
 type Look = {
   cues: Cue[];
@@ -2737,8 +2742,8 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   }
 
   return rim !== undefined && reasons.length === 1 && rimmed(drawn, svg)
-    ? { color, reasons, rim }
-    : { color, reasons };
+    ? { color, colors, reasons, rim }
+    : { color, colors, reasons };
 };
 
 const sameColor = (a: Rgba, b: Rgba): boolean =>
@@ -3818,6 +3823,8 @@ const cornersOf = (colors: readonly Rgba[]): readonly [Rgba, Rgba] => {
 
 type Pair = { bg: Rgba; fg: Rgba };
 
+type Spread = { look: "clear" | "fails" | "mixed"; pair: Pair };
+
 const cornerLooks = (
   pairs: readonly Pair[]
 ): { lighter: boolean; ratio: number }[] => {
@@ -3864,13 +3871,27 @@ const failingPlate = (
     : null;
 };
 
+const CURVED = /(?:conic|radial)-gradient\(/u;
+
+const curved = (el: Element): boolean =>
+  CURVED.test(getComputedStyle(el).backgroundImage);
+
 const iconOverGradient = (
-  { chain, color, walked }: { chain: Element[]; color: Rgba; walked: Walked },
+  {
+    chain,
+    color,
+    unsure,
+    walked,
+  }: { chain: Element[]; color: Rgba; unsure: boolean; walked: Walked },
   rect: DOMRect,
   canvases: readonly Canvas[],
   ctx: RuleContext
-): "clear" | Pair | null => {
-  if (walked.maybe.length > 0 || !walked.reasons.includes(IMAGE_REASON)) {
+): Spread | null => {
+  if (
+    unsure ||
+    walked.maybe.length > 0 ||
+    !walked.reasons.includes(IMAGE_REASON)
+  ) {
     return null;
   }
 
@@ -3878,11 +3899,13 @@ const iconOverGradient = (
     hullLayers(chain, rect, walked, ctx)?.flatMap((layers) =>
       canvases.map((canvas) => compose(chain, color, canvas, ctx, layers))
     ) ?? [];
-  const [best] = pairs.toSorted(
+  const sorted = pairs.toSorted(
     (a, b) => contrastRatio(b.fg, b.bg) - contrastRatio(a.fg, a.bg)
   );
+  const [best] = sorted;
+  const worst = sorted.at(-1);
 
-  if (best === undefined) {
+  if (best === undefined || worst === undefined) {
     return null;
   }
 
@@ -3892,10 +3915,37 @@ const iconOverGradient = (
     new Set(looks.map(({ lighter }) => lighter)).size === 1 &&
     looks.every(({ ratio }) => ratio >= NEED)
   ) {
-    return "clear";
+    return { look: "clear", pair: best };
   }
 
-  return looks.every(({ ratio }) => ratio < NEED) ? best : null;
+  if (looks.every(({ ratio }) => ratio < NEED)) {
+    return { look: "fails", pair: best };
+  }
+
+  return contrastRatio(worst.fg, worst.bg) < NEED && !chain.some(curved)
+    ? { look: "mixed", pair: worst }
+    : null;
+};
+
+const pairOver = (
+  spread: Spread | null,
+  {
+    canvases,
+    chain,
+    color,
+    walked,
+  }: Omit<Stage, "canvas" | "floor"> & { color: Rgba; walked: Walked },
+  ctx: RuleContext
+): Pair | null => {
+  if (spread !== null) {
+    return spread.look === "clear" ? null : spread.pair;
+  }
+
+  const [lowest = null] = canvases
+    .map((each) => compose(chain, color, each, ctx, walked))
+    .toSorted((a, b) => contrastRatio(a.fg, a.bg) - contrastRatio(b.fg, b.bg));
+
+  return lowest;
 };
 
 const clearRatio = (
@@ -3935,6 +3985,32 @@ const rimClears = (
 
     return clearRatio(contrastRatio(fg, bg), walked.maybe);
   });
+
+const signClears = (
+  { colors = [], reasons, rim }: NonNullable<Paint>,
+  stage: Omit<Stage, "canvas" | "floor"> & { walked: Walked },
+  ctx: RuleContext
+): boolean => {
+  const { canvases, chain, walked } = stage;
+  const drawn = colors.map((color) =>
+    canvases.map((each) => compose(chain, color, each, ctx, walked))
+  );
+  const shown = drawn.filter((looks) =>
+    looks.some(({ bg, fg }) => !sameColor(fg, bg))
+  );
+
+  return (
+    rimClears(rim, stage, ctx) ||
+    (reasons.every((reason) => reason === REASONS.colors) &&
+      walked.reasons.length + walked.maybe.length === 0 &&
+      shown.length > 0 &&
+      shown.every((looks) =>
+        looks.every(({ bg, fg }) =>
+          clearRatio(contrastRatio(fg, bg), walked.maybe)
+        )
+      ))
+  );
+};
 
 const iconFinding = (
   owner: Element,
@@ -3983,37 +4059,31 @@ const iconFinding = (
   }
 
   const { color } = paint;
-  const spread =
-    unsure.length === 0
-      ? iconOverGradient({ chain, color, walked }, rect, canvases, ctx)
-      : null;
+  const spread = iconOverGradient(
+    { chain, color, unsure: unsure.length > 0, walked },
+    rect,
+    canvases,
+    ctx
+  );
+  const pair = pairOver(spread, { canvases, chain, color, walked }, ctx);
 
-  if (spread === "clear") {
+  if (pair === null) {
     return null;
   }
 
   const reasons = [
     ...paint.reasons,
-    ...walked.reasons.filter(
-      (reason) => spread === null || reason !== IMAGE_REASON
-    ),
+    ...(spread?.look === "fails"
+      ? walked.reasons.filter((reason) => reason !== IMAGE_REASON)
+      : walked.reasons),
     ...unsure,
   ];
-  const [lowest] = canvases
-    .map((each) => compose(chain, color, each, ctx, walked))
-    .toSorted((a, b) => contrastRatio(a.fg, a.bg) - contrastRatio(b.fg, b.bg));
-  const colors = spread ?? lowest;
-
-  if (colors === undefined) {
-    return null;
-  }
-
-  const ratio = contrastRatio(colors.fg, colors.bg);
+  const ratio = contrastRatio(pair.fg, pair.bg);
 
   if (
     clearRatio(ratio, walked.maybe) ||
     onEveryTone(canvases, { chain, color, walked }, ctx) ||
-    rimClears(paint.rim, { canvases, chain, walked }, ctx)
+    signClears(paint, { canvases, chain, walked }, ctx)
   ) {
     return null;
   }
@@ -4021,13 +4091,13 @@ const iconFinding = (
   const data: Data =
     walked.maybe.length > 0
       ? unmeasured(kind)
-      : measured(kind, colors.fg, colors.bg, ratio, "icon");
+      : measured(kind, pair.fg, pair.bg, ratio, "icon");
 
   if (kind === "mark") {
     return review(REASONS.mark, data);
   }
 
-  const behind = behindIcon(control, graphic, rect, { ...colors, color }, ctx);
+  const behind = behindIcon(control, graphic, rect, { ...pair, color }, ctx);
 
   if (behind === "clear") {
     return null;
@@ -4047,7 +4117,7 @@ const iconFinding = (
       visual: control,
     },
     rect,
-    { back: colors.bg, data, ratio, reasons },
+    { back: pair.bg, data, ratio, reasons },
     ctx
   );
 };

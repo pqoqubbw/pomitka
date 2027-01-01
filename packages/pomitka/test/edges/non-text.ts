@@ -1143,6 +1143,96 @@ const ICONS: readonly EdgeCase[] = [
     why: "several colors, review",
   },
   {
+    expect: { "#t": "none" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#2b2b2b" d="M7 7h10v10H7z"/></svg>'
+    ),
+    name: "deguisetoi cart whose white plate lies on a white button",
+    why: "a plate in the color of the button shows nothing, so only the dark cart counts",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#ccc" d="M7 7h10v10H7z"/></svg>'
+    ),
+    name: "pale sign on a white plate on a white button",
+    why: "the plate shows nothing, but white with a pale sign may also be a swatch with a rim",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><circle fill="#bbb" cx="12" cy="12" r="11"/><path fill="#fff" d="M7 7h10v10H7z"/></svg>'
+    ),
+    name: "white sign cut into a pale circle on a white button",
+    why: "the circle may also be the rim of a white swatch",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "background:#e4e4e4",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#ccc" d="M7 7h10v10H7z"/></svg>'
+    ),
+    name: "pale sign on a white plate on a gray button",
+    why: "the plate shows on gray, so two colors are left",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#ccc" d="M7 7h5v10H7z"/><path fill="#2b2b2b" d="M12 7h5v10h-5z"/></svg>'
+    ),
+    name: "two-tone sign on a white plate on a white button",
+    why: "without the plate two colors are left, a pale one and a dark one",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#fff" stroke="#ddd"/></svg>'
+    ),
+    name: "white swatch with a faint rim on a white page",
+    why: "white is the color to pick, so the pale rim is no sign",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#ddd"/><circle cx="12" cy="12" r="11" fill="#fff"/></svg>'
+    ),
+    name: "white swatch whose rim is a pale circle under it",
+    why: "white is the color to pick, however the rim is drawn",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect fill="#fff" x="1" y="1" width="22" height="22" rx="11"/><path fill="#2b2b2b" d="M7 7h5v10H7z"/><path fill="#ccc" d="M12 7h5v10h-5z"/></svg>'
+    ),
+    name: "two-tone sign on a white plate with the dark part first",
+    why: "the order of the shapes does not change what is seen",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="#fff"/><path style="filter:brightness(5)" fill="#2b2b2b" d="M4 4h16v16H4z"/></svg>'
+    ),
+    name: "dark sign on a white plate that a filter turns pale",
+    why: "the filter paints the sign near #d7d7d7, 1.4:1 on white",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "background:#fff linear-gradient(90deg,#fff,#222)",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><path fill="#2b2b2b" d="M2 7h10v10H2z"/><path fill="#161616" d="M12 7h10v10H12z"/></svg>'
+    ),
+    name: "two dark colors on a button whose gradient runs from white to dark",
+    why: "the right part of the sign meets a dark part of the gradient",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",
@@ -1191,6 +1281,20 @@ const ICONS: readonly EdgeCase[] = [
     ),
     name: "icon on a button whose gradient runs from dark to white",
     why: "the icon is clear on one end and gone on the other",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#2b2b2b;background-image:linear-gradient(90deg,#fff,#222)"
+    ),
+    name: "dark icon on a button whose gradient runs from white to dark",
+    why: "the icon is clear on the page color and on one end, and gone on the other",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="height:600px;padding:12px;background:#0b1020 radial-gradient(circle at 50% 100%,#a5b4fc,transparent 40%)"><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}background:none;color:#fff">${STROKE}</button></div>`,
+    name: "white icon at the top of a dark section with a glow at the bottom",
+    why: "the glow ends far from the icon",
   },
   {
     expect: { "#t": "none" },

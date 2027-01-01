@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, labelsOf } from "../core/accname";
 import {
   FIELD_INPUTS,
   NAME_FROM_CONTENT,
@@ -497,6 +497,25 @@ const isDescribed = (el: Element): boolean =>
 const speaks = (el: Element): boolean =>
   hasOwnText(el) && !ICON_ONLY.test(el.textContent ?? "");
 
+const OTHER_NAMES = [
+  "aria-label",
+  "aria-labelledby",
+  "placeholder",
+  "title",
+] as const;
+
+const labeledOnly = (el: Element): boolean => {
+  const labels = labelsOf(el);
+
+  return (
+    labels.length > 0 &&
+    !OTHER_NAMES.some((name) => hasAttrOf(el, name)) &&
+    labels.every(
+      (label) => label.querySelector("[title]") === null && !titledInside(label)
+    )
+  );
+};
+
 const glyphNamed = (
   el: Element,
   role: string,
@@ -514,7 +533,7 @@ const glyphNamed = (
   }
 
   return saysNothing(named.name) &&
-    NAME_FROM_CONTENT.has(roleOf(el)) &&
+    (NAME_FROM_CONTENT.has(roleOf(el)) || labeledOnly(el)) &&
     !isDescribed(el) &&
     !isInvisible(el) &&
     !holdsLazySlot(el) &&

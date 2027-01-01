@@ -134,12 +134,6 @@
   {
     "file": "non-text-contrast",
     "kind": "guard",
-    "source": "if (colors === undefined) { return null; }",
-    "reason": "canvasesOf always returns at least one canvas, so the sorted list always has a first entry."
-  },
-  {
-    "file": "non-text-contrast",
-    "kind": "guard",
     "source": "if (KEYWORD.test(own)) { return null; }",
     "reason": "For color, fill and stroke the keyword fails to parse as a color and for the opacities it fails to parse as a number, so the copy is unknown either way. Only initial or revert written as a visibility or stroke-width attribute inside a sprite symbol would tell the two apart, which no real sprite does."
   },
