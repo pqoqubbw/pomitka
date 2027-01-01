@@ -10,6 +10,22 @@ const LINE =
 const SIDEWAYS = "background: linear-gradient(90deg, #111 50%, #fff 0)";
 const ASKED = "review";
 
+const grainOf = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 8;
+  canvas.height = 8;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = "rgba(255, 255, 255, 0.05)";
+    paint.fillRect(0, 0, 4, 4);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
 const measured = (verdict: string): string => (REPLAYS ? verdict : ASKED);
 
 describe("contrast of inline text whose background breaks over several lines", () => {
@@ -56,6 +72,11 @@ describe("contrast of inline text whose background breaks over several lines", (
       ASKED,
     ],
     [
+      "words whose box has pale grain over a strip that turns dark",
+      `color: #111; background: url('${grainOf()}'), linear-gradient(90deg, #fff 230px, #111 0)`,
+      ASKED,
+    ],
+    [
       "words whose box is drawn again on each line",
       `color: #222; ${LINE}; -webkit-box-decoration-break: clone; box-decoration-break: clone`,
       ASKED,
@@ -76,5 +97,13 @@ describe("contrast of inline text whose background breaks over several lines", (
         `<span style="${style}">Words that go on and on over a second line</span>`
       )
     ).resolves.toBe(expected);
+  });
+
+  it("asks about vertical words whose box turns dark along the joined lines", async () => {
+    await expect(
+      verdictOf(
+        '<p style="writing-mode: vertical-rl; height: 200px; margin: 0"><span style="color: #111; background: linear-gradient(#fff 190px, #111 0)">Words that go on and on over a second line</span></p>'
+      )
+    ).resolves.toBe(ASKED);
   });
 });

@@ -397,6 +397,9 @@ describe("live flash check", () => {
         #word::after { content: "WARNING"; position: static; font: 80px/300px Arial; background: #fff }
         #tag::after { content: "REC"; position: static; font: 12px/20px Arial; background: #fff }
         #sunk::after { inset: 0; z-index: -1; background: #fff }
+        #item { display: flex }
+        #item::after { position: static; flex: 1; z-index: -1; background: #fff }
+        #image::after { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='390' height='290'/%3E"); position: static; font-size: 2px; background: #fff }
         #free { position: static; width: 0; height: 0; overflow: hidden }
         #free::after { position: fixed; inset: 0; background: #fff }
       </style>
@@ -412,6 +415,8 @@ describe("live flash check", () => {
         "word",
         "tag",
         "sunk",
+        "item",
+        "image",
         "free",
       ]
         .map((id) => `<div id="${id}" class="host"></div>`)
@@ -423,10 +428,27 @@ describe("live flash check", () => {
       .toStrictEqual([
         "free:certain:2.3.1:general",
         "full:certain:2.3.1:general",
+        "image:review:2.3.1:general",
         "photo:review:2.3.1:general",
         "two:certain:2.3.1:general",
         "word:review:2.3.1:general",
       ]);
+  });
+
+  it("flags a toggled fade of an element with a small blinking dot", async () => {
+    const current = await run(`
+      <style>
+        #a { position: relative; transition: opacity 50ms }
+        #a::before { content: ""; position: absolute; width: 10px; height: 10px; background: #f00; animation: blink 0.2s infinite }
+      </style>
+      <div id="a" class="big"></div>
+    `);
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      el.style.opacity = String(step % 2 || 0.2);
+    });
+
+    expect(seen).toStrictEqual(["a:certain:2.3.1:general"]);
   });
 
   it("flags a toggled fade on a page with a frame named timeline", async () => {

@@ -16,7 +16,7 @@ import { reachOfPseudo, sizeOfPseudo } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
 import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
-import { isolates } from "../core/order";
+import { isolates, ITEM } from "../core/order";
 import { note } from "../core/sheet";
 import { WIN } from "../core/win";
 import type {
@@ -685,7 +685,29 @@ const GLYPH_HEIGHT = 1.5;
 
 const QUOTES = 2;
 
-const mostOf = (host: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+const PLAIN_TEXT = /^(?:\s*"(?:[^"\\]|\\.)*")+(?:\s*\/.*)?$/su;
+
+const blockOf = (el: Element): Element => {
+  let block = el;
+  let parent = parentOf(block);
+
+  while (parent !== null && getComputedStyle(block).display === "inline") {
+    block = parent;
+    parent = parentOf(block);
+  }
+
+  return block;
+};
+
+const mostOf = (
+  el: Element,
+  host: DOMRect,
+  style: CSSStyleDeclaration
+): DOMRect => {
+  if (!PLAIN_TEXT.test(style.content)) {
+    return blockOf(el).getBoundingClientRect();
+  }
+
   const size = leadingNumber(style.fontSize);
   const wide = ["paddingLeft", "paddingRight"] as const;
   const tall = ["paddingTop", "paddingBottom"] as const;
@@ -731,7 +753,7 @@ const spotOf = (el: Element, pseudo: string | null): Spot => {
   const [width, height] = sizeOfPseudo(style);
 
   return Number.isNaN(width + height)
-    ? { box: mostOf(rect, style), measured: false, style }
+    ? { box: mostOf(el, rect, style), measured: false, style }
     : {
         box: new DOMRect(rect.left, rect.top, width, height),
         measured: true,
@@ -790,7 +812,10 @@ const sunkBy = (
 ): "clear" | "hidden" | "partly" => {
   let seen: "clear" | "partly" = "clear";
 
-  if (style.position === "static" || !style.zIndex.startsWith("-")) {
+  const layered =
+    style.position !== "static" || ITEM.test(getComputedStyle(host).display);
+
+  if (!layered || !style.zIndex.startsWith("-")) {
     return seen;
   }
 
@@ -1023,6 +1048,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   const collect = (): Map<Element, Flash> => {
     const found = new Map<Element, Flash>();
+    const own = new Set<Element>();
 
     for (const animation of DOC.getAnimations(ctx.doc)) {
       const { effect } = animation;
@@ -1048,6 +1074,10 @@ const watch = (ctx: LiveContext): (() => void) => {
         ? flashOf(analysis, target, effect.pseudoElement)
         : null;
 
+      if (flash && effect.pseudoElement === null) {
+        own.add(target);
+      }
+
       if (flash && outranks(flash, found.get(target))) {
         found.set(target, flash);
       }
@@ -1056,9 +1086,9 @@ const watch = (ctx: LiveContext): (() => void) => {
     const now = clock();
 
     for (const el of shifts.keys()) {
-      const flash = found.has(el) ? null : shiftFlash(el, now);
+      const flash = own.has(el) ? null : shiftFlash(el, now);
 
-      if (flash) {
+      if (flash && outranks(flash, found.get(el))) {
         found.set(el, flash);
       }
     }

@@ -7589,10 +7589,12 @@ const runOf = (
   text: DOMRect,
   style: CSSStyleDeclaration
 ): { box: DOMRect | null; text: DOMRect } => {
+  const { backgroundImage, writingMode } = style;
+
   if (
     seat === null ||
     style.display !== "inline" ||
-    style.backgroundImage.includes("url(") ||
+    !backgroundImage.includes("gradient(") ||
     style.getPropertyValue("box-decoration-break") === "clone" ||
     style.getPropertyValue("-webkit-box-decoration-break") === "clone"
   ) {
@@ -7600,18 +7602,25 @@ const runOf = (
   }
 
   const parts = [...node.getClientRects()];
+
+  if (parts.length <= 1) {
+    return { box: seat, text };
+  }
+
+  if (backgroundImage.includes("url(") || writingMode !== "horizontal-tb") {
+    return { box: null, text };
+  }
+
   let width = 0;
 
   for (const part of parts) {
     width += part.width;
   }
 
-  return parts.length > 1
-    ? {
-        box: new DOMRect(seat.left, seat.top, width, seat.height),
-        text: new DOMRect(seat.left, text.top, width, text.height),
-      }
-    : { box: seat, text };
+  return {
+    box: new DOMRect(seat.left, seat.top, width, seat.height),
+    text: new DOMRect(seat.left, text.top, width, text.height),
+  };
 };
 
 const NOTHING: Rgba = { a: 0, b: 0, g: 0, r: 0 };
