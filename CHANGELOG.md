@@ -495,6 +495,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` passes or fails a label whose half-transparent plate settles the contrast on its own, also when the photos under it sit in a gallery that scrolls sideways. On eliteperfumes.cl such labels got 58 questions.
 - `contrast` reads a sideways gradient behind text that wraps along the joined lines, the way the browser lays it out. A gradient with stops in pixels was read on the first line only, so text on a dark second line could pass.
 - The flash check measures both `::before` and `::after` of one element, skips one hidden behind the background of its element, and no longer cuts a fixed flashing layer to a small box that does not clip it. It asks when it can't tell how large flashing text in a pseudo-element is.
+- `contrast` no longer forgets a photo that has a small loading picture behind it. White titles on loaded photos failed with 1:1 on invia.cz, and dark text on such a photo could pass unchecked.
 
 ## 0.0.4 (2026-12-26)
 

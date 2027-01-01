@@ -9447,7 +9447,8 @@ const touches = (
 
   return (
     intersects(rect, text) &&
-    !imageMisses(style, rect, text, null, tornOf(node, style, false))
+    (MEDIA_TAGS.has(tagOf(node)) ||
+      !imageMisses(style, rect, text, null, tornOf(node, style, false)))
   );
 };
 

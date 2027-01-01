@@ -65,6 +65,18 @@ const gallery = (label: string, verdict: string): string => `
     <span style="position: absolute; left: 0; bottom: 20px; z-index: 2; padding: 4px 8px; font: 600 12px/16px Arial; ${label}" ${verdict}>Online price</span>
   </div>`;
 
+const MOVING =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10'%3E%3Canimate attributeName='y' values='0;1' dur='1s' repeatCount='indefinite'/%3E%3C/rect%3E%3C/svg%3E";
+
+const SPINNER =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20' fill='%23ccc'/%3E%3C/svg%3E";
+
+const photoCard = (color: string): string => `
+  <div style="position: relative; width: 300px; height: 160px; background: #fff">
+    <img alt="" src="${MOVING}" style="display: block; width: 300px; height: 160px; background: url(&quot;${SPINNER}&quot;) center no-repeat">
+    <p style="${TYPE}; position: absolute; left: 20px; bottom: 20px; color: ${color}" ${UNSURE}>Last minute</p>
+  </div>`;
+
 const inner = (verdict: string): string =>
   `<div style="height: 100px; overflow: auto"><p style="${TYPE}; color: #999" ${verdict}>Our policy on privacy</p><div style="height: 400px"></div></div>`;
 
@@ -137,6 +149,10 @@ const CASES: Record<string, string> = {
     "background: rgba(0, 0, 0, 0.3); color: #fff",
     UNSURE
   ),
+  "invia.cz: pale text on a photo that has a small loading picture behind it":
+    photoCard("#fff"),
+  "dark text on a photo that has a small loading picture behind it":
+    photoCard("#111"),
   "a broken page picture over a dark fill": `${pagePicture("#000 url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(UNSURE)}`,
   "a dark page picture that loads": `${pagePicture(`url("${BLACK}") 0 0 / 100% 100%`)}
