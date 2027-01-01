@@ -354,7 +354,23 @@ describe("text in the columns and bars of a docs page", () => {
     [
       "a clearfix row that ends in a paragraph",
       "position: relative",
-      '<style>.row::after { content: ""; display: table; }</style><div class="row"><p style="height: 184px; margin: 0 0 48px"></p></div>',
+      '<style>.row::after { content: ""; display: table; }</style><div class="row"><p style="height: 152px; margin: 0 0 48px"></p></div>',
+    ],
+    [
+      "a block that its last child fills",
+      "position: relative",
+      '<div style="height: 200px"><p style="height: 100%; margin: 0 0 48px"></p></div>',
+    ],
+    [
+      "a list whose last paragraph has a margin",
+      "position: relative",
+      '<ul style="margin: 0"><li><p style="height: 140px; margin: 0 0 60px"></p></li></ul>',
+    ],
+    [
+      "nothing, held below the top from the start",
+      "position: relative",
+      "",
+      "200px",
     ],
     [
       "the padding of its own scroller",
@@ -363,22 +379,22 @@ describe("text in the columns and bars of a docs page", () => {
     ],
   ])(
     "never passes a failing sticky caption after %s, wherever the check starts",
-    async (_name, wrap, before) => {
+    async (_name, wrap, before, top = "0") => {
       document.body.innerHTML = `
         <div style="background: #fff; height: 3000px">
           <section style="height: 1400px; ${wrap}">
-            <div style="position: absolute; inset: 0 0 auto; height: 250px; background: #111"></div>
+            <div style="position: absolute; inset: 180px 0 auto; height: 65px; background: #111"></div>
             ${before}
-            <div style="position: sticky; top: 0"><p style="margin: 0; font: 16px/24px Arial; color: #444">Acquista</p></div>
+            <div style="position: sticky; top: ${top}"><p style="margin: 0; font: 16px/24px Arial; color: #444">Acquista</p></div>
             <div style="height: 1000px"></div>
           </section>
         </div>`;
 
       const caught: boolean[] = [];
 
-      for (const top of [0, 700]) {
-        window.scrollTo(0, top);
-        document.querySelector("section")?.scrollTo(0, top);
+      for (const y of [0, 700]) {
+        window.scrollTo(0, y);
+        document.querySelector("section")?.scrollTo(0, y);
         // eslint-disable-next-line no-await-in-loop
         engine = await audit("aa", [contrast]);
         // eslint-disable-next-line no-await-in-loop
@@ -398,6 +414,22 @@ describe("text in the columns and bars of a docs page", () => {
       expect(caught).toStrictEqual([true, true]);
     }
   );
+
+  it("never fails white text on a band below a float that hangs out of the block before it", async () => {
+    document.body.innerHTML = `
+      <section style="position: relative; height: 1300px; font: 16px/24px Arial">
+        <div style="position: absolute; inset: 221px 0 auto; height: 54px; background: #111"></div>
+        <div><div style="height: 200px"></div><a style="float: left">x</a></div>
+        <div style="position: sticky; top: 0; clear: both"><p style="margin: 0; color: #fff">White</p></div>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].filter(({ tier }) => tier === "certain")
+    ).toStrictEqual([]);
+  });
 
   it("lays a label its component slots over a colored plate above that plate (thuiskompas.nl)", async () => {
     const buttons = {

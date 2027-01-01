@@ -3399,11 +3399,7 @@ describe("contrast on more rows taken from real pages", () => {
         data?.bg,
         data?.ratio,
       ])
-    ).toStrictEqual([
-      REPLAYS
-        ? ["docs", "certain", "rgb(255 255 255)", 3.09]
-        : ["docs", "certain", "rgb(250 250 250)", 2.96],
-    ]);
+    ).toStrictEqual([["docs", "certain", "rgb(255 255 255)", 3.09]]);
   });
 
   it("react.doctor: a line number that fails by a hair over tinted rows of a diff reports the ratio that is painted as within rounding, not a doubt about a cover", async () => {
