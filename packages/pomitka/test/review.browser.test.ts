@@ -57,6 +57,7 @@ const LONG_TEXT =
 
 const TABINDEX_FIXTURE = `
   <section>
+    <a href="#home">home</a>
     <div tabindex="3" data-expect="positive-tabindex:review">card</div>
     <button tabindex="1" data-expect="positive-tabindex:review">first</button>
     <a href="#a" tabindex=" 2" data-expect="positive-tabindex:review">link</a>

@@ -2040,7 +2040,7 @@ const CASES: readonly Case[] = [
   },
   {
     at: "a",
-    html: '<a href="/" tabindex="5">Home</a>',
+    html: '<button>Menu</button><a href="/" tabindex="5">Home</a>',
     line: "Tab reaches it before the rest",
     rule: positiveTabindex,
     sheet: [

@@ -2041,31 +2041,31 @@ const POSITIVE: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review" },
-    html: '<button id="a" tabindex="1">first</button>',
+    html: '<a href="#x">home</a><button id="a" tabindex="1">first</button>',
     name: "button tabindex 1",
     why: "WCAG 2.4.3 F44; rule design: review",
   },
   {
     expect: { "#a": "review" },
-    html: '<div id="a" tabindex="5">panel</div>',
+    html: '<a href="#x">home</a><div id="a" tabindex="5">panel</div>',
     name: "div tabindex 5",
     why: "WCAG 2.4.3 F44",
   },
   {
     expect: { "#a": "review" },
-    html: '<a id="a" tabindex="+2">anchor without href</a>',
+    html: '<a href="#x">home</a><a id="a" tabindex="+2">anchor without href</a>',
     name: "plus sign",
     why: "HTML integer parsing accepts +2",
   },
   {
     expect: { "#a": "review" },
-    html: '<button id="a" tabindex=" 3 ">padded</button>',
+    html: '<a href="#x">home</a><button id="a" tabindex=" 3 ">padded</button>',
     name: "whitespace around",
     why: "HTML integer parsing skips leading whitespace",
   },
   {
     expect: { "#a": "review" },
-    html: '<button id="a" tabindex="2abc">junk suffix</button>',
+    html: '<a href="#x">home</a><button id="a" tabindex="2abc">junk suffix</button>',
     name: "trailing junk",
     why: "HTML integer parsing stops at junk, value 2",
   },
@@ -2122,6 +2122,30 @@ const POSITIVE: readonly EdgeCase[] = [
     html: '<span id="a" tabindex="0" data-radix-focus-guard="" style="outline:none;opacity:0;position:fixed;pointer-events:none"></span>',
     name: "radix focus guard",
     why: "tabindex 0",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "none" },
+    html: '<button id="a" tabindex="1">one</button><input id="b" tabindex="2" aria-label="two"><a id="c" href="#x" tabindex="2">three</a><button>four</button>',
+    name: "positive values in the page order",
+    why: "pekao.com.pl: tab goes through the page in the same order as without them",
+  },
+  {
+    expect: { "#a": "none", "#b": "review", "#c": "none" },
+    html: '<button id="a" tabindex="3">three</button><button id="b" tabindex="1">one</button><button id="c" tabindex="3">four</button>',
+    name: "positive values out of the page order",
+    why: "only the second button is reached before one that stands ahead of it",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button tabindex="-1">skip</button><button style="visibility:hidden">gone</button><button id="a" tabindex="1">first</button>',
+    name: "nothing to overtake",
+    why: "tab does not stop at the two buttons before it",
+  },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<x-bar><template shadowrootmode="open"><slot></slot></template><a href="#x">home</a><button id="a" tabindex="1">in the bar</button></x-bar><x-box><template shadowrootmode="open"><slot></slot></template><button id="b" tabindex="1">alone in its slot</button></x-box>',
+    name: "positive values in slots",
+    why: "a slot has its own tab order, so the value moves a button only inside it",
   },
 ];
 

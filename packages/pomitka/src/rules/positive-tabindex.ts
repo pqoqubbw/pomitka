@@ -1,27 +1,127 @@
-import { describe, takesFocus, isInert } from "../core/dom";
-import { hasAttrOf } from "../core/el";
+import {
+  FOCUSABLE,
+  behindModal,
+  describe,
+  isInert,
+  isRendered,
+  takesFocus,
+} from "../core/dom";
+import { parentOf, rootNodeOf, slotOf } from "../core/el";
+import { precedes } from "../core/order";
+import { foundAcross, selectIn } from "../core/roots";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "positive-tabindex";
 
-const check = (el: Element): Finding | null => {
-  if (!hasAttrOf(el, "tabindex") || !takesFocus(el) || isInert(el)) {
-    return null;
+type Scope = Map<Element, number>;
+
+const indexOf = (el: Element): number =>
+  "tabIndex" in el ? Number(el.tabIndex) : Number.NaN;
+
+const turnOf = (el: Element): number => {
+  const index = indexOf(el);
+
+  return index > 0 ? index : Number.POSITIVE_INFINITY;
+};
+
+const isStop = (el: Element): boolean =>
+  indexOf(el) >= 0 &&
+  takesFocus(el) &&
+  isRendered(el) &&
+  !isInert(el) &&
+  !behindModal(el);
+
+const scopeOwner = (el: Element): Node => {
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    const slot = slotOf(at);
+
+    if (slot !== null) {
+      return slot;
+    }
   }
 
-  const index = "tabIndex" in el ? Number(el.tabIndex) : Number.NaN;
+  return rootNodeOf(el);
+};
 
-  if (!(index > 0)) {
-    return null;
+const hostOf = (scope: Node): Element | null => {
+  if (scope instanceof Element) {
+    return scope;
   }
 
-  return {
-    data: { index, where: describe(el) },
-    reason: "a positive tabindex moves the element ahead of the page order",
-    rule: RULE_ID,
-    tier: "review",
-  };
+  return scope instanceof ShadowRoot ? scope.host : null;
+};
+
+const scopesOf = (stops: readonly Element[]): Map<Node, Scope> => {
+  const scopes = new Map<Node, Scope>();
+
+  for (const stop of stops) {
+    for (let at: Element | null = stop; at !== null;) {
+      const owner = scopeOwner(at);
+      const scope = scopes.get(owner) ?? new Map<Element, number>();
+
+      if (scope.has(at)) {
+        break;
+      }
+
+      scopes.set(owner, scope.set(at, turnOf(at)));
+      at = hostOf(owner);
+    }
+  }
+
+  return scopes;
+};
+
+const aheadIn = (scope: Scope): Element[] => {
+  const ahead: Element[] = [];
+  let last = 0;
+
+  for (const [el, turn] of [...scope].toSorted(([a], [b]) =>
+    precedes(a, b) ? -1 : 1
+  )) {
+    if (turn < last) {
+      ahead.push(el);
+    }
+
+    last = Math.max(last, turn);
+  }
+
+  return ahead;
+};
+
+const check = (root: Element, ctx: RuleContext): Finding[] => {
+  const found = (what: string): Element[] =>
+    [
+      ...foundAcross(`positive-tabindex:${what}`, root, ctx, (at) =>
+        selectIn(at, what)
+      ),
+    ].filter((el) => !ctx.isOwn(el) && isStop(el));
+
+  if (!found("[tabindex]").some((el) => indexOf(el) > 0)) {
+    return [];
+  }
+
+  const stops = found(FOCUSABLE);
+  const real = new Set(stops);
+
+  return [...scopesOf(stops).values()]
+    .flatMap(aheadIn)
+    .filter((el) => real.has(el))
+    .map((el) => ({
+      data: { index: indexOf(el), where: describe(el) },
+      node: el,
+      reason: "a positive tabindex moves the element ahead of the page order",
+      rule: RULE_ID,
+      tier: "review",
+    }));
 };
 
 const headline = (issue: Issue): string =>
@@ -61,18 +161,16 @@ const positiveTabindex: Rule = {
   meta: {
     ask: "Tab order?",
     family: "focus",
-    gate: { attrs: ["tabindex"] },
     help: "elements with a positive tabindex are reached before everything else, so keyboard users often jump around the page.",
     id: RULE_ID,
     label: "tab order",
     level: "a",
-    local: true,
     source: "WCAG 2.2",
     tier: "review",
     title: "tab order is set by a positive tabindex",
     wcag: "2.4.3",
   },
-  scope: "element",
+  scope: "page",
   value,
 };
 
