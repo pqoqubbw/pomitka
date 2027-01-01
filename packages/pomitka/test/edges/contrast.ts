@@ -1341,7 +1341,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div class="tile lazy-background" data-img="//cdn.example.com/files/tile.jpg?v=1" style="width:600px;height:200px;background:#d73246"><h2 id="t" style="position:relative;margin:0;font:16px/24px Arial;color:#fbc8ce">Essay title</h2></div>`,
+    html: `<div class="tile lazy-background" data-img="//cdn.example.com/files/tile.jpg?v=1" style="width:600px;height:200px;background:#d73246"><h2 id="t" style="position:relative;margin:0;font:16px/24px Arial;color:#fbc8ce">Essay title</h2><img alt="" src="/__pomitka/no-such-picture.png" width="20" height="20"><img alt="" src="//cdn.example.com/files/tile.jpg?v=1" style="display:none"></div>`,
     name: "wojanshop.pl tile whose lazy loader names the background in data-img",
     why: "the class says a background loads later and data-img names its file",
   },
@@ -1353,7 +1353,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
-    html: `<div class="lazy-item" data-image="/a.jpg" style="width:300px;background:#fff"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="300" height="100"><p id="t" style="font:16px Arial;color:#bbb">Essay</p></div>`,
+    html: `<div class="lazy-item" data-image="/__pomitka/no-such-picture.png?v=2" style="width:300px;background:#fff"><img alt="" src="/__pomitka/no-such-picture.png" width="300" height="100"><p id="t" style="font:16px Arial;color:#bbb">Essay</p></div>`,
     name: "lazy tile that names the picture it already shows in an img",
     why: "the picture is the image above the text, not a coming background",
   },

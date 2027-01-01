@@ -18319,15 +18319,30 @@ const TILE_NAME = /^data-(?:lazy-)?(?:image|img)(?:-(?:src|url))?$/u;
 
 const FILE_URL = /^[^\s"'{}]+\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#]\S*)?$/iu;
 
+const FILE_STEM = /[^/]+(?=\.\w+(?:[?#]|$))/u;
+
+const showsFile = (el: Element, url: string): boolean => {
+  const stem = FILE_STEM.exec(url)?.[0];
+
+  return (
+    stem !== undefined &&
+    [...el.querySelectorAll("img")].some(
+      (img) =>
+        (attrOf(img, "src") ?? "").includes(stem) &&
+        img.getClientRects().length > 0
+    )
+  );
+};
+
 const namesBackground = (el: Element): boolean =>
-  el
-    .getAttributeNames()
-    .some(
-      (name) =>
-        (FILL_NAME.test(name) ||
-          (TILE_NAME.test(name) && el.querySelector("img") === null)) &&
-        FILE_URL.test((attrOf(el, name) ?? "").trim())
+  el.getAttributeNames().some((name) => {
+    const url = (attrOf(el, name) ?? "").trim();
+
+    return (
+      FILE_URL.test(url) &&
+      (FILL_NAME.test(name) || (TILE_NAME.test(name) && !showsFile(el, url)))
     );
+  });
 
 const namesFill = (el: Element): boolean =>
   LAZY_FILL_NAMES.some((name) => PICTURE_URL.test(attrOf(el, name) ?? "")) ||
