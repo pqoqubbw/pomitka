@@ -457,6 +457,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Icon contrast asks about an icon partly under a clear progress bar or scroller on pages that style pseudo-elements. It was a failure before.
 - Icon contrast no longer asks about the mark of a checked box that a pseudo-element fills with a thick border, as Adobe Spectrum does.
 - Text in a slot of a disabled button no longer fails contrast. It was a failure before.
+- Icon contrast sees the box of a checkbox inside a `display: contents` wrapper. The mark of such a checked box was a failure before.
+- Contrast checks text again when an opaque layer over it goes away, also when the layer sat in a wrapper without a size of its own. The text stayed without an answer before.
+- Turning a button on or off with `disabled` checks the words inside it again, also when a web component holds the button and the page holds the words.
+- A change to the words or icons that a page puts into a slot checks the name of the button around the slot again.
+- `target` leaves out controls inside a web component whose host sits under `aria-disabled`.
 
 ## 0.0.4 (2026-12-26)
 

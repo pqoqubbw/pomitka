@@ -590,6 +590,28 @@ describe("paint near a text", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each(["remove", "hide"])(
+    "fails the words again when a layer in a wrapper without size goes away: %s",
+    async (way) => {
+      document.body.innerHTML = `<div style="position: relative; width: 300px; background: rgb(255, 255, 255)"><p style="margin: 0; font: 16px/24px Arial; color: rgb(204, 204, 204)">Words</p><div><div class="lid" style="position: absolute; inset: 0; background: rgb(255, 255, 255)"></div></div></div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      const before = engine.issues.size;
+      const lid = document.querySelector(".lid");
+
+      if (way === "remove") {
+        lid?.remove();
+      } else {
+        lid?.setAttribute("style", "display: none");
+      }
+
+      await expect
+        .poll(() => [before, engine?.issues.size], SETTLE)
+        .toStrictEqual([0, 1]);
+    }
+  );
+
   it("checks the cells again when the highlight moves to another column", async () => {
     document.body.innerHTML = `
       <style>

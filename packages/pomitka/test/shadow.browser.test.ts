@@ -191,6 +191,57 @@ describe("shadow dom", () => {
     ]);
   });
 
+  it("rechecks a button when words arrive in its slot and when they go", async () => {
+    const { host: card } = host(
+      "open",
+      '<button type="button" aria-label="Add" style="background:#fff;color:#111"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="#ddd" stroke-width="2" d="M5 12h14M12 5v14"/></svg><slot></slot></button>'
+    );
+    const instance = make({ rules: [nonTextContrast] });
+    const seen: string[][] = [];
+
+    await instance.settled();
+    seen.push(summary(instance.issues()));
+
+    const word = document.createTextNode("Add");
+
+    card.append(word);
+    await instance.settled();
+    seen.push(summary(instance.issues()));
+
+    word.data = "";
+    await instance.settled();
+    seen.push(summary(instance.issues()));
+
+    expect(seen).toStrictEqual([
+      ["non-text-contrast:certain"],
+      [],
+      ["non-text-contrast:certain"],
+    ]);
+  });
+
+  it("rechecks slotted words when the button around them is turned on", async () => {
+    const shadow = host(
+      "open",
+      '<button type="button" disabled style="background:#fff;color:#bbb"><slot></slot></button>'
+    );
+
+    shadow.host.textContent = "Save";
+
+    const instance = make({ rules: [contrast] });
+
+    await instance.settled();
+
+    const before = summary(instance.issues());
+
+    shadow.querySelector("button")?.toggleAttribute("disabled", false);
+    await instance.settled();
+
+    expect([before, summary(instance.issues())]).toStrictEqual([
+      [],
+      ["contrast:certain"],
+    ]);
+  });
+
   it("rechecks slotted light children when a shadow wrapper hides them", async () => {
     const shadow = host("open", "<div id='wrap'><slot></slot></div>");
 

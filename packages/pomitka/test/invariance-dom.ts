@@ -2,7 +2,7 @@ import "./edge-elements";
 import { tagOf } from "../src/core/dom";
 import { replayBusy, replayIdle } from "../src/core/replay";
 import { RULES } from "../src/rules";
-import { LAZY_REASON } from "../src/rules/contrast";
+import { UNSEEN_REASON } from "../src/rules/contrast";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
@@ -429,7 +429,7 @@ const freshOf = (
       return [];
     }
 
-    return issue.reason === LAZY_REASON && seen.includes(sure)
+    return issue.reason === UNSEEN_REASON && seen.includes(sure)
       ? [sure]
       : [`${name} ${issue.tier}`];
   });

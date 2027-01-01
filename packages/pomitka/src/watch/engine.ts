@@ -262,6 +262,7 @@ const SUBTREE_ATTRS = new Set([
   "aria-hidden",
   "aria-disabled",
   "dir",
+  "disabled",
   "lang",
 ]);
 
@@ -1599,6 +1600,12 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const markSlotOwners = (host: Element): void => {
+    for (const slot of shadowOf(host)?.querySelectorAll("slot") ?? []) {
+      markNameOwners(slot);
+    }
+  };
+
   const shadowLoads = new AbortController();
 
   const onShadowLoad = (event: Event): void => {
@@ -2622,6 +2629,18 @@ const createEngine = (options: EngineOptions): Engine => {
     return led > free;
   };
 
+  const boxAround = (el: Element): Box | null => {
+    for (let at: Element | null = el; at !== null; at = upOf(at)) {
+      const box = boxOf(at);
+
+      if (box !== null || at === root) {
+        return box;
+      }
+    }
+
+    return null;
+  };
+
   const spotsOf = (painted: readonly [Element, Element | null][]): Spot[] => {
     const spots: Spot[] = [];
     const room = { left: MAX_FLARED };
@@ -2635,7 +2654,7 @@ const createEngine = (options: EngineOptions): Engine => {
       const now = el.isConnected ? paintOf(table ?? el, room) : null;
       const known = paintBoxes.get(el);
       const before =
-        known ?? (around !== null && inside(around) ? boxOf(around) : null);
+        known ?? (around !== null && inside(around) ? boxAround(around) : null);
       const from = el.isConnected ? (table ?? upOf(el)) : around;
 
       if (now === null) {
@@ -4725,6 +4744,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (record.type === "childList") {
       markShallow(el);
       markNameOwners(node);
+      markSlotOwners(el);
       markTerm(neighbor(record.nextSibling, false));
 
       for (const added of record.addedNodes) {
@@ -4753,6 +4773,7 @@ const createEngine = (options: EngineOptions): Engine => {
     } else if (record.type === "characterData") {
       markShallow(el);
       markNameOwners(node);
+      markSlotOwners(el);
     } else {
       onAttribute(el, record);
     }

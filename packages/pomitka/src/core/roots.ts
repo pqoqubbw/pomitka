@@ -70,17 +70,16 @@ const flatWords = (el: Element, ctx: RuleContext): string =>
     .map((node) => (node instanceof Text ? node.data : ""))
     .join("");
 
-const drawsBeside = (slot: Element): boolean =>
-  getComputedStyle(slot).display !== "contents" ||
+const drawsPseudo = (el: Element): boolean =>
   ["::before", "::after"].some(
     (pseudo) =>
-      !["none", "normal"].includes(getComputedStyle(slot, pseudo).content)
+      !["none", "normal"].includes(getComputedStyle(el, pseudo).content)
   );
 
 const isPassing = (el: Element, ctx: RuleContext): boolean =>
-  el instanceof HTMLSlotElement &&
+  getComputedStyle(el).display === "contents" &&
   flatWords(el, ctx).trim() === "" &&
-  !drawsBeside(el);
+  !drawsPseudo(el);
 
 const isElement = (node: Node): node is Element =>
   node.nodeType === Node.ELEMENT_NODE;

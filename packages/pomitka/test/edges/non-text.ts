@@ -3097,6 +3097,14 @@ const spectrumBox = (border: string, mark: string, after = ""): string =>
 const BLANK_DRAWINGS: readonly EdgeCase[] = [
   {
     expect: { "#t": "none" },
+    html: page(
+      `<label><input type="checkbox" id="t" aria-label="Pick" style="position:absolute;opacity:0;width:1px;height:1px"><span style="display:block;width:20px;height:20px;border:1px solid #ddd;background:#fff"><span style="display:contents"><span style="display:block;box-sizing:border-box;width:20px;height:20px;border:2px solid #222"></span></span></span></label>`
+    ),
+    name: "dark box inside a wrapper with display contents",
+    why: "the wrapper has no box, the one inside it is dark",
+  },
+  {
+    expect: { "#t": "none" },
     html: spectrumBox("7px solid #464646", "#fdfdfd"),
     name: "checked box filled by its own thick border (spectrum)",
     why: "the border covers the whole box, a white mark on #464646 is 9.2:1",

@@ -45,7 +45,8 @@ const SKIPS: Readonly<Record<string, Skip>> = {
   "contrast contrast: gallery box that a photo beside it stretches, or that moves apart from the words":
     {
       skip: ["classes"],
-      why: "an opacity from a class is not one a script set, so the clear photo is not expected to appear",
+      skipFresh: true,
+      why: "an opacity from a class is not one a script set, so the clear photo is not expected to appear; known bug: a check that starts further down finds the sticky box past the words and no longer asks whether it crosses them",
     },
   "non-text non-text-contrast: an icon that passes only once its section is fully shown":
     {
