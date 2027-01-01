@@ -16804,18 +16804,18 @@ const mostlyBare = ({ letters }: Outcome): boolean => {
   return bare > 0 && bare * 2 >= letters.length;
 };
 
-const nookedFailure = (
-  found: Finding,
+const nookedLetter = (
+  found: Finding | null,
   { guessed, letters }: Outcome,
   { rgba }: Sample["fg"],
   need: number
-): boolean => {
-  const bare = letters.filter((letter) => letter.bare);
+): Witness | null => {
+  const bare = letters
+    .filter((letter) => letter.bare)
+    .toSorted((a, b) => b.best - a.best);
 
-  return (
-    found.reason === PSEUDO_REASON &&
+  return found?.reason === PSEUDO_REASON &&
     !guessed &&
-    bare.length > 0 &&
     bare.length * 2 >= letters.length &&
     bare.every(
       ({ best, ink }) =>
@@ -16824,22 +16824,28 @@ const nookedFailure = (
           (channel) => Math.abs(ink[channel] - rgba[channel]) <= ROUNDS
         )
     )
-  );
+    ? (bare[0] ?? null)
+    : null;
 };
 
 const veiledFailure = (
+  el: Element,
   sample: Sample,
   found: Finding | null,
   outcome: Outcome,
   ctx: RuleContext
 ): Finding | null => {
   const need = needOf(sample, ctx);
+  const letter = nookedLetter(found, outcome, sample.fg, need);
+
+  if (letter !== null) {
+    return replayFailed(el, sample, { ...outcome, ...letter }, ctx) ?? found;
+  }
 
   if (
     found === null ||
-    !(failsBare(found, need)
-      ? outcome.worst > 1 || mostlyBare(outcome)
-      : nookedFailure(found, outcome, sample.fg, need))
+    !failsBare(found, need) ||
+    !(outcome.worst > 1 || mostlyBare(outcome))
   ) {
     return found;
   }
@@ -17182,7 +17188,7 @@ const replayed = (
   }
 
   return outcome.veiled
-    ? veiledFailure(sample, found, outcome, ctx)
+    ? veiledFailure(el, sample, found, outcome, ctx)
     : knownColors(found, replayFailed(el, sample, outcome, ctx), outcome);
 };
 
@@ -18307,8 +18313,9 @@ const unloaded = (img: HTMLImageElement): boolean =>
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
     namesSource(img));
 
-const FILL_NAME =
-  /^data-(?:(?:.*-)?(?:background|bg)(?:-.*)?|(?:lazy-)?(?:image|img)(?:-(?:src|url))?)$/u;
+const FILL_NAME = /^data-(?:.*-)?(?:background|bg)(?:-.*)?$/u;
+
+const TILE_NAME = /^data-(?:lazy-)?(?:image|img)(?:-(?:src|url))?$/u;
 
 const FILE_URL = /^[^\s"'{}]+\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#]\S*)?$/iu;
 
@@ -18317,7 +18324,9 @@ const namesBackground = (el: Element): boolean =>
     .getAttributeNames()
     .some(
       (name) =>
-        FILL_NAME.test(name) && FILE_URL.test((attrOf(el, name) ?? "").trim())
+        (FILL_NAME.test(name) ||
+          (TILE_NAME.test(name) && el.querySelector("img") === null)) &&
+        FILE_URL.test((attrOf(el, name) ?? "").trim())
     );
 
 const namesFill = (el: Element): boolean =>
@@ -20593,14 +20602,20 @@ const matchedCause = (
   el: Element,
   ctx: RuleContext
 ): { host: Element; kind: string } | null => {
-  const host = matchedIn(ctx).has(el) ? el.closest(ROSTER) : null;
+  const names = attrOf(el, "class") ?? "";
+  const host =
+    names !== "" && matchedIn(ctx).has(el) ? el.closest(ROSTER) : null;
 
-  return host === null
-    ? null
-    : {
-        host,
-        kind: `matched ${getComputedStyle(el).color} ${el.localName} ${attrOf(el, "class") ?? ""}`,
-      };
+  if (host === null) {
+    return null;
+  }
+
+  const { color, webkitTextFillColor } = getComputedStyle(el);
+
+  return {
+    host,
+    kind: `matched ${webkitTextFillColor || color} ${el.localName} ${names}`,
+  };
 };
 
 const oncePerCause = (

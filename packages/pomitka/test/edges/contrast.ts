@@ -1352,6 +1352,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "nothing says the picture becomes the background",
   },
   {
+    expect: { "#t": "certain" },
+    html: `<div class="lazy-item" data-image="/a.jpg" style="width:300px;background:#fff"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="300" height="100"><p id="t" style="font:16px Arial;color:#bbb">Essay</p></div>`,
+    name: "lazy tile that names the picture it already shows in an img",
+    why: "the picture is the image above the text, not a coming background",
+  },
+  {
     expect: { "#t": "review" },
     html: `<div style="position:relative;width:300px;height:200px;background:#ababab"><div style="position:absolute;inset:0"><div data-lazy-style="background-image: url('/a.jpg');" style="height:200px"></div></div><h2 id="t" style="position:relative;z-index:5;margin:0;font:600 16px Arial;color:#fff">Tiara Beach</h2></div>`,
     name: "tile whose photo waits in data-lazy-style (eximtours.cz)",
