@@ -48,7 +48,7 @@ Tabs that go through the [Vite plugin](/docs/vite) skip the port: they talk to t
 
 - It checks a tab only after you click its toolbar icon or press its shortcut. The check runs in your browser.
 - It stores two things in Chrome: the level you picked, and which tabs are being checked, cleared when the browser closes. The theme, Show rings, hidden groups and the badge corner go into the checked site's `localStorage`, as [Chrome extension](/docs/chrome-extension#what-it-keeps) explains.
-- It makes no network requests, has no analytics, sets no cookies and loads no remote code.
+- It sends no findings and no page content anywhere, has no analytics, sets no cookies and loads no remote code. To check colors and icons, it may load an image, an icon file or a video of the page once more, from the address the page uses.
 - It counts findings with its own engine, never from the page. Its service worker accepts connections only from its own scripts, and its overlay sits in a closed shadow root.
 
 The extension's [privacy policy](/privacy) says the same in policy form.
