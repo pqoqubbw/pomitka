@@ -1146,11 +1146,16 @@ const servedOk = (url: string): boolean =>
     return status >= 200 && status < 300;
   });
 
+const PASSING_URL = /^(?:blob|filesystem):/iu;
+
+const failsToLoad = async (url: string): Promise<boolean> =>
+  !PASSING_URL.test(url) && !servedOk(url) && (await decoded(url)) === null;
+
 const loadSize = async (url: string): Promise<boolean> => {
   const img = await decoded(url);
 
   if (img === null) {
-    if (servedOk(url) || (await decoded(url)) !== null) {
+    if (!(await failsToLoad(url))) {
       return false;
     }
 
@@ -1853,25 +1858,6 @@ const NOTHING_DRAWN: Drawing = {
   view: null,
 };
 
-const failsToLoad = async (url: string): Promise<boolean> =>
-  await new NATIVE_PROMISE<boolean>((resolve) => {
-    const img = DOC.createTag(document, "img");
-
-    img.addEventListener("load", () => {
-      resolve(false);
-    });
-
-    img.addEventListener("error", () => {
-      resolve(true);
-    });
-
-    setTimeout(() => {
-      resolve(false);
-    }, LATE);
-
-    loadFrom(img, url);
-  });
-
 const loadStill = async (url: string, key: string): Promise<void> => {
   await copiedFor(url, key);
 
@@ -1882,7 +1868,10 @@ const loadStill = async (url: string, key: string): Promise<void> => {
       ? null
       : await sizedDrawing(bytes).catch(() => null);
   const drawing =
-    kind === null && drawn === null && (await failsToLoad(url))
+    kind === null &&
+    drawn === null &&
+    (await failsToLoad(url)) &&
+    (await failsToLoad(url))
       ? NOTHING_DRAWN
       : drawn;
 

@@ -45,9 +45,14 @@ describe("contrast in a section the browser has not laid out yet", () => {
   });
 
   const tiers = (): string[] =>
-    [...(engine?.issues.values() ?? [])].map(
-      ({ el, tier }) => `${el.id}:${tier}`
-    );
+    [...(engine?.issues.values() ?? [])]
+      .toSorted((one, other) =>
+        one.el.compareDocumentPosition(other.el) ===
+        Node.DOCUMENT_POSITION_FOLLOWING
+          ? -1
+          : 1
+      )
+      .map(({ el, tier }) => `${el.id}:${tier}`);
 
   const scrolledTo = async (top: number): Promise<string[]> => {
     if (engine === null) {
@@ -81,19 +86,19 @@ describe("contrast in a section the browser has not laid out yet", () => {
     [
       "asks about dark links on the footer's own fill, then fails them",
       `<footer style="${LAZY} ${NAVY}">${lines("a", DIM)}</footer>`,
-      [...rows("certain", 0, 2), ...rows("review", 2)],
+      [...rows("certain", 0, 2), ...rows("review", 2, 3)],
       rows("certain"),
     ],
     [
       "asks about light links on the fill of a wrapper, then passes them",
       `<div style="${NAVY}"><footer style="${LAZY}">${lines("a", WHITE)}</footer></div>`,
-      rows("review", 2),
+      rows("review", 2, 3),
       [],
     ],
     [
       "asks about dim links on the fill of a wrapper, then fails them",
       `<div style="${NAVY}"><footer style="${LAZY}">${lines("a", DIM)}</footer></div>`,
-      [...rows("certain", 0, 2), ...rows("review", 2)],
+      [...rows("certain", 0, 2), ...rows("review", 2, 3)],
       rows("certain"),
     ],
     [
@@ -144,20 +149,20 @@ describe("contrast in a section the browser has not laid out yet", () => {
     [
       "asks about dark links that leave a dark wrapper of fixed height, then passes them",
       `<div style="height: 60px; ${NAVY}"><section style="${LAZY} padding-top: 60px">${lines("a", DARK)}</section></div>`,
-      rows("review", 2),
+      rows("review", 2, 3),
       [],
     ],
     [
       "keeps no early verdict for text in a sticky box",
       `<section style="${LAZY} ${NAVY}"><div style="position: sticky; top: 0">${lines("a", DIM)}</div></section>`,
-      [...rows("certain", 0, 2), ...rows("review", 2)],
+      [...rows("certain", 0, 2), ...rows("review", 2, 3)],
       rows("certain"),
     ],
     [
       "asks about dim links in three clear sections of a dark page, then fails them",
       `<main style="${NAVY}">${["a", "b", "c"].map((id) => `<section style="${LAZY}">${lines(id, DIM)}</section>`).join("")}</main>`,
       ["a", "b", "c"].flatMap((id) =>
-        [...rows("certain", 0, 2), ...rows("review", 2)].map((row) =>
+        [...rows("certain", 0, 2), ...rows("review", 2, 3)].map((row) =>
           row.replace("a", id)
         )
       ),
@@ -168,7 +173,7 @@ describe("contrast in a section the browser has not laid out yet", () => {
     [
       "asks about dim links on the dark gradient of the section, then fails them",
       `<section style="${LAZY} background: linear-gradient(rgb(17, 17, 17), rgb(34, 34, 34))">${lines("a", DIM)}</section>`,
-      rows("review"),
+      rows("review", 0, 3),
       rows("certain"),
     ],
     [

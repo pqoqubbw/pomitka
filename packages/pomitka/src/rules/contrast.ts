@@ -333,7 +333,6 @@ import { note } from "../core/sheet";
 import {
   boxHolds,
   boxless,
-  growsFreely,
   outgrown,
   resizes,
   skippedIn,
@@ -15472,6 +15471,7 @@ const LAST: {
   slides: boolean;
   strays: Set<Element>;
   tinted: boolean;
+  unlaid: Element | null;
 } = {
   blocker: null,
   ground: null,
@@ -15486,6 +15486,7 @@ const LAST: {
   strays: new Set(),
   tinted: false,
   shaded: false,
+  unlaid: null,
 };
 
 const keptOf = (ctx: RuleContext): WeakMap<Element, Kept> => {
@@ -19354,14 +19355,14 @@ const ownFloor = (
   rect: DOMRect,
   section: Element,
   ctx: RuleContext
-): Element | null => {
-  let floor: Element | null = null;
+): boolean => {
+  let hasFloor = false;
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     if (at === section) {
-      floor ??= readLayer(at, ctx).bg.a >= 1 ? at : null;
-
-      return layeredIn(section, ctx) ? null : floor;
+      return (
+        (hasFloor || readLayer(at, ctx).bg.a >= 1) && !layeredIn(section, ctx)
+      );
     }
 
     if (boxless(at)) {
@@ -19369,13 +19370,13 @@ const ownFloor = (
     }
 
     if (!boxHolds(rectOf(at, ctx), rect)) {
-      return null;
+      return false;
     }
 
-    floor ??= readLayer(at, ctx).bg.a >= 1 ? at : null;
+    hasFloor ||= readLayer(at, ctx).bg.a >= 1;
   }
 
-  return null;
+  return false;
 };
 
 const picturesOf = (el: Element, ctx: RuleContext): Element[] => {
@@ -20152,64 +20153,18 @@ const tuckedAway = (el: Element, ctx: RuleContext): boolean => {
   return true;
 };
 
-const provenLaid = (
-  el: Element,
-  found: Finding,
-  ctx: RuleContext
-): Finding | null => {
-  const later = movedBy(el, ctx);
-
-  if (later.sections.length > 0 && (later.beside || !failsAnywhere(el, ctx))) {
-    for (const section of later.sections) {
-      wakeOnShown(section, el, ctx);
-    }
-
-    return asked(found);
-  }
-
-  const pusher = pusherOf(el, ctx);
-
-  if (pusher !== null && !failsAnywhere(el, ctx)) {
-    wakeOnLoad(pusher, el, ctx);
-
-    return { ...found, reason: GROWTH_REASON, tier: "review" };
-  }
-
-  const holder = unlaidFill(el, ctx);
-
-  if (holder !== null) {
-    wakeOnShown(holder, el, ctx);
-
-    return asked(found);
-  }
-
-  if (awaitsFore(el, ctx)) {
-    LAST.held = heldForFore(el, ctx);
-
-    return LAST.held
-      ? null
-      : { ...found, reason: MEDIA_REASON, tier: "review" };
-  }
-
-  if (stillAsked(el, found, ctx)) {
-    return { ...found, reason: SLOT_REASON, tier: "review" };
-  }
-
-  return meetsLater(el, ctx)
-    ? { ...found, reason: COVERED_REASON, tier: "review" }
-    : found;
-};
-
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   letGo(el, ctx);
 
   const unlaid = outgrown(el, () => rectOf(el, ctx), ctx);
 
-  LAST.blocker = null;
-  LAST.ground = null;
-  LAST.strays = new Set();
+  LAST.unlaid = null;
 
   if (unlaid === null) {
+    LAST.blocker = null;
+    LAST.ground = null;
+    LAST.strays = new Set();
+
     const found = checkNow(el, ctx);
 
     if (found?.tier !== "certain") {
@@ -20218,29 +20173,68 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
         : found;
     }
 
-    return provenLaid(el, found, ctx);
+    const later = movedBy(el, ctx);
+
+    if (
+      later.sections.length > 0 &&
+      (later.beside || !failsAnywhere(el, ctx))
+    ) {
+      for (const section of later.sections) {
+        wakeOnShown(section, el, ctx);
+      }
+
+      return asked(found);
+    }
+
+    const pusher = pusherOf(el, ctx);
+
+    if (pusher !== null && !failsAnywhere(el, ctx)) {
+      wakeOnLoad(pusher, el, ctx);
+
+      return { ...found, reason: GROWTH_REASON, tier: "review" };
+    }
+
+    const holder = unlaidFill(el, ctx);
+
+    if (holder !== null) {
+      wakeOnShown(holder, el, ctx);
+
+      return asked(found);
+    }
+
+    if (awaitsFore(el, ctx)) {
+      LAST.held = heldForFore(el, ctx);
+
+      return LAST.held
+        ? null
+        : { ...found, reason: MEDIA_REASON, tier: "review" };
+    }
+
+    if (stillAsked(el, found, ctx)) {
+      return { ...found, reason: SLOT_REASON, tier: "review" };
+    }
+
+    return meetsLater(el, ctx)
+      ? { ...found, reason: COVERED_REASON, tier: "review" }
+      : found;
   }
 
   const { rect, section } = unlaid;
-  const floor = ownFloor(el, rect, section, ctx);
+
+  LAST.unlaid = section;
 
   try {
-    if (floor === null) {
-      LAZY_TEXT.now = { rect, section: null, text: el };
-    } else {
+    if (ownFloor(el, rect, section, ctx)) {
       GROWN.now = { rect, section, text: el };
+    } else {
+      LAZY_TEXT.now = { rect, section: null, text: el };
     }
 
     const found = checkNow(el, ctx);
 
     dropFrom(homedOf(ctx), el);
 
-    return found?.tier === "certain" &&
-      floor !== null &&
-      floor !== section &&
-      growsFreely(section)
-      ? provenLaid(el, found, ctx)
-      : asked(found);
+    return asked(found);
   } finally {
     GROWN.now = null;
     LAZY_TEXT.now = null;
@@ -20350,6 +20344,27 @@ const blurredBy = (el: Element, least: number): Element | null => {
 const smearedBy = (el: Element): Element | null =>
   blurredBy(el, leadingNumber(getComputedStyle(el).fontSize) * SMEARS);
 
+const CAUSES: ReadonlyMap<
+  string,
+  { host: (el: Element) => Element | null; kind: string }
+> = new Map([
+  [DISABLED_REASON, { host: offHost, kind: "disabled" }],
+  [FILTER_REASON, { host: (el) => blurredBy(el, HAZES), kind: "blur" }],
+  [LAZY_REASON, { host: () => LAST.unlaid, kind: "unlaid" }],
+]);
+
+const causeOf = (
+  el: Element,
+  reason: string
+): { host: Element; kind: string } | null => {
+  const cause = CAUSES.get(reason);
+  const host = cause?.host(el) ?? null;
+
+  return cause === undefined || host === null
+    ? null
+    : { host, kind: cause.kind };
+};
+
 const oncePerCause = (
   el: Element,
   found: Finding | null,
@@ -20369,16 +20384,10 @@ const oncePerCause = (
     return leadsSentence(el, reason, ctx) ? found : null;
   }
 
-  const haze = reason === FILTER_REASON ? blurredBy(el, HAZES) : null;
+  const cause = causeOf(el, reason);
 
-  if (haze !== null) {
-    return leadsAmong(el, { host: haze, kind: "blur" }, ctx) ? found : null;
-  }
-
-  const off = reason === DISABLED_REASON ? offHost(el) : null;
-
-  if (off !== null) {
-    return leadsAmong(el, { host: off, kind: "disabled" }, ctx) ? found : null;
+  if (cause !== null) {
+    return leadsAmong(el, cause, ctx) ? found : null;
   }
 
   const host = fadeHost(el, reason, ctx);

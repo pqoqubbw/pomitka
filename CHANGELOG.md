@@ -438,10 +438,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `field-boundary` no longer asks in the short gaps between hints that a script types over an empty search field (bergzeit.it).
 - Contrast treats a background picture that fails to load as nothing painted. On tomato-a.co.jp it asked about 200 texts over a broken page picture, and about 74 now.
 - Contrast measures the soft shadow of a closed drawer that fills the window as a shadow. On bilweb.se about 30 texts beside it turned from questions into failures.
-- Contrast is sure about a text on its own solid background inside a long section the browser has not laid out yet. On blackcircles.ca 364 questions about one pale button style turned into failures, 3.07:1.
+- Contrast asks one question about the texts of a long section the browser has not laid out yet, instead of one for each. A tire page on blackcircles.ca had 364 of them before and 39 now. Each text gets its own answer once the section scrolls into view.
 - Contrast measures how far the shadow of a text reaches, so lines with a white shadow in a consent window no longer ask about each other (lemondeducampingcar.fr, 20 questions before, 1 now).
 - Contrast no longer waits for the top of the page to judge a text on the solid background of its own fixed layer. A button there switched between a failure and a question while the page scrolled.
-- `heading-order` skips headings with no text. `empty-heading` already reports them.
+- Contrast no longer takes a background picture for missing when the page revoked its `blob:` address after drawing it. Text over such a picture could get a failure that was not there.
 
 ## 0.0.4 (2026-12-26)
 

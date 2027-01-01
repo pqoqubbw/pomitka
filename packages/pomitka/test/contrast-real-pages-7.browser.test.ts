@@ -5,6 +5,14 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 import { settle } from "./settle";
 
+const frame = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+};
+
 const FAILS = 'data-expect="contrast:certain"';
 
 const PASSES = 'data-expect=""';
@@ -17,19 +25,6 @@ const TYPE = "margin: 0; font: 14px/20px Arial";
 
 const LAZY =
   "content-visibility: auto; contain-intrinsic-size: auto 100px; background: #fff";
-
-const BUTTON =
-  "display: block; width: 200px; padding: 10px; background: #00ab04; color: #fff; font: 14px/20px Arial";
-
-const sizes = (
-  verdict: string,
-  { button = "", extra = "", section = "" } = {}
-): string => `
-  <div style="height: 20000px"></div>
-  <section style="${LAZY}; position: relative; ${section}">
-    <div style="height: 300px">${"<b></b>".repeat(700)}</div>
-    <span style="${BUTTON}; ${button}" ${verdict}>Select</span>${extra}
-  </section>`;
 
 const WHITE_SHADE = "#fff 1.33px 0 0";
 
@@ -81,21 +76,13 @@ const footer = (
 const GRAY = "rgb(107, 114, 128)";
 
 const CASES: Record<string, string> = {
-  "blackcircles.ca: a pale button low in a long section still to be laid out":
-    sizes(FAILS),
-  "a dark button low in a long section still to be laid out": sizes(PASSES, {
-    button: "color: #000",
-  }),
-  "a pale button on a gradient waits for its section": sizes(UNSURE, {
-    button: "background-image: linear-gradient(#00ab04, #00b804)",
-  }),
-  "a pale button waits in a section that stops growing": sizes(UNSURE, {
-    section: "max-height: 200px",
-  }),
-  "a pale button waits in a section with a stretched layer": sizes(UNSURE, {
-    extra:
-      '<i style="position: absolute; inset: auto 0 0 0; height: 10px; background: #000"></i>',
-  }),
+  "blackcircles.ca: one question for the texts of a section still to be laid out": `
+    <div style="height: 20000px"></div>
+    <section style="${LAZY}"><div style="height: 300px"></div>
+      <p style="${TYPE}; color: #999" ${UNSURE}>Select</p>
+      <p style="${TYPE}; color: #999" ${PASSES}>Compare</p>
+      <p style="${TYPE}; color: #888" ${PASSES}>Save for later</p>
+    </section>`,
   "lemondeducampingcar.fr: a line after words whose white shadow ends in the space between":
     lines(FAILS, { own: FAILS }),
   "a line over the far shadow of the words before it": lines(UNSURE, {
@@ -107,6 +94,10 @@ const CASES: Record<string, string> = {
   "a line over words drawn after the words before it": lines(UNSURE, {
     css: '.first::after { content: "more"; margin-right: -60px; color: #000; }',
   }),
+  "a line over a shadow that a box stretches down": `<div style="transform: scaleY(6); transform-origin: 0 0">${lines(UNSURE, { shadow: "#000 0 20px 0" })}</div>`,
+  "a line over the shadow of a first letter": lines(UNSURE, {
+    css: "p::first-letter { text-shadow: #000 0 40px 0; }",
+  }),
   "a line over a shadow that a scaled box stretches": `<div style="scale: 3; transform-origin: 0 0">${lines(UNSURE, { shadow: "#000 3px 0 0" })}</div>`,
   "lemondeducampingcar.fr: a consent layer over a fixed header while the footer is still to be laid out": `
     <div style="position: fixed; z-index: 10; top: 0; left: 0; width: 100%; height: 50px"><svg width="30" height="30" fill="#fff"><path d="M0 0h30v30z"></path></svg></div>
@@ -116,14 +107,14 @@ const CASES: Record<string, string> = {
       <p style="${TYPE}; color: #999" ${FAILS}>We store and read data</p>
       <div style="height: 2000px"></div>
     </div></div>`,
-  "tomato-a.co.jp: a broken page picture paints nothing": `${pagePicture("url(blob:nothing) no-repeat")}
+  "tomato-a.co.jp: a broken page picture paints nothing": `${pagePicture("url(/__pomitka/no-such-picture.png) no-repeat")}
     <p style="${TYPE}; color: #999" ${DRAWN}>Our policy on privacy</p>
     <p style="${TYPE}; color: #111" ${UNREAD}>We keep your data safe</p>`,
-  "a broken page picture over a dark fill": `${pagePicture("#000 url(blob:nothing) no-repeat")}
+  "a broken page picture over a dark fill": `${pagePicture("#000 url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(UNSURE)}`,
   "a dark page picture that loads": `${pagePicture(`url("${BLACK}") 0 0 / 100% 100%`)}
     ${inner(UNSURE)}`,
-  "a broken page picture under a scroller": `${pagePicture("url(blob:nothing) no-repeat")}
+  "a broken page picture under a scroller": `${pagePicture("url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(DRAWN)}`,
   "bilweb.se: pale text under the soft shadow of a closed drawer": footer(
     GRAY,
@@ -170,6 +161,35 @@ describe("contrast on real pages, part seven", () => {
 
   it.each(Object.entries(CASES))("%s", async (_, html) => {
     document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about text over a picture whose blob is gone", async () => {
+    const pixel = document.createElement("canvas");
+
+    pixel.getContext("2d")?.fillRect(0, 0, 300, 150);
+
+    const url = await new Promise<string>((resolve) => {
+      pixel.toBlob((blob) => {
+        resolve(blob === null ? "" : URL.createObjectURL(blob));
+      });
+    });
+    const image = new Image();
+
+    image.src = url;
+    await image.decode();
+
+    document.body.innerHTML = `
+      <style>.card { position: relative; z-index: 0; } .card::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("${url}"); }</style>
+      <div class="card"><p style="${TYPE}; color: #999" ${UNSURE}>Our policy</p><p style="${TYPE}; color: #444" ${UNSURE}>We keep your data</p></div>
+      <div style="background: url('${url}')"><p style="${TYPE}; color: #999" ${UNSURE}>Our policy</p><p style="${TYPE}; color: #444" ${UNSURE}>We keep your data</p></div>`;
+
+    await frame();
+    await frame();
+    URL.revokeObjectURL(url);
     engine = await audit("aa", [contrast]);
     await settle(engine);
 

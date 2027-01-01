@@ -2165,14 +2165,54 @@ const shadeReach = (textShadow: string): Box | null => {
   return reach;
 };
 
-const drawnToScale = (el: Element): boolean =>
-  el instanceof HTMLElement &&
-  Math.abs(el.getBoundingClientRect().width - el.offsetWidth) <= 1 &&
-  steadyBox(el);
+const drawnToScale = (el: Element): boolean => {
+  if (!(el instanceof HTMLElement)) {
+    return false;
+  }
+
+  const { height, width } = el.getBoundingClientRect();
+
+  return (
+    Math.abs(width - el.offsetWidth) <= 1 &&
+    Math.abs(height - el.offsetHeight) <= 1 &&
+    steadyBox(el)
+  );
+};
+
+const LINE_PARTS = ["::first-letter", "::first-line"] as const;
+
+const inkedPlainly = (el: Element, s: CSSStyleDeclaration): boolean => {
+  if (
+    leadingNumber(s.webkitTextStrokeWidth) > 0 ||
+    (s.textDecorationLine !== "none" && s.textUnderlineOffset !== "auto")
+  ) {
+    return false;
+  }
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    for (const part of LINE_PARTS) {
+      const { textShadow } = getComputedStyle(at, part);
+
+      if (textShadow !== "" && textShadow !== style.textShadow) {
+        return false;
+      }
+    }
+
+    if (!style.display.startsWith("inline")) {
+      return true;
+    }
+  }
+
+  return true;
+};
 
 const shadedText = (el: Element, s: CSSStyleDeclaration): boolean =>
   !visibleShadow(s.textShadow) ||
-  (shadeReach(s.textShadow) !== null && drawnToScale(el));
+  (shadeReach(s.textShadow) !== null &&
+    drawnToScale(el) &&
+    inkedPlainly(el, s));
 
 const wordRects = (el: Element): DOMRect[] => {
   const range = DOC.createRange(el.ownerDocument);

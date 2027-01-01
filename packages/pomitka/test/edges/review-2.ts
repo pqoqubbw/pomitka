@@ -60,12 +60,6 @@ const HEADING_ORDER: readonly EdgeCase[] = [
     why: "not in the accessibility tree",
   },
   {
-    expect: { "#a": "none", "#b": "review" },
-    html: '<h1>Sale</h1><h2>Lips</h2><h4 id="a"></h4><h4 id="b">Gloss</h4>',
-    name: "juleriaque.com.ar: an empty heading has no place in the order",
-    why: "the empty heading is reported on its own, and the next one still skips a level",
-  },
-  {
     expect: { "#a": "none" },
     html: '<h1>Title</h1><h4 hidden>Ghost</h4><h2 id="a">A</h2><h3 id="b" style="display:none">x</h3>',
     name: "hidden headings ignored",

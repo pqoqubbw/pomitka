@@ -174,9 +174,6 @@ const skippedIn = (el: Element): Element | null => {
   return null;
 };
 
-const growsFreely = (section: Element): boolean =>
-  isPlaceholder(section) && getComputedStyle(section).maxHeight === "none";
-
 const LAID = new WeakMap<Element, number>();
 
 const kidsOf = (section: Element): Element[] =>
@@ -262,7 +259,7 @@ const outgrown = (
 
 const PSEUDOS = ["::before", "::after"] as const;
 
-const MAX_LAYERS = 8000;
+const MAX_LAYERS = 600;
 
 const layered = (el: Element): boolean =>
   PSEUDOS.some((pseudo) => {
@@ -297,7 +294,6 @@ const stretched = (lazy: Element): boolean => {
 export {
   boxHolds,
   boxless,
-  growsFreely,
   mayResize,
   outgrown,
   resizes,
