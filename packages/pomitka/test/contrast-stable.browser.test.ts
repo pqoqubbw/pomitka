@@ -9,6 +9,7 @@ import {
 import { contrast } from "../src/rules/contrast";
 import { nonTextContrast } from "../src/rules/non-text-contrast";
 import { placeholderContrast } from "../src/rules/placeholder";
+import { target as targetSize } from "../src/rules/target";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
@@ -119,7 +120,7 @@ describe("contrast decided without the viewport", () => {
 
   it("ignores a full-screen fixed backdrop that paints below the content", async () => {
     const backdrop =
-      '<div style="position:fixed;inset:0;pointer-events:none;background:#141414"></div>';
+      '<div id="backdrop" style="position:fixed;inset:0;pointer-events:none;background:#141414"></div>';
     const content = `<div style="position:relative;z-index:10;background:#0a0a0a;padding:8px"><p id="raised" style="margin:0;font:16px/24px sans-serif;color:#444">Faint text above a fixed backdrop</p></div>`;
 
     document.body.innerHTML = `${backdrop}${content}`;
@@ -142,9 +143,7 @@ describe("contrast decided without the viewport", () => {
 
     expect([under, snapshot(above)]).toStrictEqual([
       ["raised:contrast:certain:"],
-      [
-        "raised:contrast:review:measured on its own background, but another element might cover it",
-      ],
+      [`backdrop:contrast:review:${VEIL_REASON}`],
     ]);
   });
 
@@ -1117,6 +1116,42 @@ describe("contrast decided without the viewport", () => {
       document.body.removeAttribute("style");
     }
   });
+
+  it.each([
+    [
+      "dims the page with a pseudo-element of an inner layer (listafirme.ro)",
+      '<style>.wrap::before{content:"";position:fixed;inset:0;background:rgba(17,17,17,.5);pointer-events:none}</style><div id="consent" role="dialog" style="position:fixed;inset:0;z-index:9;pointer-events:none"><div class="wrap" style="position:fixed;inset:0;pointer-events:auto"><div style="position:fixed;left:5px;right:5px;bottom:5px;height:40px;background:#fff"></div></div></div>',
+    ],
+    [
+      "fills a phone screen (voyages.carrefour.fr)",
+      '<div id="consent" role="dialog" style="position:fixed;inset:0;z-index:9;background:#fff;border-radius:8px 8px 0 0"></div>',
+    ],
+  ])(
+    "asks once about a cookie dialog that %s and judges the page when it closes",
+    async (_, consent) => {
+      document.body.innerHTML = `<main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p><p id="pale" style="${TEXT}color:#aaa">Weekend trips</p><a id="link" href="#trips" style="display:block;width:31px;height:14px;font:12px/14px Arial;color:#333">Trips</a><a id="next" href="#hotels" style="display:block;width:31px;height:14px;font:12px/14px Arial;color:#333">Hotels</a></main>${consent}`;
+
+      const engine = await audit("aa", [contrast, targetSize]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const open = snapshot(engine);
+
+      document.querySelector("#consent")?.remove();
+      await settle(engine);
+
+      expect([open, snapshot(engine)]).toStrictEqual([
+        [`consent:contrast:review:${VEIL_REASON}`],
+        [
+          "gray:contrast:certain:",
+          "link:target:certain:",
+          "next:target:certain:",
+          "pale:contrast:certain:",
+        ],
+      ]);
+    }
+  );
 
   it("asks once about a page that a pseudo-element dims behind a cookie bar (intentiq.com)", async () => {
     document.body.innerHTML = `<style>.waits::after{content:"";position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.67)}</style><div id="page" class="waits"><main><p id="text" style="${TEXT}color:#282832;background:#e0f2fc">Backed by patents</p><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p></main><aside style="position:fixed;left:16px;bottom:16px;z-index:9900;width:300px;background:#202020"><p id="bar" style="${TEXT}color:#555;background:none">We use cookies</p></aside></div>`;

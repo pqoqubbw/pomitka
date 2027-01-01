@@ -20851,7 +20851,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [SHADOW_REASON]: "The text has a shadow",
   [SMEARED_REASON]: "It is blurred",
   [STROKE_REASON]: "The text has a stroke",
-  [VEIL_REASON]: "Dims the page while it is open",
+  [VEIL_REASON]: "Covers the page while it is open",
 };
 
 const REVIEW_LINES: Record<string, string> = {

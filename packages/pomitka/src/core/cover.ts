@@ -7119,7 +7119,7 @@ const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
       ({ box, el, style }) =>
         (pin.full &&
           fillsAnywhere(box, pin.el, ctx) &&
-          dims(el, style) &&
+          (dims(el, style) || dimsFore(el, ctx)) &&
           !cutUpTo(el, pin.el, ctx)) ||
         spotlights(el, style, ctx)
     );
@@ -7438,6 +7438,51 @@ const backsPage = (pin: Element, ctx: RuleContext): boolean => {
   );
 };
 
+const LOCKS: ReadonlySet<string> = new Set(["clip", "hidden"]);
+
+const pageLocked = (): boolean => {
+  const { overflowY } = getComputedStyle(DOC.documentElement(document));
+  const body: Element | null = DOC.body(document);
+
+  return overflowY === "visible" && body !== null
+    ? LOCKS.has(getComputedStyle(body).overflowY)
+    : LOCKS.has(overflowY);
+};
+
+const MAX_ROUND = 24;
+
+const hidesView = (
+  { el, fixed, full }: Pinned,
+  inset: number,
+  ctx: RuleContext
+): boolean =>
+  fixed &&
+  full &&
+  sealedBy(
+    el,
+    DOC.documentElement(document),
+    new DOMRect(
+      inset,
+      inset,
+      ctx.win.innerWidth - inset * 2,
+      ctx.win.innerHeight - inset * 2
+    )
+  );
+
+const sheetsOver = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("cover:sheets", () =>
+    pageLocked()
+      ? indexOf(ctx).pinned.flatMap((pin) =>
+          hidesView(pin, SLACK, ctx) ? [pin.el] : []
+        )
+      : []
+  );
+
+const hidesPage = (pin: Pinned, ctx: RuleContext): boolean =>
+  coversView(pin.el.getBoundingClientRect(), ctx) &&
+  hidesView(pin, MAX_ROUND, ctx) &&
+  !pageLocked();
+
 const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
   ctx.pass("cover:veils", () => {
     const index = indexOf(ctx);
@@ -7445,7 +7490,7 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
     const pins = index.pinned
       .filter(
         (pin) =>
-          (pin.veil || dimsInside(pin, index, ctx)) &&
+          (pin.veil || dimsInside(pin, index, ctx) || hidesPage(pin, ctx)) &&
           !keepsRoom(pin.el) &&
           !backsPage(pin.el, ctx)
       )
@@ -7527,36 +7572,6 @@ const veilsSpeech = (el: Element, ctx: RuleContext): boolean =>
       )
   );
 
-const LOCKS: ReadonlySet<string> = new Set(["clip", "hidden"]);
-
-const pageLocked = (): boolean => {
-  const { overflowY } = getComputedStyle(DOC.documentElement(document));
-  const body: Element | null = DOC.body(document);
-
-  return overflowY === "visible" && body !== null
-    ? LOCKS.has(getComputedStyle(body).overflowY)
-    : LOCKS.has(overflowY);
-};
-
-const sheetsOver = (ctx: RuleContext): readonly Element[] =>
-  ctx.pass("cover:sheets", () => {
-    if (!pageLocked()) {
-      return [];
-    }
-
-    const view = new DOMRect(
-      SLACK,
-      SLACK,
-      ctx.win.innerWidth - SLACK * 2,
-      ctx.win.innerHeight - SLACK * 2
-    );
-    const root = DOC.documentElement(document);
-
-    return indexOf(ctx).pinned.flatMap(({ el, fixed, full }) =>
-      fixed && full && sealedBy(el, root, view) ? [el] : []
-    );
-  });
-
 const shaded = (
   el: Element,
   ctx: RuleContext,
@@ -7592,8 +7607,16 @@ const upTo = (el: Element, top: Element | null): Element[] => {
   return line;
 };
 
+const NUMBERS = /[\d.]+/gu;
+
+const roundsLittle = (s: CSSStyleDeclaration): boolean =>
+  !s.borderRadius.includes("%") &&
+  (s.borderRadius.match(NUMBERS) ?? []).every(
+    (size) => Number(size) <= MAX_ROUND
+  );
+
 const wholeShape = (s: CSSStyleDeclaration): boolean =>
-  s.clipPath === "none" && s.borderRadius === "0px";
+  s.clipPath === "none" && roundsLittle(s);
 
 const stopsTaps = (el: Element, ctx: RuleContext): boolean => {
   const s = getComputedStyle(el);
@@ -7625,21 +7648,13 @@ const holdsPaint = (s: CSSStyleDeclaration): boolean =>
   PAINT_HELD.test(s.contain) ||
   s.contentVisibility === "auto";
 
-const MAX_ROUND = 24;
-
-const NUMBERS = /[\d.]+/gu;
-
 const showsView = (
   el: Element,
   s: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean =>
   !holdsPaint(s) ||
-  (!s.borderRadius.includes("%") &&
-    (s.borderRadius.match(NUMBERS) ?? []).every(
-      (size) => Number(size) <= MAX_ROUND
-    ) &&
-    coversView(el.getBoundingClientRect(), ctx));
+  (roundsLittle(s) && coversView(el.getBoundingClientRect(), ctx));
 
 const heldOpen = (layer: Element, ctx: RuleContext): boolean => {
   if (matchesOf(layer, TOP_LAYER)) {

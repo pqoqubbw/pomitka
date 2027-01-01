@@ -17,7 +17,7 @@ const COVERED_LINE = "Another element might cover it";
 const MEDIA_REASON = "the text sits over an image or video";
 
 const VEIL_REASON =
-  "this layer dims the page, so text behind it is checked after it closes";
+  "this layer covers the page, so text behind it is checked after it closes";
 
 const CROSSED_REASON =
   "another open dialog or popover shares this spot, and the one opened last paints on top";

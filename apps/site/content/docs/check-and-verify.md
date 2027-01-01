@@ -133,11 +133,11 @@ http://localhost:3000/pricing
 
 ## Pages with a cookie banner
 
-`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. When its backdrop dims the page, or it sits in a frame that covers the whole window, pomitka can't measure the text, icons, placeholders and small targets behind it. The page can still exit 0 with failures left behind the banner, so the output warns you:
+`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. When its backdrop dims the page, or it fills the whole window, pomitka can't measure the text, icons, placeholders and small targets behind it. The page can still exit 0 with failures left behind the banner, so the output warns you:
 
 ```text title="Output"
 http://localhost:3000/  0 certain
-  ! a layer such as a cookie banner or a dialog dims this page, so text, icons and small targets behind it were not measured. check it again with that layer closed
+  ! a layer such as a cookie banner or a dialog covers this page, so text, icons and small targets behind it were not measured. check it again with that layer closed
 
 no certain issues, 1 to review (add --all), 1 url behind an open layer and only partly checked, 1 url
 ```
