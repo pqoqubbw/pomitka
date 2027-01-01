@@ -379,6 +379,7 @@ import { typedSpan } from "../core/typed";
 import { dropFrom, keepIn, undoable } from "../core/undo";
 import { unposedUp } from "../core/unposed";
 import { noteSeen, wasSeen } from "../core/unseen";
+import { WIN } from "../core/win";
 import { zoomOf } from "../core/zoom";
 import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
@@ -3905,8 +3906,8 @@ const viewOf = (
     0,
     Math.max(root.scrollHeight, body.scrollHeight) - root.clientHeight
   );
-  const x = Math.max(0, ctx.win.scrollX);
-  const y = Math.max(0, ctx.win.scrollY);
+  const x = Math.max(0, WIN.scrollX);
+  const y = Math.max(0, WIN.scrollY);
 
   return {
     height: root.clientHeight,
@@ -4607,8 +4608,8 @@ const stripsOf = (
 const atStart = (strip: DOMRect, fixed: boolean): DOMRect =>
   fixed
     ? new DOMRect(
-        strip.x + scrollX,
-        strip.y + scrollY,
+        strip.x + WIN.scrollX,
+        strip.y + WIN.scrollY,
         strip.width,
         strip.height
       )
@@ -5650,7 +5651,7 @@ const pageStart = (wide: number, tall: number): number | null => {
 const coversAlways = (box: Edges, text: DOMRect): boolean => {
   const root = DOC.page(document);
   const view = DOC.view(document);
-  const down = scrollY;
+  const down = WIN.scrollY;
   const tall = Math.max(0, root.scrollHeight - view.clientHeight);
   const wide = Math.max(0, root.scrollWidth - view.clientWidth);
   const start = pageStart(wide, tall);
@@ -5659,7 +5660,7 @@ const coversAlways = (box: Edges, text: DOMRect): boolean => {
     return false;
   }
 
-  const right = scrollX - start;
+  const right = WIN.scrollX - start;
 
   return (
     box.top + down <= text.top &&
@@ -17763,8 +17764,8 @@ const closedMenu = (node: Element, ctx: RuleContext): boolean =>
 
 const passesOver = (rect: DOMRect, text: DOMRect): boolean => {
   const { scrollHeight } = DOC.page(document);
-  const top = text.top + scrollY;
-  const past = top - Math.max(0, scrollHeight - innerHeight);
+  const top = text.top + WIN.scrollY;
+  const past = top - Math.max(0, scrollHeight - WIN.innerHeight);
 
   return (
     rect.left <= text.left &&
@@ -17989,7 +17990,7 @@ const dawnsOf = (host: Element, ctx: RuleContext): readonly Coated[] => {
   const known = ctx.pass("contrast:dawns", newDawns);
   const dawns =
     known.get(host) ??
-    (rectOf(host, ctx).width >= innerWidth * FULL_BLEED
+    (rectOf(host, ctx).width >= WIN.innerWidth * FULL_BLEED
       ? PSEUDOS.flatMap((name) => dawnIn(host, name))
       : []);
 
@@ -19673,7 +19674,7 @@ const steadyUnder = (
     spans(
       box,
       getComputedStyle(node).position === "fixed"
-        ? new DOMRect(0, 0, window.innerWidth, window.innerHeight)
+        ? new DOMRect(0, 0, WIN.innerWidth, WIN.innerHeight)
         : shared.getBoundingClientRect()
     )
   );
@@ -19830,7 +19831,7 @@ const failsAnywhere = (el: Element, ctx: RuleContext): boolean => {
 };
 
 const restsBelow = (el: Element, ctx: RuleContext): boolean => {
-  let top = rectOf(el, ctx).top + ctx.win.scrollY;
+  let top = rectOf(el, ctx).top + WIN.scrollY;
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     if (onCanvas(at, ctx)) {
@@ -19844,7 +19845,7 @@ const restsBelow = (el: Element, ctx: RuleContext): boolean => {
     top += at.scrollTop;
   }
 
-  return top >= ctx.win.innerHeight;
+  return top >= WIN.innerHeight;
 };
 
 const meetsLater = (el: Element, ctx: RuleContext): boolean =>
@@ -19947,7 +19948,12 @@ const paintersAt = (
 ): readonly Element[] =>
   layersAt(
     el,
-    new DOMRect(rect.x + scrollX, rect.y + scrollY, rect.width, rect.height),
+    new DOMRect(
+      rect.x + WIN.scrollX,
+      rect.y + WIN.scrollY,
+      rect.width,
+      rect.height
+    ),
     ctx
   ).flatMap((layer) => (layer.text ? [] : [layer.el]));
 

@@ -2,6 +2,7 @@ import type { RuleContext } from "../types";
 import { bare, isCanvas } from "./canvas-box";
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
+import { WIN } from "./win";
 
 type Frame = { drawn: Uint8Array; grown: number; tall: number; wide: number };
 
@@ -320,7 +321,7 @@ const large = (sky: Sky, ctx: RuleContext): null => {
 };
 
 const outOfSight = ({ bottom, left, right, top }: DOMRect): boolean =>
-  bottom <= 0 || right <= 0 || top >= innerHeight || left >= innerWidth;
+  bottom <= 0 || right <= 0 || top >= WIN.innerHeight || left >= WIN.innerWidth;
 
 const step = (
   canvas: HTMLCanvasElement,

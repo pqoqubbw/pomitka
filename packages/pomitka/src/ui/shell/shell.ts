@@ -1,5 +1,6 @@
 import { DOC } from "../../core/doc";
 import { removeNode } from "../../core/dom";
+import { WIN } from "../../core/win";
 import type { Instance } from "../../instance";
 import {
   EDGE,
@@ -250,11 +251,11 @@ const createShell = (options: ShellOptions): Shell => {
     if (badged === el) {
       const left = view.corner.endsWith("left")
         ? layer.clientWidth - BADGE_EDGE - card.offsetWidth
-        : Math.min(BADGE_EDGE, (innerWidth - card.offsetWidth) / 2);
+        : Math.min(BADGE_EDGE, (WIN.innerWidth - card.offsetWidth) / 2);
 
       card.style.left = `${options.snap(left)}px`;
       card.style.top = `${options.snap(BADGE_EDGE)}px`;
-      clampCard(card, innerHeight - BADGE_EDGE * 2);
+      clampCard(card, WIN.innerHeight - BADGE_EDGE * 2);
 
       return;
     }
@@ -518,7 +519,7 @@ const createShell = (options: ShellOptions): Shell => {
     if (
       box &&
       (box.top < 0 ||
-        box.bottom > innerHeight ||
+        box.bottom > WIN.innerHeight ||
         (panel !== null && overlaps(box, panel.getBoundingClientRect())))
     ) {
       el.scrollIntoView({ behavior: "instant", block: "center" });

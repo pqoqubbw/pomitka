@@ -1,3 +1,4 @@
+import { WIN } from "../core/win";
 import { RING_OFF } from "./chips/ring";
 
 type Edges = { top: number; bottom: number; left: number; inner?: number };
@@ -16,10 +17,10 @@ const insideTop = (box: Anchor): number =>
   Math.max(box.floor ?? EDGE, (box.inner ?? box.top) + RING_OFF + CARD_GAP);
 
 const sideOf = (box: Edges, height: number): Side => {
-  const under = innerHeight - EDGE - (box.bottom + RING_OFF + CARD_GAP);
+  const under = WIN.innerHeight - EDGE - (box.bottom + RING_OFF + CARD_GAP);
   const over = box.top - RING_OFF - CARD_GAP - EDGE;
   const start = insideTop(box);
-  const within = innerHeight - EDGE - start;
+  const within = WIN.innerHeight - EDGE - start;
 
   if (height <= under) {
     return "below";
@@ -29,7 +30,10 @@ const sideOf = (box: Edges, height: number): Side => {
     return "above";
   }
 
-  if (box.bottom > innerHeight && within > Math.max(under, over, CARD_MIN)) {
+  if (
+    box.bottom > WIN.innerHeight &&
+    within > Math.max(under, over, CARD_MIN)
+  ) {
     return "inside";
   }
 
@@ -38,8 +42,8 @@ const sideOf = (box: Edges, height: number): Side => {
 
 const ROOM: Record<Side, (box: Edges) => number> = {
   above: (box) => box.top - RING_OFF - CARD_GAP - EDGE,
-  below: (box) => innerHeight - EDGE - (box.bottom + RING_OFF + CARD_GAP),
-  inside: (box) => innerHeight - EDGE - insideTop(box),
+  below: (box) => WIN.innerHeight - EDGE - (box.bottom + RING_OFF + CARD_GAP),
+  inside: (box) => WIN.innerHeight - EDGE - insideTop(box),
 };
 
 const roomless = (box: Edges): boolean =>
@@ -66,7 +70,7 @@ const cardTop = (box: Anchor, side: Side, height = 0): number => {
 };
 
 const cardLeft = (box: Edges, width: number): number =>
-  Math.max(EDGE, Math.min(box.left - RING_OFF, innerWidth - width - EDGE));
+  Math.max(EDGE, Math.min(box.left - RING_OFF, WIN.innerWidth - width - EDGE));
 
 const clearOf = (card: DOMRect, panel: DOMRect | null): number => {
   if (
@@ -80,12 +84,12 @@ const clearOf = (card: DOMRect, panel: DOMRect | null): number => {
     return 0;
   }
 
-  const onLeft = panel.left + panel.width / 2 < innerWidth / 2;
+  const onLeft = panel.left + panel.width / 2 < WIN.innerWidth / 2;
   const shift = onLeft
     ? panel.right + EDGE - card.left
     : panel.left - EDGE - card.right;
   const fits = onLeft
-    ? card.right + shift <= innerWidth - EDGE
+    ? card.right + shift <= WIN.innerWidth - EDGE
     : card.left + shift >= EDGE;
 
   return fits ? shift : 0;

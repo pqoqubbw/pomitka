@@ -331,6 +331,9 @@ const privateUse = (text: string): boolean => {
   );
 };
 
+const DRAWN_SIGN =
+  /^(?:[-+<>‹›«»×−←→↑↓⇐⇒⟨⟩≡⋮⋯…⌃⌄⌵▴▵▸▹▾▿◂◃△▲▽▼►◄☰✕✗✘❮❯➔➜➝⟵⟶⨉⨯]|<<|>>|\.\.\.)$/u;
+
 const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
   const { content } = getComputedStyle(el, pseudo);
 
@@ -358,7 +361,7 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
       continue;
     }
 
-    if (iconFontText(el, text, pseudo)) {
+    if (iconFontText(el, text, pseudo) || DRAWN_SIGN.test(text.trim())) {
       if (shownPseudo(getComputedStyle(el, pseudo))) {
         return { el, pseudo };
       }
@@ -421,7 +424,11 @@ const inspect = (
   const own = flatWords(el, ctx);
 
   if (own.trim() !== "") {
-    if (privateUse(own) || drawsIcon(wordsIn(el, ctx), style)) {
+    if (
+      privateUse(own) ||
+      DRAWN_SIGN.test(own.trim()) ||
+      drawsIcon(wordsIn(el, ctx), style)
+    ) {
       graphics.push({ el, pseudo: null });
     } else if (HUMAN_TEXT.test(own)) {
       return "text";
@@ -3865,12 +3872,19 @@ const iconFinding = (
   );
 };
 
-const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
-  if (control instanceof HTMLInputElement) {
-    return null;
+const drawnIn = (control: Element, ctx: RuleContext): Content => {
+  if (!(control instanceof HTMLInputElement)) {
+    return contentOf(control, ctx);
   }
 
-  const content = contentOf(control, ctx);
+  return DRAWN_SIGN.test(control.value.trim()) &&
+    getComputedStyle(control).backgroundImage === "none"
+    ? { graphic: { el: control, pseudo: null }, kind: "graphic" }
+    : { kind: "other" };
+};
+
+const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
+  const content = drawnIn(control, ctx);
 
   if (content.kind !== "graphic") {
     return null;
@@ -5202,10 +5216,11 @@ const skipped = (el: Element, ctx: RuleContext): boolean =>
 const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   const role = roleOf(el);
 
-  if (el instanceof HTMLInputElement) {
-    return el.type === "checkbox" || el.type === "radio"
-      ? nativeChoice(el, ctx)
-      : null;
+  if (
+    el instanceof HTMLInputElement &&
+    (el.type === "checkbox" || el.type === "radio")
+  ) {
+    return nativeChoice(el, ctx);
   }
 
   if (CHOICE_ROLES.has(role)) {

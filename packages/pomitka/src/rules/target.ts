@@ -51,6 +51,7 @@ import { code, note } from "../core/sheet";
 import { mayResize, skippedIn } from "../core/skipped";
 import { discOf, spotsIn, tapsOn } from "../core/taps";
 import type { Spot, Taps } from "../core/taps";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Data,
@@ -340,8 +341,8 @@ type Reading = {
 };
 
 const look = (reading: Reading): void => {
-  reading.sx = scrollX;
-  reading.sy = scrollY;
+  reading.sx = WIN.scrollX;
+  reading.sy = WIN.scrollY;
 };
 
 const marginOf = (style: CSSStyleDeclaration): number => {
@@ -581,7 +582,7 @@ const clipOf = (node: Element, reading: Reading): Clip | null => {
   const linear = open ? null : linearOf(node);
   const x = open ? null : axisOf(style.overflowX, style, "x", node, linear);
   const y = open ? null : axisOf(style.overflowY, style, "y", node, linear);
-  const clip = x || y ? { ox: scrollX, oy: scrollY, x, y } : null;
+  const clip = x || y ? { ox: WIN.scrollX, oy: WIN.scrollY, x, y } : null;
 
   reading.clips.set(node, clip);
 
@@ -724,7 +725,7 @@ const looseBox = (el: Element): Element | null => {
 };
 
 const parkedBelow = (el: Element, rect: Edges, reading: Reading): boolean => {
-  if (reading.floor === null || rect.top + scrollY < reading.floor) {
+  if (reading.floor === null || rect.top + WIN.scrollY < reading.floor) {
     return false;
   }
 
@@ -732,7 +733,7 @@ const parkedBelow = (el: Element, rect: Edges, reading: Reading): boolean => {
 
   return (
     box !== null &&
-    box.getBoundingClientRect().top + scrollY >= reading.floor - ROUND
+    box.getBoundingClientRect().top + WIN.scrollY >= reading.floor - ROUND
   );
 };
 
@@ -752,10 +753,10 @@ const outside = (
   }
 
   return (
-    rect.right + scrollX <= 0 ||
-    rect.bottom + scrollY <= 0 ||
-    rect.left + scrollX >= reading.width ||
-    rect.top + scrollY >= reading.height ||
+    rect.right + WIN.scrollX <= 0 ||
+    rect.bottom + WIN.scrollY <= 0 ||
+    rect.left + WIN.scrollX >= reading.width ||
+    rect.top + WIN.scrollY >= reading.height ||
     parkedBelow(el, rect, reading)
   );
 };
@@ -900,7 +901,9 @@ const frameIn = (t: Entry): Element | null => {
 };
 
 const rectOf = (t: Entry): DOMRect =>
-  scrollX === t.sx && scrollY === t.sy ? t.rect : t.el.getBoundingClientRect();
+  WIN.scrollX === t.sx && WIN.scrollY === t.sy
+    ? t.rect
+    : t.el.getBoundingClientRect();
 
 const liveIn = (): Live => (t) => {
   t.alive ??= !unreachable(t.el, rectOf(t), frameIn(t), t.reading);
@@ -1103,7 +1106,7 @@ const liveBoxesOf = (t: Entry): DOMRect[] =>
   t.lines === undefined
     ? [rectOf(t)]
     : t.lines.map(
-        ({ h, w, x, y }) => new DOMRect(x - scrollX, y - scrollY, w, h)
+        ({ h, w, x, y }) => new DOMRect(x - WIN.scrollX, y - WIN.scrollY, w, h)
       );
 
 const LINKS = 'a[href], [role="link" i]';
@@ -1401,7 +1404,7 @@ const lanesOf = ({ ox, oy, x, y }: Clip): Lane[] => [
 const boxOn = (el: Element): Box => {
   const { height, left, top, width } = el.getBoundingClientRect();
 
-  return { h: height, w: width, x: left + scrollX, y: top + scrollY };
+  return { h: height, w: width, x: left + WIN.scrollX, y: top + WIN.scrollY };
 };
 
 const stretchOf = ({ h, w, x, y }: Box, { side }: Lane): Stretch =>
@@ -1834,7 +1837,7 @@ const countOf = (node: Node): number =>
 const offPage = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
 
-  return rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0;
+  return rect.right + WIN.scrollX <= 0 || rect.bottom + WIN.scrollY <= 0;
 };
 
 const insideAny = (
@@ -2962,8 +2965,8 @@ const sawOpen = (
 
   links.set(twin.el, {
     state: "open",
-    width: window.innerWidth,
-    y: Math.min(links.get(twin.el)?.y ?? Infinity, window.scrollY),
+    width: WIN.innerWidth,
+    y: Math.min(links.get(twin.el)?.y ?? Infinity, WIN.scrollY),
   });
 };
 
@@ -2981,7 +2984,7 @@ const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
 
   return (
     fold.state === "folded" ||
-    pin.getBoundingClientRect().bottom * 2 <= window.innerHeight
+    pin.getBoundingClientRect().bottom * 2 <= WIN.innerHeight
   );
 };
 
@@ -3053,14 +3056,14 @@ const foldedAway = (t: Entry, memory: Memory, ctx: RuleContext): Same => {
   }
 
   if (
-    fold.width !== window.innerWidth ||
+    fold.width !== WIN.innerWidth ||
     (checkVisibilityOf(link, FULLY_SHOWN) && !squeezedOut(link, ctx))
   ) {
     return "no";
   }
 
   if (
-    window.scrollY <= fold.y &&
+    WIN.scrollY <= fold.y &&
     (fold.state === "open" || (fold.state === "folded" && rested(ctx)))
   ) {
     fold.state = "closed";
@@ -3854,23 +3857,23 @@ const measuredView = (): Reading["view"] => {
   const sound =
     box.top === 0 &&
     box.left >= 0 &&
-    nearly(box.width, innerWidth) &&
-    nearly(box.height, innerHeight);
+    nearly(box.width, WIN.innerWidth) &&
+    nearly(box.height, WIN.innerHeight);
 
   return sound
     ? { height: box.height, left: box.left, right: box.right }
     : {
-        height: innerHeight,
+        height: WIN.innerHeight,
         left: 0,
-        right: Math.min(innerWidth, DOC.view(document).clientWidth),
+        right: Math.min(WIN.innerWidth, DOC.view(document).clientWidth),
       };
 };
 
 const viewSize = (root: Element): Reading["view"] => {
   const view = DOC.view(document);
   const key = [
-    innerWidth,
-    innerHeight,
+    WIN.innerWidth,
+    WIN.innerHeight,
     visualViewport?.width,
     view.clientWidth,
     view.clientHeight,
@@ -3897,15 +3900,15 @@ const newReading = (): Reading => {
     blocks: new Map(),
     clips: new Map(),
     floor: CLIPPING.has(overflowY)
-      ? Math.max(view.height, end + scrollY)
+      ? Math.max(view.height, end + WIN.scrollY)
       : null,
     frames: new Map(),
     height: page.scrollHeight,
     held: false,
     hits: 0,
     pairs: new Map(),
-    sx: scrollX,
-    sy: scrollY,
+    sx: WIN.scrollX,
+    sy: WIN.scrollY,
     view,
     width: CLIPPING.has(overflowX) ? view.right : page.scrollWidth,
   };
@@ -3922,8 +3925,8 @@ const memoFor = (root: Element, ctx: RuleContext): State | null => {
     state.root === root &&
     memo.target === ctx.target &&
     memo.size === ctx.targetSize &&
-    state.vw === innerWidth &&
-    state.vh === innerHeight
+    state.vw === WIN.innerWidth &&
+    state.vh === WIN.innerHeight
     ? state
     : null;
 };
@@ -4023,8 +4026,8 @@ const replay = function* replay(
     return null;
   }
 
-  const sx = scrollX;
-  const sy = scrollY;
+  const sx = WIN.scrollX;
+  const sy = WIN.scrollY;
   const scrolled = state.scrollX !== sx || state.scrollY !== sy;
   const framed = yield* unmoved(state, state.memo, scrolled);
   const now = ctx.world?.mark() ?? null;
@@ -4035,8 +4038,8 @@ const replay = function* replay(
     now === null ||
     now.stamp !== mark.stamp ||
     now.text !== mark.text ||
-    scrollX !== sx ||
-    scrollY !== sy
+    WIN.scrollX !== sx ||
+    WIN.scrollY !== sy
   ) {
     return null;
   }
@@ -4328,7 +4331,7 @@ const measure = function* measure(
 
   const cover = coverNow(ctx);
   const still =
-    mark !== null && cover !== null && sx === scrollX && sy === scrollY;
+    mark !== null && cover !== null && sx === WIN.scrollX && sy === WIN.scrollY;
   const frames = still && !reading.held ? yield* framesOf(entries) : null;
 
   STATES.set(ctx, {
@@ -4347,10 +4350,10 @@ const measure = function* measure(
         target: ctx.target,
       },
     root,
-    scrollX,
-    scrollY,
-    vh: innerHeight,
-    vw: innerWidth,
+    scrollX: WIN.scrollX,
+    scrollY: WIN.scrollY,
+    vh: WIN.innerHeight,
+    vw: WIN.innerWidth,
   });
 
   return { answers, found: out, parted: partedIn(out, reading) };
@@ -4392,8 +4395,8 @@ const steps = function* steps(
 const pageBox = (rect: DOMRect): Box => ({
   h: rect.height,
   w: rect.width,
-  x: rect.left + scrollX,
-  y: rect.top + scrollY,
+  x: rect.left + WIN.scrollX,
+  y: rect.top + WIN.scrollY,
 });
 
 const forget = (state: State, t: Entry): void => {
@@ -4433,8 +4436,8 @@ const unionOf = (boxes: Box[]): Box => {
 const near = (a: number, b: number): boolean => Math.abs(a - b) < ROUND;
 
 const sameBox = (t: Entry, rect: DOMRect): boolean =>
-  near(t.x, rect.left + scrollX) &&
-  near(t.y, rect.top + scrollY) &&
+  near(t.x, rect.left + WIN.scrollX) &&
+  near(t.y, rect.top + WIN.scrollY) &&
   near(t.w, rect.width) &&
   near(t.h, rect.height);
 
@@ -4472,10 +4475,10 @@ const positioned = (el: Element, root: Element, boxes: Box[]): void => {
 
 const fresh = (state: State): boolean =>
   state.root.isConnected &&
-  state.scrollX === scrollX &&
-  state.scrollY === scrollY &&
-  state.vw === innerWidth &&
-  state.vh === innerHeight;
+  state.scrollX === WIN.scrollX &&
+  state.scrollY === WIN.scrollY &&
+  state.vw === WIN.innerWidth &&
+  state.vh === WIN.innerHeight;
 
 const spend = (damage: Damage, cost = 1): boolean => {
   damage.budget -= cost;
@@ -4656,7 +4659,7 @@ const region = function* region(
 
   collect(
     state,
-    { h: innerHeight, w: innerWidth, x: scrollX, y: scrollY },
+    { h: WIN.innerHeight, w: WIN.innerWidth, x: WIN.scrollX, y: WIN.scrollY },
     shown
   );
 

@@ -3,6 +3,7 @@ import { describe } from "../core/dom";
 import { closestOf, nodeAfter, parentOf } from "../core/el";
 import { CLIPPING } from "../core/keywords";
 import { code, note } from "../core/sheet";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Evidence,
@@ -46,7 +47,6 @@ const exempt = (el: Element, ctx: RuleContext): boolean => {
 
 const widest = (root: Element, ctx: RuleContext, limit: number) => {
   let best: { el: Element; width: number; right: number } | null = null;
-  const { scrollX } = ctx.win;
 
   for (const el of root.querySelectorAll("*")) {
     if (SKIP.has(el.localName) || ctx.isOwn(el)) {
@@ -54,7 +54,7 @@ const widest = (root: Element, ctx: RuleContext, limit: number) => {
     }
 
     const rect = el.getBoundingClientRect();
-    const right = rect.right + scrollX;
+    const right = rect.right + WIN.scrollX;
 
     if (
       rect.width > 0 &&
@@ -85,7 +85,7 @@ const textRight = (el: Element, ctx: RuleContext): number => {
     }
   }
 
-  return right + ctx.win.scrollX;
+  return right + WIN.scrollX;
 };
 
 const overflowingText = (root: Element, ctx: RuleContext, limit: number) => {
@@ -107,7 +107,7 @@ const overflowingText = (root: Element, ctx: RuleContext, limit: number) => {
 };
 
 const check = (root: Element, ctx: RuleContext): Finding | null => {
-  if (ctx.win.innerWidth > MAX_WIDTH) {
+  if (WIN.innerWidth > MAX_WIDTH) {
     return null;
   }
 

@@ -5,6 +5,7 @@ import { DOC } from "./doc";
 import { holdEpoch, releaseEpoch } from "./epoch";
 import { guarded, recheckQuietly } from "./later";
 import { longRun } from "./motion";
+import { WIN } from "./win";
 
 type Axis = "x" | "y";
 
@@ -160,8 +161,8 @@ const lookEvery = ({ runs, time }: Lap): number =>
 const inMiddle = (text: Element, port: Element, axis: Axis): boolean => {
   const { height, left, top, width } = text.getBoundingClientRect();
   const page = port === DOC.documentElement(document);
-  const wide = page ? innerWidth : port.clientWidth;
-  const tall = page ? innerHeight : port.clientHeight;
+  const wide = page ? WIN.innerWidth : port.clientWidth;
+  const tall = page ? WIN.innerHeight : port.clientHeight;
   const across = axis === "x" ? wide * INSET : 0;
   const down = axis === "y" ? tall * INSET : 0;
 

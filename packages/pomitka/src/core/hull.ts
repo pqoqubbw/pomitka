@@ -24,6 +24,7 @@ import {
 } from "./layers";
 import { times, indexed } from "./native";
 import { leadingNumber } from "./number";
+import { thickestIn } from "./pen";
 import { gridOf, toneSamples, windowTone } from "./pixels";
 import type { Grid } from "./pixels";
 
@@ -1728,39 +1729,108 @@ const gradientSamples = (
   text: DOMRect
 ): Rgba[] | null => hullWith(style, { box, text }, false);
 
-type Stripe = { top: number; height: number };
+type Stripe = { height: number; thick: number; top: number };
 
-const stripeAcross = (
-  style: CSSStyleDeclaration,
-  height: number
-): Stripe | null => {
-  const [layer = "", ...more] = argsOfList(style.backgroundImage);
+const FILLS_BOX: ReadonlySet<string> = new Set(["100%", "100% 100%"]);
+
+const FITS_BOX: ReadonlySet<string> = new Set([
+  ...FULL,
+  ...FILLS_BOX,
+  "100% auto",
+  "contain",
+]);
+
+const STAYS_IN: ReadonlySet<string> = new Set([
+  "100% 100%",
+  "auto",
+  "auto auto",
+  "contain",
+]);
+
+const SLANT = 0.1;
+
+const gradientStripe = (layer: string, box: DOMRect): Stripe | null => {
   const inner = GRADIENT_CALL.exec(layer)?.groups?.inner;
   const head =
     inner !== undefined && layer.startsWith("linear-gradient(")
       ? headOf(inner)
       : null;
-  const stops = head === null ? null : placedStops(head.stops, height);
+  const [dx, dy] = (head && directionOf(head.words, box)) ?? [0, 0];
+  const length = Math.abs(box.width * dx) + Math.abs(box.height * dy);
+  const stops = head === null ? null : placedStops(head.stops, length);
+
+  if (stops === null || Math.abs(dy) < SLANT) {
+    return null;
+  }
+
+  const at = stopsAt(stops, length);
+  const start = at[stops.findIndex(({ color }) => color.a > 0) - 1];
+  const end = at[stops.findLastIndex(({ color }) => color.a > 0) + 1];
+
+  if (start === undefined || end === undefined) {
+    return null;
+  }
+
+  return Math.abs(dx) < EDGE
+    ? {
+        height: end - start,
+        thick: end - start,
+        top: dy > 0 ? start : length - end,
+      }
+    : { height: box.height, thick: end - start, top: 0 };
+};
+
+const stripeIn = (
+  style: CSSStyleDeclaration,
+  [index, layer]: readonly [number, string],
+  box: DOMRect
+): Stripe | null => {
+  const size = cycled(argsOfList(style.backgroundSize), index, "auto");
+  const full = sizedFull(style, index) || FILLS_BOX.has(size);
+
+  if (!layer.startsWith("url(")) {
+    return full && unmoved(style, index) ? gradientStripe(layer, box) : null;
+  }
+
+  const once =
+    size === "cover" ||
+    size === "100% 100%" ||
+    cycled(argsOfList(style.backgroundRepeat), index, "repeat") === "no-repeat";
+  const thick = FITS_BOX.has(size)
+    ? thickestIn(layer, box, { inside: STAYS_IN.has(size), once })
+    : Number.NaN;
+
+  return Number.isNaN(thick) ? null : { height: box.height, thick, top: 0 };
+};
+
+const MAX_STRIPES = 2;
+
+const stripeAcross = (
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): Stripe | null => {
+  const layers = argsOfList(style.backgroundImage);
+  const stripes = [...indexed(layers)]
+    .map((entry) => stripeIn(style, entry, box))
+    .filter((stripe) => stripe !== null);
+  const [only] = stripes;
 
   if (
-    head === null ||
-    stops === null ||
-    more.length > 0 ||
-    head.words.length > 0 ||
-    !sizedFull(style, 0) ||
-    !unmoved(style, 0) ||
+    stripes.length < layers.length ||
+    stripes.length > MAX_STRIPES ||
+    only === undefined ||
     parseColor(style.backgroundColor)?.rgba.a !== 0
   ) {
     return null;
   }
 
-  const at = stopsAt(stops, height);
-  const start = at[stops.findIndex(({ color }) => color.a > 0) - 1];
-  const end = at[stops.findLastIndex(({ color }) => color.a > 0) + 1];
-
-  return start === undefined || end === undefined
-    ? null
-    : { height: end - start, top: start };
+  return stripes.length === 1
+    ? only
+    : {
+        height: box.height,
+        thick: Math.max(...stripes.map(({ thick }) => thick)),
+        top: 0,
+      };
 };
 
 export type { Line };

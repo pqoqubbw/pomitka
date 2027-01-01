@@ -3,6 +3,7 @@ import { textOf, describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, isDocumentNode } from "../core/el";
 import { createSlicer } from "../core/schedule";
 import { code, note } from "../core/sheet";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Evidence,
@@ -578,16 +579,16 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    const from = ctx.win.scrollY;
+    const from = WIN.scrollY;
 
     ctx.win.setTimeout(
       ctx.guard(() => {
         const { top } = target.getBoundingClientRect();
 
         if (
-          Math.abs(ctx.win.scrollY - from) > 1 &&
+          Math.abs(WIN.scrollY - from) > 1 &&
           top >= -TOP_SLOP &&
-          top < ctx.win.innerHeight / 2
+          top < WIN.innerHeight / 2
         ) {
           mapping.proven = true;
           request(0);

@@ -14,6 +14,7 @@ import { checkVisibilityOf, parentOf } from "../core/el";
 import { SCROLLING } from "../core/keywords";
 import { indexed } from "../core/native";
 import { note } from "../core/sheet";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Evidence,
@@ -652,11 +653,11 @@ const looksOf = (
   return looks;
 };
 
-const clipBox = (el: Element, win: Window): DOMRect | null => {
+const clipBox = (el: Element): DOMRect | null => {
   const rect = el.getBoundingClientRect();
   let { left, top, right, bottom } = rect;
-  let wide = win.innerWidth;
-  let tall = win.innerHeight;
+  let wide = WIN.innerWidth;
+  let tall = WIN.innerHeight;
 
   for (let node = parentOf(el); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
@@ -749,16 +750,12 @@ const isShown = (el: Element): boolean => {
   );
 };
 
-const flashOf = (
-  analysis: Analysis,
-  target: Element,
-  win: Window
-): Flash | null => {
+const flashOf = (analysis: Analysis, target: Element): Flash | null => {
   if (Math.max(analysis.pairs, analysis.red) < MIN_PAIRS || !isShown(target)) {
     return null;
   }
 
-  const box = clipBox(target, win);
+  const box = clipBox(target);
 
   if (!box) {
     return null;
@@ -857,7 +854,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       red: exact ? pairsIn(redSwings(samples)) : 0,
     };
 
-    return flashOf(analysis, el, ctx.win);
+    return flashOf(analysis, el);
   };
 
   const collect = (): Map<Element, Flash> => {
@@ -879,7 +876,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       }
 
       const analysis = cached(animation, target);
-      const flash = analysis ? flashOf(analysis, target, ctx.win) : null;
+      const flash = analysis ? flashOf(analysis, target) : null;
 
       if (flash) {
         found.set(target, flash);

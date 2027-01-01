@@ -11,6 +11,7 @@ import { leadingNumber } from "./number";
 import { pinsAt } from "./pinned";
 import { mayHavePseudos } from "./pseudo";
 import { scopeOf } from "./scope";
+import { WIN } from "./win";
 
 type Leave = { at: number; source: HTMLElement };
 
@@ -847,11 +848,11 @@ const unitOf = (
   if (unit === "vmin" || unit === "vmax") {
     const pick = unit === "vmin" ? Math.min : Math.max;
 
-    return pick(innerWidth, innerHeight) / 100;
+    return pick(WIN.innerWidth, WIN.innerHeight) / 100;
   }
 
   if (unit !== undefined && unit !== "px") {
-    return (unit.endsWith("w") ? innerWidth : innerHeight) / 100;
+    return (unit.endsWith("w") ? WIN.innerWidth : WIN.innerHeight) / 100;
   }
 
   return 1;

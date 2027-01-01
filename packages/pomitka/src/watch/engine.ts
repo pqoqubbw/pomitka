@@ -55,6 +55,7 @@ import { truncate } from "../core/text";
 import { undoable } from "../core/undo";
 import { LEVEL_RANK, NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
 import type { WcagVersion } from "../core/wcag";
+import { WIN } from "../core/win";
 import { isTrackedHost } from "../live/hosts";
 import type {
   Change,
@@ -953,7 +954,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastMoved = 0;
   let lastInput = Number.NEGATIVE_INFINITY;
   let lastPress = Number.NEGATIVE_INFINITY;
-  let lastSpot = { x: win.scrollX, y: win.scrollY };
+  let lastSpot = { x: WIN.scrollX, y: WIN.scrollY };
   let scrollStart = Number.NEGATIVE_INFINITY;
   const restyles = new WeakMap<
     Element,
@@ -988,7 +989,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let drifterTimer = 0;
   let removals = 0;
   let restyledAll = Number.NEGATIVE_INFINITY;
-  let lastWidth = win.innerWidth;
+  let lastWidth = WIN.innerWidth;
   const pageAborts = new Map<boolean, number>();
   let visits = 0;
   let groupStarts: number[] = [];
@@ -1078,8 +1079,8 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       return known ||
-        win.scrollX !== lastSpot.x ||
-        win.scrollY !== lastSpot.y ||
+        WIN.scrollX !== lastSpot.x ||
+        WIN.scrollY !== lastSpot.y ||
         ledByScroll()
         ? true
         : null;
@@ -2991,7 +2992,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const nearViewport = function* nearViewport(
     from: Element
   ): Generator<Element | null> {
-    const margin = innerHeight;
+    const margin = WIN.innerHeight;
     const frames: Frame[] = [
       {
         clear: closestOf(from, ignoreSelector) === null,
@@ -3026,9 +3027,9 @@ const createEngine = (options: EngineOptions): Engine => {
       const empty = rect.width === 0 && rect.height === 0;
       const near =
         rect.bottom >= -margin &&
-        rect.top <= innerHeight + margin &&
+        rect.top <= WIN.innerHeight + margin &&
         rect.right >= 0 &&
-        rect.left <= innerWidth;
+        rect.left <= WIN.innerWidth;
 
       yield near && !empty ? el : null;
 
@@ -5008,7 +5009,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     lastMoved = now;
-    lastSpot = { x: win.scrollX, y: win.scrollY };
+    lastSpot = { x: WIN.scrollX, y: WIN.scrollY };
 
     if (isElementNode(scrolled) && now - lastInput > INPUT_MS) {
       return;
@@ -5106,8 +5107,8 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearTimeout(resizeTimer);
 
     resizeTimer = window.setTimeout(() => {
-      rescanFor("resize", win.innerWidth !== lastWidth);
-      lastWidth = win.innerWidth;
+      rescanFor("resize", WIN.innerWidth !== lastWidth);
+      lastWidth = WIN.innerWidth;
     }, RESIZE_MS);
   };
 

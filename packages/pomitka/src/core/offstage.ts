@@ -1,6 +1,7 @@
 import type { Finding, RuleContext } from "../types";
 import { recheckQuietly } from "./later";
 import { dropFrom, keepIn } from "./undo";
+import { WIN } from "./win";
 
 type Shown = {
   at: number;
@@ -42,10 +43,8 @@ const stageOf = (ctx: RuleContext): Stage => {
   return stage;
 };
 
-const onScreen = (
-  { bottom, left, right, top }: DOMRect,
-  { innerHeight, innerWidth }: Window
-): boolean => bottom > 0 && right > 0 && top < innerHeight && left < innerWidth;
+const onScreen = ({ bottom, left, right, top }: DOMRect): boolean =>
+  bottom > 0 && right > 0 && top < WIN.innerHeight && left < WIN.innerWidth;
 
 type Sure = "gone" | "held" | "sure";
 
@@ -75,7 +74,7 @@ const offstage = (
   const { door, shown } = stageOf(ctx);
   const now = { at, found, target: ctx.target, text: el.textContent };
 
-  if (onScreen(el.getBoundingClientRect(), ctx.win)) {
+  if (onScreen(el.getBoundingClientRect())) {
     note(shown, el, now, sure);
 
     return found;

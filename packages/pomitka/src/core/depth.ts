@@ -6,6 +6,7 @@ import { CONTAINED } from "./holds";
 import { SCROLLING } from "./keywords";
 import { positionOf, wordsOf } from "./layers";
 import { leadingNumber } from "./number";
+import { WIN } from "./win";
 
 type Landing = { box: DOMRect; root: HTMLElement; unsure: boolean };
 
@@ -163,7 +164,10 @@ const placeIn = (
   if (holder === parent && offPage(parent)) {
     const { left, top } = parent.getBoundingClientRect();
 
-    return [el.offsetLeft - left - scrollX, el.offsetTop - top - scrollY];
+    return [
+      el.offsetLeft - left - WIN.scrollX,
+      el.offsetTop - top - WIN.scrollY,
+    ];
   }
 
   if (holder === parent) {

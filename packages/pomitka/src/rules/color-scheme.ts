@@ -5,6 +5,7 @@ import { styleOf, OPAQUE_OPTIONS } from "../core/dom";
 import { checkVisibilityOf, isStubbed } from "../core/el";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { code, note } from "../core/sheet";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Evidence,
@@ -33,7 +34,7 @@ const backgroundOf = (style: CSSStyleDeclaration): Rgba | null => {
 
 const coversPage = (el: Element, page: Element): boolean => {
   const rect = el.getBoundingClientRect();
-  const top = rect.top + scrollY;
+  const top = rect.top + WIN.scrollY;
   const { clientHeight, clientWidth } = DOC.view(el.ownerDocument);
 
   return (

@@ -7,6 +7,7 @@ import { DOC } from "./doc";
 import { argsOfList, wordsOf } from "./layers";
 import { times, indexed } from "./native";
 import { leadingNumber } from "./number";
+import { WIN } from "./win";
 
 type Drop = { blur: number; spread: number; x: number; y: number };
 
@@ -69,8 +70,8 @@ const UNITS: Readonly<Record<string, (em: number) => number>> = {
   px: () => 1,
   rem: () =>
     leadingNumber(getComputedStyle(DOC.documentElement(document)).fontSize),
-  vh: () => innerHeight / 100,
-  vw: () => innerWidth / 100,
+  vh: () => WIN.innerHeight / 100,
+  vw: () => WIN.innerWidth / 100,
 };
 
 const unitIn = (unit: string, em: number): number =>

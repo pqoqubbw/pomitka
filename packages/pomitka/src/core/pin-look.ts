@@ -14,6 +14,7 @@ import { PSEUDOS } from "./keywords";
 import { paintsAbove } from "./order";
 import { pinsAt } from "./pinned";
 import { signed } from "./sign";
+import { WIN } from "./win";
 
 type Part = {
   alpha: number;
@@ -318,7 +319,7 @@ const lookOf = (el: Element, rest: DOMRect, ctx: RuleContext): Look => {
       style.fontWeight,
       el.textContent,
     ]),
-    key: [location.pathname, location.search, window.innerWidth].join("|"),
+    key: [location.pathname, location.search, WIN.innerWidth].join("|"),
     parts,
     turning,
   };
@@ -664,8 +665,8 @@ const cutTo = (band: Band, el: Element): Band => {
   const { bottom, top } = el.getBoundingClientRect();
 
   return {
-    bottom: Math.min(band.bottom, bottom + scrollY),
-    top: Math.max(band.top, top + scrollY),
+    bottom: Math.min(band.bottom, bottom + WIN.scrollY),
+    top: Math.max(band.top, top + WIN.scrollY),
   };
 };
 

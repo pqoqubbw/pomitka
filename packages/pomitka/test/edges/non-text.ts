@@ -1148,6 +1148,44 @@ const ICONS: readonly EdgeCase[] = [
     why: "icon sets that append the glyph put it in ::after: #bbb, 1.92:1",
   },
   {
+    expect: { "#a": "certain", "#b": "certain", "#c": "none" },
+    html: `${["#bbb", "#949494"]
+      .map(
+        (color, at) =>
+          `<button type="button" id="${at === 0 ? "a" : "c"}" aria-label="Close" style="${ICON_BUTTON}font:24px/1 Arial;color:${color}">×</button>`
+      )
+      .join(
+        ""
+      )}<a href="/next" id="b" aria-label="Next" style="font:24px/1 Arial;color:#bbb"><span aria-hidden="true">›</span></a>`,
+    name: "close and next drawn with a character",
+    why: "a lone × or › is an icon, not words, so it needs 3:1: #bbb is 1.92:1, #949494 is 3.03:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.plus::before{content:"+"}</style><button type="button" id="t" class="plus" aria-label="Add" style="${ICON_BUTTON}font:24px/1 Arial;color:#bbb"></button>`,
+    name: "plus sign in a pseudo-element",
+    why: "the sign is the only thing the button shows: #bbb, 1.92:1",
+  },
+  {
+    expect: { "#a": "certain", "#b": "none", "#c": "none" },
+    html: `${["a", "b"]
+      .map(
+        (id) =>
+          `<input type="reset" id="${id}" aria-label="Clear" value="×" style="width:24px;height:24px;padding:0;border:0;border-radius:50%;font:16px/24px Arial;color:#fff;background:${id === "a" ? "#c2c2c2" : "#666"}">`
+      )
+      .join(
+        ""
+      )}<input type="text" id="c" aria-label="Size" value="×" style="border:1px solid #333;font:16px Arial;color:#ccc;background:#fff">`,
+    name: "eow.alc.co.jp: reset button that shows a cross",
+    why: "white on #c2c2c2 is 1.78:1 and on #666 5.74:1; a cross typed into a text field is a value, not an icon",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<button type="button" id="a" aria-label="Hot" style="${ICON_BUTTON}font:24px/1 Arial;color:#ddd">🔥</button><button type="button" id="b" aria-label="Close" style="${ICON_BUTTON}font:24px/1 Arial;color:#ddd">✖</button>`,
+    name: "emoji in a button",
+    why: "an emoji paints in its own colors, and ✖ may be drawn as one",
+  },
+  {
     expect: { "#a": "review", "#b": "certain" },
     html: `<style>.shot{position:relative;width:200px;height:80px;background:#edeee2}.fill{display:block;width:200px;height:80px;background:#edeee2}.play{position:absolute;left:20px;top:20px;border:0;padding:0;background:none;color:#fff}</style>${[
       `<img class="fill" alt="" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="#123"/></svg>')}">`,

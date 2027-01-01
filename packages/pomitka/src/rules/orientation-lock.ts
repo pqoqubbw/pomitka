@@ -5,6 +5,7 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
 import { code, note } from "../core/sheet";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Evidence,
@@ -370,14 +371,14 @@ const otherAngle = (
     : null;
 };
 
-const covers = (el: Element, doc: Document, win: Window): boolean => {
+const covers = (el: Element, doc: Document): boolean => {
   if (el === DOC.documentElement(doc) || el === DOC.body(doc)) {
     return true;
   }
 
   const rect = el.getBoundingClientRect();
 
-  return rect.width * rect.height >= HALF * win.innerWidth * win.innerHeight;
+  return rect.width * rect.height >= HALF * WIN.innerWidth * WIN.innerHeight;
 };
 
 const orientationOf = (media: string): string =>
@@ -456,7 +457,7 @@ const judgeActive = (
     return finding(el, hit, "review", "an animation may be rotating it");
   }
 
-  if (!covers(el, ctx.doc, ctx.win)) {
+  if (!covers(el, ctx.doc)) {
     return finding(el, hit, "review", "only a small part of the page turns");
   }
 

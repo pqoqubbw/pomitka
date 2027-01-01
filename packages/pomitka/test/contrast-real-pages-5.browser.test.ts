@@ -85,6 +85,19 @@ const price = (line: string, color: string, verdict: string): string => `
   <style>.price { position: relative; display: inline-block; } .price::after { content: ""; position: absolute; top: 50%; left: 0; width: 100%; ${line} }</style>
   <div style="background: #fff"><span class="price" style="${TYPE}; color: ${color}" ${verdict}>29.90 EUR</span></div>`;
 
+const crossedBy = (background: string): string =>
+  `top: 0; height: 100%; background: ${background}`;
+
+const drawnLines = (inside: string, more = "no-repeat"): string =>
+  crossedBy(
+    `url("data:image/svg+xml,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">${inside}</svg>`
+    ).replaceAll("'", "%27")}") ${more}`
+  );
+
+const CROSS_LINES =
+  '<line x1="0" y1="0" x2="28" y2="28" stroke="#444"/><path d="M28 0L0 28" stroke="#444" stroke-width="0.5"/>';
+
 const ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='24' height='24'/%3E%3C/svg%3E";
 
@@ -224,6 +237,84 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
           "height: 2px; background: #e00; transform: rotate(-10deg)",
           "#444",
           PASSES_IN_REPLAY
+        ),
+      ],
+      [
+        "reads a line drawn from corner to corner with a gradient",
+        price(
+          crossedBy(
+            "linear-gradient(to top right, transparent calc(50% - 1px), #444, transparent calc(50% + 1px))"
+          ),
+          "#444",
+          PASSES_IN_REPLAY
+        ),
+      ],
+      [
+        "reads a cross drawn with two gradients",
+        price(
+          crossedBy(
+            "linear-gradient(to top right, transparent calc(50% - 1px), #444, transparent calc(50% + 1px)), linear-gradient(to bottom right, transparent calc(50% - 1px), #444, transparent calc(50% + 1px))"
+          ),
+          "#444",
+          PASSES_IN_REPLAY
+        ),
+      ],
+      [
+        "asks about a slanted gradient bar as thick as the digits",
+        price(
+          crossedBy(
+            "linear-gradient(to top right, transparent 35%, #444 35%, #444 65%, transparent 65%)"
+          ),
+          "#444",
+          UNSURE
+        ),
+      ],
+      [
+        "asks about a slanted line repeated across the price",
+        price(
+          crossedBy(
+            "linear-gradient(to top right, transparent calc(50% - 1px), #444, transparent calc(50% + 1px)) 0 0 / 6px 6px"
+          ),
+          "#444",
+          UNSURE
+        ),
+      ],
+      [
+        "reads a cross drawn with an SVG background (dasha.ro)",
+        price(
+          drawnLines(CROSS_LINES, "0 0 / 100% 100% no-repeat"),
+          "#444",
+          PASSES_IN_REPLAY
+        ),
+      ],
+      [
+        "asks about thick lines in an SVG background",
+        price(
+          drawnLines(
+            '<line x1="0" y1="14" x2="28" y2="14" stroke="#444" stroke-width="12"/>',
+            "0 0 / 100% 100% no-repeat"
+          ),
+          "#444",
+          UNSURE
+        ),
+      ],
+      [
+        "asks about an SVG background that holds a box too",
+        price(
+          drawnLines(
+            `<rect width="28" height="28" fill="#555"/>${CROSS_LINES}`,
+            "0 0 / 100% 100% no-repeat"
+          ),
+          "#444",
+          UNSURE
+        ),
+      ],
+      [
+        "still fails a pale size under an SVG cross",
+        price(
+          drawnLines(CROSS_LINES, "0 0 / 100% 100% no-repeat"),
+          "#999",
+          FAILS_IN_REPLAY
         ),
       ],
       [

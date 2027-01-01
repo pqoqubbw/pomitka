@@ -3,6 +3,7 @@ import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { escapeOf, holds } from "./holds";
 import { SCROLLING } from "./keywords";
+import { WIN } from "./win";
 
 const before = (rect: DOMRect): boolean => rect.right <= 0 || rect.bottom <= 0;
 
@@ -27,11 +28,9 @@ const offStart = (el: Element, rects: readonly DOMRect[]): boolean => {
     }
   }
 
-  const win = DOC.defaultView(el.ownerDocument) ?? window;
-
   if (free !== "fixed" || holds(free, getComputedStyle(root))) {
-    x += win.scrollX;
-    y += win.scrollY;
+    x += WIN.scrollX;
+    y += WIN.scrollY;
   }
 
   return rects.every((rect) => rect.right + x <= 0 || rect.bottom + y <= 0);

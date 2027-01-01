@@ -101,6 +101,7 @@ import { snows } from "./snow";
 import { scalesPaint, wakeOnSwell } from "./swelling";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
+import { WIN } from "./win";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -840,26 +841,20 @@ const showsPaint = (
   return false;
 };
 
-const fillsView = (r: DOMRect, ctx: RuleContext): boolean =>
-  r.width >= ctx.win.innerWidth - SLACK &&
-  r.height >= ctx.win.innerHeight - SLACK;
+const fillsView = (r: DOMRect): boolean =>
+  r.width >= WIN.innerWidth - SLACK && r.height >= WIN.innerHeight - SLACK;
 
-const coversView = (r: DOMRect, ctx: RuleContext): boolean =>
+const coversView = (r: DOMRect): boolean =>
   r.left <= SLACK &&
   r.top <= SLACK &&
-  r.right >= ctx.win.innerWidth - SLACK &&
-  r.bottom >= ctx.win.innerHeight - SLACK;
+  r.right >= WIN.innerWidth - SLACK &&
+  r.bottom >= WIN.innerHeight - SLACK;
 
-const dimsView = (
-  el: Element,
-  s: CSSStyleDeclaration,
-  r: DOMRect,
-  ctx: RuleContext
-): boolean =>
-  coversView(r, ctx) &&
+const dimsView = (el: Element, s: CSSStyleDeclaration, r: DOMRect): boolean =>
+  coversView(r) &&
   s.mixBlendMode === "normal" &&
   dims(el, s) &&
-  !cutUpTo(el, el, ctx);
+  !cutUpTo(el, el);
 
 const FAINT = 0.1;
 
@@ -976,23 +971,14 @@ const sheer = (s: CSSStyleDeclaration): boolean => {
 
 const MOST = 0.4;
 
-const cutShort = (
-  clip: string,
-  box: DOMRect,
-  { innerHeight, innerWidth }: Window
-): boolean =>
+const cutShort = (clip: string, box: DOMRect): boolean =>
   clipShare(clip, box, box) < 1 &&
-  clipShare(clip, box, new DOMRect(0, 0, innerWidth, innerHeight)) < MOST;
+  clipShare(clip, box, new DOMRect(0, 0, WIN.innerWidth, WIN.innerHeight)) <
+    MOST;
 
-const cutUpTo = (el: Element, top: Element, ctx: RuleContext): boolean => {
+const cutUpTo = (el: Element, top: Element): boolean => {
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    if (
-      cutShort(
-        getComputedStyle(at).clipPath,
-        at.getBoundingClientRect(),
-        ctx.win
-      )
-    ) {
+    if (cutShort(getComputedStyle(at).clipPath, at.getBoundingClientRect())) {
       return true;
     }
 
@@ -1009,11 +995,7 @@ const dims = (el: Element, s: CSSStyleDeclaration): boolean =>
   checkVisibilityOf(el, SHOWN) &&
   !playingOn(el).some(fadesOnScroll);
 
-const dimsAs = (
-  host: Element,
-  s: CSSStyleDeclaration,
-  ctx: RuleContext
-): boolean =>
+const dimsAs = (host: Element, s: CSSStyleDeclaration): boolean =>
   s.content !== "none" &&
   s.content !== "normal" &&
   s.display !== "none" &&
@@ -1021,14 +1003,14 @@ const dimsAs = (
   (s.position === "absolute" || s.position === "fixed") &&
   (s.maskImage === "" || s.maskImage === "none") &&
   sheer(s) &&
-  coversView(areaOfPseudo(host, s.position, s).box, ctx) &&
-  !cutShort(s.clipPath, areaOfPseudo(host, s.position, s).box, ctx.win);
+  coversView(areaOfPseudo(host, s.position, s).box) &&
+  !cutShort(s.clipPath, areaOfPseudo(host, s.position, s).box);
 
 const dimsFore = (host: Element, ctx: RuleContext): boolean =>
   mayHavePseudos(host, ctx) &&
   checkVisibilityOf(host, SHOWN) &&
-  !cutUpTo(host, host, ctx) &&
-  PSEUDOS.some((name) => dimsAs(host, getComputedStyle(host, name), ctx));
+  !cutUpTo(host, host) &&
+  PSEUDOS.some((name) => dimsAs(host, getComputedStyle(host, name)));
 
 const pulsesFore = (host: Element, last: boolean): boolean =>
   host
@@ -1051,7 +1033,7 @@ const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
     style: getComputedStyle(host, name),
   })).filter(
     ({ last, style }) =>
-      blocksClicks(style) && dimsAs(host, style, ctx) && !pulsesFore(host, last)
+      blocksClicks(style) && dimsAs(host, style) && !pulsesFore(host, last)
   );
   const by =
     fores.length > 0 && strengthOf(host) >= SHADE ? speakerFor(host) : null;
@@ -1075,11 +1057,11 @@ const HEAD_SHARE = 0.5;
 
 const coversPage = (r: DOMRect, ctx: RuleContext, head = 0): boolean => {
   const page = DOC.documentElement(document);
-  const left = r.left + scrollX;
-  const top = r.top + scrollY;
+  const left = r.left + WIN.scrollX;
+  const top = r.top + WIN.scrollY;
 
   return (
-    fillsView(r, ctx) &&
+    fillsView(r) &&
     left <= SLACK &&
     top <= head + SLACK &&
     left + r.width >= page.scrollWidth - SLACK &&
@@ -1102,11 +1084,11 @@ const sheetsOf = (
     !coversPage(
       el.getBoundingClientRect(),
       ctx,
-      ctx.win.innerHeight * HEAD_SHARE
+      WIN.innerHeight * HEAD_SHARE
     ) ||
     !dims(el, s) ||
     strengthOf(el) < SHADE ||
-    cutUpTo(el, el, ctx) ||
+    cutUpTo(el, el) ||
     !insideRest(el)
   ) {
     return [];
@@ -1149,7 +1131,7 @@ const scrollsUpTo = (el: Element, pin: Element): boolean => {
   return false;
 };
 
-const framesView = (pin: Element, ctx: RuleContext): boolean => {
+const framesView = (pin: Element): boolean => {
   const frames =
     tagOf(pin) === "iframe" ? [pin] : [...pin.querySelectorAll("iframe")];
 
@@ -1157,9 +1139,9 @@ const framesView = (pin: Element, ctx: RuleContext): boolean => {
     (frame) =>
       getComputedStyle(frame).pointerEvents !== "none" &&
       checkVisibilityOf(frame, SHOWN) &&
-      coversView(frame.getBoundingClientRect(), ctx) &&
+      coversView(frame.getBoundingClientRect()) &&
       strengthOf(frame) >= SHADE &&
-      !cutUpTo(frame, pin, ctx) &&
+      !cutUpTo(frame, pin) &&
       !scrollsUpTo(frame, pin)
   );
 };
@@ -1170,11 +1152,11 @@ const veilsView = (
   { full, r }: { full: boolean; r: DOMRect },
   ctx: RuleContext
 ): boolean =>
-  (full && dimsView(el, s, r, ctx)) || framesView(el, ctx) || dimsFore(el, ctx);
+  (full && dimsView(el, s, r)) || framesView(el) || dimsFore(el, ctx);
 
 const islandOrigin = (island: Island): { x: number; y: number } => {
   if (island === null) {
-    return { x: scrollX, y: scrollY };
+    return { x: WIN.scrollX, y: WIN.scrollY };
   }
 
   const r = island.getBoundingClientRect();
@@ -1785,7 +1767,7 @@ type Piece = {
 
 const barOf = (el: Element, side: Pseudo, box: DOMRect): Bar | undefined =>
   getComputedStyle(el, side).position === "fixed" &&
-  (box.top > 0 || box.bottom < innerHeight) &&
+  (box.top > 0 || box.bottom < WIN.innerHeight) &&
   !holdsFixed(getComputedStyle(el)) &&
   viewFixed(el)
     ? { box: boxOf(box), side }
@@ -2809,13 +2791,10 @@ const addPin = (
   const r = el.getBoundingClientRect();
   const shown = cutTo(r, ownClip(el, s, false));
   const fixed = s.position === "fixed";
-  const tall = fillsView(shown, ctx);
+  const tall = fillsView(shown);
   const big =
     tall &&
-    (!fixed ||
-      coversView(shown, ctx) ||
-      !viewFixed(el) ||
-      !keepsWithin(el, s, ctx));
+    (!fixed || coversView(shown) || !viewFixed(el) || !keepsWithin(el, s, ctx));
   const full = big && showsPaint(el, s, ctx);
   const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
 
@@ -2950,8 +2929,8 @@ const indexSteps = function* indexSteps(
     paints: [],
     pinned: [],
     glazes: [],
-    vh: ctx.win.innerHeight,
-    vw: ctx.win.innerWidth,
+    vh: WIN.innerHeight,
+    vw: WIN.innerWidth,
   };
   const stack: Visit[] = [
     {
@@ -3324,8 +3303,8 @@ const stylesHold = (
   touched: readonly (Element | null)[] | null
 ): touched is readonly (Element | null)[] =>
   touched !== null &&
-  index.vw === ctx.win.innerWidth &&
-  index.vh === ctx.win.innerHeight &&
+  index.vw === WIN.innerWidth &&
+  index.vh === WIN.innerHeight &&
   !animating(index) &&
   [...new Set(touched)].every((el) => !el || paintKept(el, index, ctx));
 
@@ -4299,7 +4278,7 @@ const scrollsPast = (
   ) &&
   (!meets(view.box, text) ||
     (view.box.top >= text.bottom - text.top &&
-      DOC.page(document).scrollHeight - innerHeight >=
+      DOC.page(document).scrollHeight - WIN.innerHeight >=
         text.bottom - view.box.top));
 
 const passedBy = (
@@ -4557,10 +4536,10 @@ const roomAround = (pin: Pinned): Box => {
   const { bottom, left, right, top } = pin.el.getBoundingClientRect();
 
   return {
-    bottom: bottom + innerHeight,
-    left: left - innerWidth,
-    right: right + innerWidth,
-    top: top - innerHeight,
+    bottom: bottom + WIN.innerHeight,
+    left: left - WIN.innerWidth,
+    right: right + WIN.innerWidth,
+    top: top - WIN.innerHeight,
   };
 };
 
@@ -4930,8 +4909,8 @@ const portAround = (
   const root = DOC.page(document);
   let port: Port = {
     bottom: DOC.view(document).clientHeight,
-    moved: scrollY,
-    scroll: root.scrollHeight - innerHeight - scrollY,
+    moved: WIN.scrollY,
+    scroll: root.scrollHeight - WIN.innerHeight - WIN.scrollY,
     top: 0,
   };
 
@@ -5148,8 +5127,8 @@ const extentOf = (ctx: RuleContext): readonly [number, number] =>
     const root = DOC.page(document);
 
     return [
-      Math.max(0, root.scrollWidth - ctx.win.innerWidth),
-      Math.max(0, root.scrollHeight - ctx.win.innerHeight),
+      Math.max(0, root.scrollWidth - WIN.innerWidth),
+      Math.max(0, root.scrollHeight - WIN.innerHeight),
     ] as const;
   });
 
@@ -5207,7 +5186,7 @@ const frameAround = (pin: Pinned, index: Index): Box | null => {
 
   return frame === null || carriesFixed(pin.el)
     ? null
-    : shift(boxOf(frame.getBoundingClientRect()), scrollX, scrollY);
+    : shift(boxOf(frame.getBoundingClientRect()), WIN.scrollX, WIN.scrollY);
 };
 
 const framed = (pin: Pinned, ctx: RuleContext): Box | null => {
@@ -5248,8 +5227,8 @@ const laneOf = (el: Element, box: Box): Box | null => {
       right: Math.max(lane.right, box.right),
       top: lane.top - Math.max(0, own.top - box.top),
     },
-    scrollX,
-    scrollY
+    WIN.scrollX,
+    WIN.scrollY
   );
 };
 
@@ -5276,7 +5255,7 @@ const sweeps = (
   }
 
   const range = pageTravel(pin, ctx);
-  const view = shift(text, -scrollX, -scrollY);
+  const view = shift(text, -WIN.scrollX, -WIN.scrollY);
 
   if (
     range !== null &&
@@ -5291,9 +5270,9 @@ const sweeps = (
 };
 
 const inView = (box: Box): boolean =>
-  box.left < innerWidth &&
+  box.left < WIN.innerWidth &&
   box.right > 0 &&
-  box.top < innerHeight &&
+  box.top < WIN.innerHeight &&
   box.bottom > 0;
 
 type Column = Pick<Box, "left" | "right">;
@@ -5342,7 +5321,7 @@ const reaches = (
     );
   }
 
-  const text = shift(boxOf(rect), scrollX, scrollY);
+  const text = shift(boxOf(rect), WIN.scrollX, WIN.scrollY);
 
   if (pin.cut !== undefined && !crossed(pin.cut, text)) {
     return false;
@@ -5396,8 +5375,8 @@ const reachOf = (
   page: readonly [number, number],
   pinned: boolean
 ): Reach => ({
-  dx: (pinned ? 0 : scrollX) + (scroller?.scrollLeft ?? 0),
-  dy: (pinned ? 0 : scrollY) + (scroller?.scrollTop ?? 0),
+  dx: (pinned ? 0 : WIN.scrollX) + (scroller?.scrollLeft ?? 0),
+  dy: (pinned ? 0 : WIN.scrollY) + (scroller?.scrollTop ?? 0),
   rx: page[0] + (scroller ? scroller.scrollWidth - scroller.clientWidth : 0),
   ry: page[1] + (scroller ? scroller.scrollHeight - scroller.clientHeight : 0),
 });
@@ -5563,7 +5542,7 @@ const UPRIGHT = "horizontal-tb";
 
 const sideways = (ctx: RuleContext): boolean =>
   extentOf(ctx)[0] > 0 &&
-  (scrollX < 0 ||
+  (WIN.scrollX < 0 ||
     [DOC.documentElement(document), DOC.body(document)].some((el) => {
       const style = el === null ? null : getComputedStyle(el);
 
@@ -5630,7 +5609,7 @@ const opensBehind = (ctx: RuleContext): boolean =>
     indexOf(ctx).pinned.some(({ below: under, el, fixed }) => {
       const rect = el.getBoundingClientRect();
 
-      if (!under || !fixed || !fillsView(rect, ctx)) {
+      if (!under || !fixed || !fillsView(rect)) {
         return false;
       }
 
@@ -5708,8 +5687,8 @@ const CROWD = 200;
 
 const slipsBy = (box: Box, rest: Box | null): boolean =>
   rest !== null &&
-  (box.right - box.left < innerWidth - SLACK ||
-    box.bottom - box.top < innerHeight - SLACK) &&
+  (box.right - box.left < WIN.innerWidth - SLACK ||
+    box.bottom - box.top < WIN.innerHeight - SLACK) &&
   !meets(box, rest);
 
 const bare = (
@@ -6119,20 +6098,20 @@ const trackOf = (
     bottom:
       track.bottom -
       pullOf(marginBottom) +
-      scrollY +
+      WIN.scrollY +
       Math.max(...boxes.map((box) => box.bottom - own.bottom)),
     left:
       Math.min(aside.left, own.left) +
-      scrollX +
+      WIN.scrollX +
       Math.min(...boxes.map((box) => box.left - own.left)),
     right:
       Math.max(aside.right, own.right) +
-      scrollX +
+      WIN.scrollX +
       Math.max(...boxes.map((box) => box.right - own.right)),
     top:
       track.top +
       pullOf(marginTop) +
-      scrollY +
+      WIN.scrollY +
       Math.min(...boxes.map((box) => box.top - own.top)),
   };
 };
@@ -6295,7 +6274,7 @@ const screenedFrom = (
 
 const unscrolled = (el: Element, text: DOMRect): Box | null => {
   let free = freeOf("", getComputedStyle(el));
-  let [x, y] = [scrollX, scrollY];
+  let [x, y] = [WIN.scrollX, WIN.scrollY];
 
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     const s = getComputedStyle(at);
@@ -6741,7 +6720,10 @@ const pageSides = (): { left: number; right: number } | null => {
   const html = DOC.documentElement(document);
 
   return cutAcross(html)
-    ? { left: -scrollX, right: DOC.view(document).clientWidth - scrollX }
+    ? {
+        left: -WIN.scrollX,
+        right: DOC.view(document).clientWidth - WIN.scrollX,
+      }
     : null;
 };
 
@@ -6811,9 +6793,9 @@ const SCROLLBAR = 40;
 const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   const html = DOC.documentElement(document);
   const { clientWidth } = DOC.view(document);
-  const zoomedOut = innerWidth - clientWidth > SCROLLBAR;
-  const view = zoomedOut ? innerWidth : clientWidth;
-  const end = fixed ? view : clientWidth - scrollX;
+  const zoomedOut = WIN.innerWidth - clientWidth > SCROLLBAR;
+  const view = zoomedOut ? WIN.innerWidth : clientWidth;
+  const end = fixed ? view : clientWidth - WIN.scrollX;
 
   return (
     rect.left >= end &&
@@ -6826,7 +6808,7 @@ const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
 };
 
 const sunkSheet = (el: Element, rect: DOMRect): boolean => {
-  const end = Math.max(innerHeight, DOC.view(document).clientHeight);
+  const end = Math.max(WIN.innerHeight, DOC.view(document).clientHeight);
 
   if (rect.top < end) {
     return false;
@@ -6857,9 +6839,9 @@ const offPage = (
   fixed: boolean,
   sticky: Element | null
 ): boolean =>
-  rect.right + (fixed ? 0 : scrollX) <= 0 ||
-  rect.bottom + (fixed ? 0 : scrollY) <= 0 ||
-  (!fixed && aboveStop(sticky, rect, { ...PAGE_STOP, moved: scrollY }));
+  rect.right + (fixed ? 0 : WIN.scrollX) <= 0 ||
+  rect.bottom + (fixed ? 0 : WIN.scrollY) <= 0 ||
+  (!fixed && aboveStop(sticky, rect, { ...PAGE_STOP, moved: WIN.scrollY }));
 
 const onScreen = (rect: DOMRect): boolean => {
   const { clientHeight, clientWidth } = DOC.view(document);
@@ -6999,8 +6981,8 @@ const layersAt = (
   const index = indexOf(ctx);
   const now = el.getBoundingClientRect();
   const passed = new DOMRect(
-    rest.left - scrollX,
-    rest.top - scrollY,
+    rest.left - WIN.scrollX,
+    rest.top - WIN.scrollY,
     rest.width,
     rest.height
   );
@@ -7031,11 +7013,7 @@ const pagePainters = (ctx: RuleContext): readonly Layer[] =>
 const SPOTLIGHT =
   /^(?<color>\S+\([^)]*\)) (?:-?[\d.]+px ){3}(?<spread>[\d.]+)px$/u;
 
-const spotlights = (
-  el: Element,
-  s: CSSStyleDeclaration,
-  ctx: RuleContext
-): boolean => {
+const spotlights = (el: Element, s: CSSStyleDeclaration): boolean => {
   const r = el.getBoundingClientRect();
 
   return s.boxShadow.split(SHADOW_SPLIT).some((part) => {
@@ -7048,8 +7026,8 @@ const spotlights = (
       alpha < 1 &&
       r.left - spread <= 0 &&
       r.top - spread <= 0 &&
-      r.right + spread >= ctx.win.innerWidth &&
-      r.bottom + spread >= ctx.win.innerHeight &&
+      r.right + spread >= WIN.innerWidth &&
+      r.bottom + spread >= WIN.innerHeight &&
       checkVisibilityOf(el, SHOWN)
     );
   });
@@ -7079,7 +7057,7 @@ const meetsSpan = (
 ): boolean =>
   Math.max(low, start - SLACK) <= Math.min(high, end - span + SLACK);
 
-const fillsAnywhere = (box: Box, pin: Element, ctx: RuleContext): boolean => {
+const fillsAnywhere = (box: Box, pin: Element): boolean => {
   const { overflowX, overflowY } = getComputedStyle(pin);
   const { left, top } = pin.getBoundingClientRect();
   const x = left + pin.clientLeft;
@@ -7099,12 +7077,11 @@ const fillsAnywhere = (box: Box, pin: Element, ctx: RuleContext): boolean => {
 
   const wide = [box.left + x, box.right + x] as const;
   const tall = [box.top + y, box.bottom + y] as const;
-  const { innerHeight, innerWidth } = ctx.win;
 
   return (
-    (meetsSpan(wide, across, innerWidth) ||
-      meetsSpan(wide, [-across[1], -across[0]], innerWidth)) &&
-    meetsSpan(tall, down, innerHeight)
+    (meetsSpan(wide, across, WIN.innerWidth) ||
+      meetsSpan(wide, [-across[1], -across[0]], WIN.innerWidth)) &&
+    meetsSpan(tall, down, WIN.innerHeight)
   );
 };
 
@@ -7115,11 +7092,11 @@ const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
     .some(
       ({ box, el, style }) =>
         (pin.full &&
-          fillsAnywhere(box, pin.el, ctx) &&
+          fillsAnywhere(box, pin.el) &&
           ((dims(el, style) && strengthOf(flatParentOf(el) ?? el) >= SHADE) ||
             (dimsFore(el, ctx) && strengthOf(el) >= SHADE)) &&
-          !cutUpTo(el, pin.el, ctx)) ||
-        spotlights(el, style, ctx)
+          !cutUpTo(el, pin.el)) ||
+        spotlights(el, style)
     );
 
 const MAX_CROWDS = 1000;
@@ -7282,7 +7259,7 @@ const hidesAll = (style: CSSStyleDeclaration, tag: string): boolean =>
     MEDIA.has(tag));
 
 const headOver = ({ el, low }: Glaze): number =>
-  low ? el.getBoundingClientRect().top + scrollY : 0;
+  low ? el.getBoundingClientRect().top + WIN.scrollY : 0;
 
 const floorsOf = (veil: Glaze, ctx: RuleContext): readonly Element[] =>
   veil.fore === null && getComputedStyle(veil.el).position === "absolute"
@@ -7409,12 +7386,12 @@ const staysWhole = (veil: Glaze, ctx: RuleContext): boolean =>
   (coversPage(shownPart(veil.el), ctx, headOver(veil)) &&
     !shapedAbove(veil.el));
 
-const showsWhole = ({ el, full }: Pinned, ctx: RuleContext): boolean =>
-  !full || (coversView(shownPart(el), ctx) && !shapedAbove(el));
+const showsWhole = ({ el, full }: Pinned): boolean =>
+  !full || (coversView(shownPart(el)) && !shapedAbove(el));
 
 const PAGE_VIEWS = 2;
 
-const backsPage = (pin: Element, ctx: RuleContext): boolean => {
+const backsPage = (pin: Element): boolean => {
   if (
     !getComputedStyle(pin).zIndex.startsWith("-") ||
     flatClosestOf(pin, DIALOGS) !== null
@@ -7442,7 +7419,7 @@ const backsPage = (pin: Element, ctx: RuleContext): boolean => {
 
   return (
     width >= DOC.view(document).clientWidth - SLACK &&
-    height >= ctx.win.innerHeight * PAGE_VIEWS &&
+    height >= WIN.innerHeight * PAGE_VIEWS &&
     ![...host.querySelectorAll(DIALOGS)].some(opens)
   );
 };
@@ -7482,11 +7459,7 @@ const pageLocked = (): boolean => {
 
 const MAX_ROUND = 24;
 
-const hidesView = (
-  { el, fixed, full }: Pinned,
-  inset: number,
-  ctx: RuleContext
-): boolean =>
+const hidesView = ({ el, fixed, full }: Pinned, inset: number): boolean =>
   fixed &&
   full &&
   sealedBy(
@@ -7495,8 +7468,8 @@ const hidesView = (
     new DOMRect(
       inset,
       inset,
-      ctx.win.innerWidth - inset * 2,
-      ctx.win.innerHeight - inset * 2
+      WIN.innerWidth - inset * 2,
+      WIN.innerHeight - inset * 2
     )
   );
 
@@ -7504,13 +7477,13 @@ const sheetsOver = (ctx: RuleContext): readonly Element[] =>
   ctx.pass("cover:sheets", () =>
     pageLocked()
       ? indexOf(ctx).pinned.flatMap((pin) =>
-          hidesView(pin, SLACK, ctx) && showsWhole(pin, ctx) ? [pin.el] : []
+          hidesView(pin, SLACK) && showsWhole(pin) ? [pin.el] : []
         )
       : []
   );
 
-const hidesPage = (pin: Pinned, ctx: RuleContext): boolean =>
-  hidesView(pin, MAX_ROUND, ctx) &&
+const hidesPage = (pin: Pinned): boolean =>
+  hidesView(pin, MAX_ROUND) &&
   !pageLocked() &&
   !upTo(pin.el, null).some((at) => playingOn(at).some(scrubbed));
 
@@ -7523,11 +7496,11 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
       .filter(
         (pin) =>
           (pin.veil ||
-            ((hidesPage(pin, ctx) || dimsInside(pin, index, ctx)) &&
+            ((hidesPage(pin) || dimsInside(pin, index, ctx)) &&
               !glazes.some(({ el }) => holdsFlat(pin.el, el)))) &&
-          showsWhole(pin, ctx) &&
+          showsWhole(pin) &&
           !keepsRoom(pin.el) &&
-          !backsPage(pin.el, ctx)
+          !backsPage(pin.el)
       )
       .map(({ el }): Glaze => ({ by: el, el, fore: null, low: false }));
 
@@ -7550,10 +7523,10 @@ const alike = (one: readonly Element[], other: readonly Element[]): boolean =>
 const veilsOf = (index: Index): Element[] =>
   index.pinned.flatMap((pin) => (pin.full ? [pin.el] : []));
 
-const stillVeils = (el: Element, ctx: RuleContext): boolean =>
+const stillVeils = (el: Element): boolean =>
   el.isConnected &&
   checkVisibilityOf(el, SHOWN) &&
-  fillsView(el.getBoundingClientRect(), ctx);
+  fillsView(el.getBoundingClientRect());
 
 const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   const { index } = boxOfPass(ctx);
@@ -7561,8 +7534,8 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
 
   if (index === null) {
     const gone =
-      before.full.some((el) => !stillVeils(el, ctx)) ||
-      before.dim.some((el) => backsPage(el, ctx));
+      before.full.some((el) => !stillVeils(el)) ||
+      before.dim.some((el) => backsPage(el));
 
     if (gone) {
       VEILS.set(ctx, NO_VEILS);
@@ -7636,14 +7609,12 @@ const stopsTaps = (el: Element, ctx: RuleContext): boolean => {
     (s.pointerEvents !== "none" &&
       s.visibility === "visible" &&
       wholeShape(s) &&
-      coversView(el.getBoundingClientRect(), ctx)) ||
+      coversView(el.getBoundingClientRect())) ||
     (mayHavePseudos(el, ctx) &&
       PSEUDOS.some((pseudo) => {
         const p = getComputedStyle(el, pseudo);
 
-        return (
-          p.pointerEvents !== "none" && wholeShape(p) && dimsAs(el, p, ctx)
-        );
+        return p.pointerEvents !== "none" && wholeShape(p) && dimsAs(el, p);
       }))
   );
 };
@@ -7654,15 +7625,10 @@ const holdsPaint = (s: CSSStyleDeclaration): boolean =>
   PAINT_HELD.test(s.contain) ||
   s.contentVisibility === "auto";
 
-const showsView = (
-  el: Element,
-  s: CSSStyleDeclaration,
-  ctx: RuleContext
-): boolean =>
-  !holdsPaint(s) ||
-  (roundsLittle(s) && coversView(el.getBoundingClientRect(), ctx));
+const showsView = (el: Element, s: CSSStyleDeclaration): boolean =>
+  !holdsPaint(s) || (roundsLittle(s) && coversView(el.getBoundingClientRect()));
 
-const heldOpen = (layer: Element, ctx: RuleContext): boolean => {
+const heldOpen = (layer: Element): boolean => {
   if (matchesOf(layer, TOP_LAYER)) {
     return true;
   }
@@ -7674,7 +7640,7 @@ const heldOpen = (layer: Element, ctx: RuleContext): boolean => {
   const pinned = PSEUDOS.some((pseudo) => {
     const p = getComputedStyle(layer, pseudo);
 
-    return p.position === "fixed" && dimsAs(layer, p, ctx);
+    return p.position === "fixed" && dimsAs(layer, p);
   });
   let free = pinned ? "fixed" : freeOf("", getComputedStyle(layer));
 
@@ -7687,7 +7653,7 @@ const heldOpen = (layer: Element, ctx: RuleContext): boolean => {
       free = freeOf(left, s);
 
       return (
-        !clipsTaps(s) && (roots.has(at) || left !== "" || showsView(at, s, ctx))
+        !clipsTaps(s) && (roots.has(at) || left !== "" || showsView(at, s))
       );
     });
 };
@@ -7703,9 +7669,9 @@ const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
         upTo(el, layer).every((at) => {
           const s = getComputedStyle(at);
 
-          return !clipsTaps(s) && (at === el || showsView(at, s, ctx));
+          return !clipsTaps(s) && (at === el || showsView(at, s));
         })
-    ) && heldOpen(layer, ctx)
+    ) && heldOpen(layer)
   );
 };
 
@@ -7775,7 +7741,7 @@ const clearPath = (
 
   const across = unstuckAcross(root)
     ? 0
-    : Math.max(0, DOC.page(document).scrollWidth - query.ctx.win.innerWidth);
+    : Math.max(0, DOC.page(document).scrollWidth - WIN.innerWidth);
 
   const clear = (top: number, height: number, own: boolean): boolean => {
     const box = inIsland(
@@ -7871,7 +7837,7 @@ const sweptBy = (
   }
 
   const fixed = outer === null && pin?.fixed === true;
-  const scroll = DOC.page(document).scrollHeight - innerHeight;
+  const scroll = DOC.page(document).scrollHeight - WIN.innerHeight;
 
   return {
     ...box,
@@ -7905,7 +7871,7 @@ const scrolledBy = (outer: Element | null): { x: number; y: number } | null => {
     node = flatParentOf(node);
   }
 
-  return { x: x + scrollX, y: y + scrollY };
+  return { x: x + WIN.scrollX, y: y + WIN.scrollY };
 };
 
 const restRect = (
@@ -7945,7 +7911,7 @@ const stickyRest = (pin: Pinned, outer: Element | null): number | null => {
 
   if (
     !unstuckAcross(pin.el) &&
-    (scrollX !== 0 || (outer !== null && outer.scrollLeft !== 0))
+    (WIN.scrollX !== 0 || (outer !== null && outer.scrollLeft !== 0))
   ) {
     return null;
   }
@@ -8050,7 +8016,12 @@ const homeRect = (el: Element, ctx: RuleContext): DOMRect => {
     return rect;
   }
 
-  return new DOMRect(left + scrollX, top + scrollY, rect.width, rect.height);
+  return new DOMRect(
+    left + WIN.scrollX,
+    top + WIN.scrollY,
+    rect.width,
+    rect.height
+  );
 };
 
 type Resting = {
@@ -8247,7 +8218,7 @@ const barAt = (
   const inset = rect.top - root.getBoundingClientRect().top;
 
   return {
-    at: new DOMRect(left + scrollX, rest.top + scrollY, width, height),
+    at: new DOMRect(left + WIN.scrollX, rest.top + WIN.scrollY, width, height),
     stuck: new DOMRect(left, leadingNumber(top) + inset, width, height),
   };
 };

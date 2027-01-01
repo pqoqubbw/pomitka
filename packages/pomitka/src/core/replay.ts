@@ -158,6 +158,7 @@ import { scalesPaint, wakeOnSwell } from "./swelling";
 import { SVG_NS, HTML_NS } from "./text";
 import { ownLinear, planeOf } from "./tilt";
 import { withoutUnderlines } from "./underline";
+import { WIN } from "./win";
 
 type Point = { x: number; y: number };
 
@@ -1794,8 +1795,8 @@ const slipOf = (chain: readonly Element[]): Point => {
   const body: Element | null = DOC.body(document);
   const mirror =
     body !== null &&
-    body.scrollTop === window.scrollY &&
-    body.scrollLeft === window.scrollX;
+    body.scrollTop === WIN.scrollY &&
+    body.scrollLeft === WIN.scrollX;
   const slip = { x: 0, y: 0 };
 
   for (const el of chain.toReversed()) {
@@ -1810,8 +1811,8 @@ const slipOf = (chain: readonly Element[]): Point => {
   }
 
   return {
-    x: slip.x + spare(window.scrollX),
-    y: slip.y + spare(window.scrollY),
+    x: slip.x + spare(WIN.scrollX),
+    y: slip.y + spare(WIN.scrollY),
   };
 };
 
@@ -4152,8 +4153,8 @@ const railed = (
   const from = left + widthOf(style, "left") * by.x + APART;
   const to = right - widthOf(style, "right") * by.x - APART;
 
-  const start = scene.area.left + scrollX;
-  const end = scene.area.right + scrollX;
+  const start = scene.area.left + WIN.scrollX;
+  const end = scene.area.right + WIN.scrollX;
 
   return (
     (!turned && start >= from && end <= to) ||
@@ -4238,8 +4239,8 @@ const parkedClear = (
     !meets(
       grown(box, REACH),
       new DOMRect(
-        scene.area.left + window.scrollX,
-        scene.area.top + window.scrollY,
+        scene.area.left + WIN.scrollX,
+        scene.area.top + WIN.scrollY,
         scene.area.width,
         scene.area.height
       )
@@ -4831,10 +4832,15 @@ const thinLine = (
 const middleOf = ({ height, left, top, width }: DOMRect): DOMRect =>
   new DOMRect(left, top + height / 4, width, height / 2);
 
+const SIDE_WIDTHS = [
+  "borderTopWidth",
+  "borderRightWidth",
+  "borderBottomWidth",
+  "borderLeftWidth",
+] as const;
+
 const unframed = (style: CSSStyleDeclaration): boolean =>
-  [style.borderTopWidth, style.borderBottomWidth].every(
-    (width) => leadingNumber(width) === 0
-  );
+  SIDE_WIDTHS.every((side) => leadingNumber(style[side]) === 0);
 
 const strikesOut = (
   scene: Scene,
@@ -4842,14 +4848,14 @@ const strikesOut = (
   { last, style }: { last: boolean; style: CSSStyleDeclaration }
 ): boolean => {
   const whole = pseudoBox(blockOf(el, "absolute"), style);
-  const stripe = unframed(style) ? stripeAcross(style, whole.height) : null;
+  const stripe = unframed(style) ? stripeAcross(style, whole) : null;
   const box =
     stripe === null
       ? whole
       : new DOMRect(whole.x, whole.y + stripe.top, whole.width, stripe.height);
 
   if (
-    !thinLine(scene, el, style, box.height) ||
+    !thinLine(scene, el, style, stripe?.thick ?? box.height) ||
     (group && !scene.inChain.has(el)) ||
     !foreAbove(el, { last, style }, scene.el)
   ) {
@@ -11270,7 +11276,7 @@ const docked = (
 
 const sidelong = (html: Element): boolean =>
   html.scrollWidth > html.clientWidth &&
-  (window.scrollX < 0 ||
+  (WIN.scrollX < 0 ||
     [html, DOC.body(document)].some((el) => {
       const style = el === null ? null : getComputedStyle(el);
 
@@ -11287,8 +11293,8 @@ const sweepOf = (reach: Box, slip: Point, free: boolean): Box | null => {
     return null;
   }
 
-  const x = reach.left - slip.x + window.scrollX;
-  const y = reach.top - slip.y + window.scrollY;
+  const x = reach.left - slip.x + WIN.scrollX;
+  const y = reach.top - slip.y + WIN.scrollY;
   const left = Math.max(
     0,
     Math.floor(onGrid(x - Math.max(0, html.scrollWidth - html.clientWidth)))
@@ -11382,7 +11388,7 @@ const sceneOf = (
     return null;
   }
 
-  const rise = { x: window.scrollX, y: window.scrollY };
+  const rise = { x: WIN.scrollX, y: WIN.scrollY };
   const { reach, rim } = docked(
     hemOf(glass, win, { frame, slip }),
     frame === null ? originOf({ pin, rise, slip }) : null

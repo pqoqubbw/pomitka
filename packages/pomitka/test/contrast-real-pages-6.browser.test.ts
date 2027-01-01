@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { WIN } from "../src/core/win";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
@@ -246,7 +247,7 @@ describe("contrast on real pages, part six", () => {
     const counts: number[] = [];
 
     for (const width of [document.documentElement.clientWidth, 1280]) {
-      vi.spyOn(window, "innerWidth", "get").mockReturnValue(width);
+      vi.spyOn(WIN, "innerWidth", "get").mockReturnValue(width);
       document.body.innerHTML = bar;
       engine = await audit("aa", [contrast]);
       await settle(engine);

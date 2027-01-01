@@ -232,4 +232,5 @@ const filterGrowth = (source: string): number => {
   );
 };
 
-export { filterGrowth };
+export type { Tag };
+export { filterGrowth, tagsIn };

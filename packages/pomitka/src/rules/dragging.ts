@@ -2,6 +2,7 @@ import { describe } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { indexed } from "../core/native";
 import { code, note } from "../core/sheet";
+import { WIN } from "../core/win";
 import { settle, wait } from "../live/keyboard";
 import type {
   CardCopy,
@@ -47,7 +48,7 @@ const MOVE_WORDS =
 const placeOf = (el: Element): Spot => {
   const rect = el.getBoundingClientRect();
 
-  return { el, x: rect.left + scrollX, y: rect.top + scrollY };
+  return { el, x: rect.left + WIN.scrollX, y: rect.top + WIN.scrollY };
 };
 
 const chainOf = (target: Element): Spot[] => {

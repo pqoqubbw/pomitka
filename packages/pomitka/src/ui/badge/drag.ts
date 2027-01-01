@@ -1,3 +1,4 @@
+import { WIN } from "../../core/win";
 import { createChart } from "../chart";
 import { DRAG_SLOP, DRAG_SLOP_TOUCH, EASE } from "../metrics";
 import type { Corner } from "../shell/types";
@@ -59,8 +60,8 @@ const createDrag = (options: DragOptions): Drag => {
     return aimOf(
       { x: box.left + box.width / 2, y: box.top + box.height / 2 },
       velocityOf(samples, now),
-      innerWidth,
-      innerHeight
+      WIN.innerWidth,
+      WIN.innerHeight
     );
   };
 

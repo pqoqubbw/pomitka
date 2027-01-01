@@ -112,13 +112,37 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       why: "WCAG 4.1.2 via ACT 6cfa84: the flat tree puts a focusable button inside aria-hidden",
     },
     {
-      expect: { "#h >>> #a": "any" },
+      expect: { "#h >>> #a": "certain" },
       html: host(`<button id="a">Go</button>`).replace(
         '<div id="h">',
         '<div id="h" aria-hidden="true">'
       ),
       name: "button in the shadow root of an aria-hidden host",
-      why: "WCAG 4.1.2 via ACT 6cfa84; at least review since certain turns into review in shadow roots",
+      why: "WCAG 4.1.2 via ACT 6cfa84: every browser puts the button in the tab order and hides it from assistive technology",
+    },
+    {
+      expect: { "#a": "none", "#h >>> #b": "none" },
+      html: host(
+        `<div aria-hidden="true"><button id="b">Go</button><slot></slot></div>`,
+        `<button id="a">Stop</button>`
+      ).replace('<div id="h">', '<div id="h" tabindex="-1">'),
+      name: "buttons in and under a host with a negative tabindex",
+      why: "HTML: a host with a negative tabindex takes its shadow tree and its slotted content out of sequential focus navigation; Tab passes both buttons in Chromium, Firefox and WebKit",
+    },
+    {
+      expect: { "#h >>> #a": "certain" },
+      html: `<div tabindex="-1">${host(`<div aria-hidden="true"><button id="a">Go</button></div>`)}</div>`,
+      name: "button in a shadow root below a plain box with a negative tabindex",
+      why: "a negative tabindex on an element that is not a host leaves the elements inside it in the tab order",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: host(`<button id="a">Go</button>`).replace(
+        '<div id="h">',
+        '<div id="h" aria-hidden="true" data-base-ui-inert>'
+      ),
+      name: "button in a component that an open popup hides",
+      why: "the popup library marks the host, and it keeps focus inside the popup",
     },
   ],
   "image-alt": [

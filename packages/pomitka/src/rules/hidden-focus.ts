@@ -7,7 +7,14 @@ import {
   isRendered,
   clipsAll,
 } from "../core/dom";
-import { closestOf, hasAttrOf, matchesOf } from "../core/el";
+import {
+  attrOf,
+  closestOf,
+  flatClosestOf,
+  flatParentOf,
+  hasAttrOf,
+  matchesOf,
+} from "../core/el";
 import { indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import {
@@ -18,6 +25,7 @@ import {
   matchesModal,
   modalOver,
 } from "../core/modal";
+import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -75,12 +83,26 @@ const takesNoSpace = (el: Element): boolean => {
 const handsFocusOn = (el: Element): boolean =>
   matchesOf(el, FOCUS_GUARDS) && (isGuard(el) || takesNoSpace(el));
 
-const leaks = (el: Element): boolean =>
+const passedOver = (el: Element, ctx: RuleContext): boolean => {
+  for (let at = flatParentOf(el); at !== null; at = flatParentOf(at)) {
+    if (
+      leadingNumber(attrOf(at, "tabindex") ?? "") < 0 &&
+      ctx.shadowRootOf(at) !== null
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const leaks = (el: Element, ctx: RuleContext): boolean =>
   isAriaHidden(el) &&
   takesFocus(el) &&
   !isInert(el) &&
-  closestOf(el, HIDDEN_BY_POPUP) === null &&
-  !handsFocusOn(el);
+  flatClosestOf(el, HIDDEN_BY_POPUP) === null &&
+  !handsFocusOn(el) &&
+  !passedOver(el, ctx);
 
 const hiddenBehind = (modal: Element, ctx: RuleContext): readonly Element[] =>
   indexIn("hidden-focus:behind", modal, () =>
@@ -88,7 +110,7 @@ const hiddenBehind = (modal: Element, ctx: RuleContext): readonly Element[] =>
       (el) =>
         !ctx.isOwn(el) &&
         ctx.audits?.(el) !== false &&
-        leaks(el) &&
+        leaks(el, ctx) &&
         modalOver(el, ctx) === modal &&
         isRendered(el)
     )
@@ -118,7 +140,7 @@ const modalFinding = (
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (!leaks(el)) {
+  if (!leaks(el, ctx)) {
     closesUp(el, ctx);
 
     return null;
@@ -266,6 +288,7 @@ const hiddenFocus: Rule = {
     id: "hidden-focus",
     label: "hidden focus",
     level: "a",
+    shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
     title: "focusable element is hidden from screen readers",
