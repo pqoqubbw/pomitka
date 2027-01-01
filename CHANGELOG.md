@@ -480,6 +480,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `aria-ref` no longer asks about `aria-controls` on a button with `aria-haspopup` while its popup is closed, since many pages add the popup to the page only when it opens.
 - Text faded by `opacity` to just above the contrast threshold, such as 4.52:1, passes without a question.
 - Text below a sticky column no longer gets a question when both sit in a wrapper with `overflow: auto` that is taller than the window and has nothing to scroll.
+- Icon contrast asks about an icon that is clear on one end of a gradient and lost on the other. A dark icon on a button that runs from white to dark got no finding before.
 
 ## 0.0.4 (2026-12-26)
 

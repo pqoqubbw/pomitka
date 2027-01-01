@@ -1215,6 +1215,15 @@ const ICONS: readonly EdgeCase[] = [
     why: "the order of the shapes does not change what is seen",
   },
   {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "background:#fff linear-gradient(90deg,#fff,#222)",
+      '<svg width="24" height="24" viewBox="0 0 24 24"><path fill="#2b2b2b" d="M2 7h10v10H2z"/><path fill="#161616" d="M12 7h10v10H12z"/></svg>'
+    ),
+    name: "two dark colors on a button whose gradient runs from white to dark",
+    why: "the right part of the sign meets a dark part of the gradient",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",
@@ -1263,6 +1272,14 @@ const ICONS: readonly EdgeCase[] = [
     ),
     name: "icon on a button whose gradient runs from dark to white",
     why: "the icon is clear on one end and gone on the other",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#2b2b2b;background-image:linear-gradient(90deg,#fff,#222)"
+    ),
+    name: "dark icon on a button whose gradient runs from white to dark",
+    why: "the icon is clear on the page color and on one end, and gone on the other",
   },
   {
     expect: { "#t": "none" },
