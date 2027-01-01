@@ -403,6 +403,22 @@ describe("review rules, batch D", () => {
     expect(issue && positiveTabindex.value?.(issue)).toBe("tabindex 1");
   });
 
+  it("leaves the page behind an open modal out of the tab order", async () => {
+    document.body.innerHTML =
+      '<a href="#x">home</a><dialog aria-label="Plan"><button tabindex="1">first</button></dialog>';
+
+    document.querySelector("dialog")?.showModal();
+
+    const instance = createPomitka({ rules: [positiveTabindex] });
+
+    await instance.settled();
+
+    const found = instance.issues().length;
+
+    instance.destroy();
+    expect(found).toBe(0);
+  });
+
   it("drops the question once the positive tabindex is gone", async () => {
     document.body.innerHTML =
       '<a href="#x">home</a><button tabindex="1">first</button>';

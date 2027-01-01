@@ -1991,6 +1991,24 @@ const TARGET: readonly EdgeCase[] = [
     name: "a see-through tooltip above a small button",
     why: "nobody sees where the tooltip is, and it does not cover the button",
   },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px}.x>*{position:relative;z-index:0;width:16px;height:16px;padding:0;border:0;background:#048}.x>*>*{position:absolute;inset:-14px;z-index:-1}</style><div class="x"><button id="a" aria-label="up"><i></i></button><button id="b" aria-label="down"></button></div>',
+    name: "a glow behind a small button",
+    why: "a layer behind the button may lie under its neighbors, so it does not count as a larger target",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px}.x>*{position:relative;z-index:0;width:16px;height:16px;padding:0;border:0;background:#048}.x>*>*{position:absolute;inset:-14px;}</style><div class="x"><div id="a" role="button" tabindex="0" aria-label="up"><a href="#more" aria-label="more"></a></div><button id="b" aria-label="down"></button></div>',
+    name: "a larger link inside a small button",
+    why: "the inner link takes the clicks for itself",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="display:flex;flex-direction:column;align-items:start;margin:40px 8px;font:8px/10px sans-serif"><a id="a" href="#1" style="height:10px;width:200px"><svg role="img" aria-label="new" width="12" height="30" style="background:#048"></svg>Winter sale</a><a id="b" href="#2" style="margin-top:2px;height:10px;width:200px">Summer sale</a></div>',
+    name: "a tall narrow icon in a low link",
+    why: "neither the icon nor the line holds a 24px square",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [
@@ -2206,6 +2224,18 @@ const POSITIVE: readonly EdgeCase[] = [
     html: '<div contenteditable="true" aria-label="note">text</div><button id="a" tabindex="1">send</button>',
     name: "positive value after an editable box",
     why: "an editable box is a tab stop without a tabindex",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<a href="#x" inert>home</a><button id="a" tabindex="1">first</button>',
+    name: "positive value after an inert link",
+    why: "tab does not stop at the inert link",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<map name="plan"><area shape="default" href="#a" alt="hall"></map><button id="a" tabindex="1">first</button>',
+    name: "positive value after a map no image uses",
+    why: "an area takes focus only through an image that is shown",
   },
   {
     expect: { "#a": "review", "#b": "none" },
