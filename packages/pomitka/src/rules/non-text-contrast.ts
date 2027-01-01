@@ -2927,15 +2927,31 @@ const paintsPlain = (node: Element, branch: Element): boolean => {
   return true;
 };
 
+const coatless = ({
+  backgroundColor,
+  backgroundImage,
+  boxShadow,
+}: CSSStyleDeclaration): boolean =>
+  backgroundImage === "none" &&
+  boxShadow === "none" &&
+  parseColor(backgroundColor)?.rgba.a === 0;
+
 const paintsNone = (el: Element, branch: Element): boolean => {
   for (
-    let up = flatParentOf(el);
+    let up: Element | null = el;
     up !== null && holdsFlat(branch, up);
     up = flatParentOf(up)
   ) {
-    const { backgroundColor } = getComputedStyle(up);
+    const at = up;
 
-    if (parseColor(backgroundColor)?.rgba.a !== 0) {
+    if (
+      !coatless(getComputedStyle(at)) ||
+      !PSEUDOS.every((name) => {
+        const style = getComputedStyle(at, name);
+
+        return style.content === "none" || coatless(style);
+      })
+    ) {
       return false;
     }
   }

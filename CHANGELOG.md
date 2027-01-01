@@ -470,6 +470,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Icon contrast no longer fails a clear icon in a see-through header or bar over a section of another color. It took the section for the page background, so a white icon on a dark section could be reported as white on light gray.
 - Icon contrast no longer measures an icon character that is transparent, has no size or is pushed out of its button, such as a hidden `×` under a drawn cross.
 - Icon contrast keeps its answer for a see-through fixed button, such as a "back to top" button, while sections with the same background scroll under it.
+- Text in a sticky or fixed bar keeps its contrast answer while a script slides a background photo on scroll.
 
 ## 0.0.4 (2026-12-26)
 

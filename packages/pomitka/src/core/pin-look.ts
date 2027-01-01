@@ -23,6 +23,7 @@ type Part = {
   left: number;
   own: boolean;
   paint: number;
+  place: string;
   right: number;
   top: number;
 };
@@ -117,7 +118,6 @@ const pinHolder = (el: Element): Element | null =>
 const coatOf = (style: CSSStyleDeclaration): string[] => [
   style.backgroundColor,
   style.backgroundImage,
-  style.backgroundPosition,
   style.backgroundSize,
   style.borderColor,
   style.borderWidth,
@@ -142,6 +142,7 @@ const sideOf = (el: Element, name: string): string[] => {
     : [
         ...coatOf(style),
         ...veilOf(style),
+        style.backgroundPosition,
         style.content,
         style.display,
         style.opacity,
@@ -251,6 +252,7 @@ const partOf = ({ box, el, text }: Layer, ctx: RuleContext): Part => {
     alpha,
     el: new WeakRef(el),
     own: ownLayer(el),
+    place: getComputedStyle(el).backgroundPosition,
     paint: text ? signed(paint, signOf(inkOf(getComputedStyle(el)))) : paint,
   };
 };
@@ -275,6 +277,7 @@ const ownPart = (el: Element): Part => {
     left,
     own: true,
     paint: 0,
+    place: "",
     right,
     top,
   };
@@ -331,6 +334,7 @@ const alike = (
   places: readonly (typeof PLACES)[number][]
 ): boolean =>
   past.paint === part.paint &&
+  (past.place === part.place || (places !== PLACES && !part.own)) &&
   (places !== PLACES || Math.abs(past.alpha - part.alpha) < FAINT_STEP) &&
   places.every((place) => Math.abs(past[place] - part[place]) <= 1);
 

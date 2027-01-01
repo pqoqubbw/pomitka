@@ -6,6 +6,7 @@ import { OUT_OF_FLOW } from "./keywords";
 import { leadingNumber, pixelsOf } from "./number";
 import { steadyBox } from "./tilt";
 import { WIN } from "./win";
+import { zoomOf } from "./zoom";
 
 type Seated = "in" | "out" | "unsure";
 
@@ -47,7 +48,7 @@ const frameFor = (el: Element, position: string): Frame | null => {
     const fixed = position === "fixed";
 
     return {
-      by: 1,
+      by: zoomOf(el),
       x: fixed ? 0 : -WIN.scrollX,
       y: fixed ? 0 : -WIN.scrollY,
     };
@@ -148,12 +149,34 @@ const seatedIn = (glyph: DOMRect, box: DOMRect): Seated => {
     : "unsure";
 };
 
+const shrunk = (style: CSSStyleDeclaration): boolean => {
+  const { m11, m12, m21, m22 } = shapeOf(style, 0, 0);
+
+  return (
+    Math.hypot(m11, m12) < EVEN ||
+    Math.hypot(m21, m22) < EVEN ||
+    (style.overflow !== "visible" &&
+      (leadingNumber(style.width) === 0 || leadingNumber(style.height) === 0))
+  );
+};
+
+const pushed = (
+  style: CSSStyleDeclaration,
+  { height, width }: DOMRect
+): boolean =>
+  !OUT_OF_FLOW.has(style.position) &&
+  (Math.abs(pixelsOf(style.marginLeft) - pixelsOf(style.marginRight)) * 2 >=
+    width ||
+    Math.abs(pixelsOf(style.marginTop) - pixelsOf(style.marginBottom)) * 2 >=
+      height);
+
 const seatedPseudo = (el: Element, style: CSSStyleDeclaration): Seated => {
   const box = el.getBoundingClientRect();
 
   if (
     leadingNumber(style.fontSize) === 0 ||
-    Math.abs(pixelsOf(style.textIndent)) >= Math.max(box.width, 1)
+    Math.abs(pixelsOf(style.textIndent)) >= Math.max(box.width, 1) ||
+    shrunk(style)
   ) {
     return "out";
   }
@@ -161,7 +184,7 @@ const seatedPseudo = (el: Element, style: CSSStyleDeclaration): Seated => {
   const size = sizeIn(style);
   const center = centerOf(el, style, size);
 
-  if (center === null) {
+  if (center === null || style.clipPath !== "none" || pushed(style, box)) {
     return "unsure";
   }
 

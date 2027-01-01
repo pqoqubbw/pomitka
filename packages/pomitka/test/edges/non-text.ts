@@ -144,6 +144,13 @@ const SEATS = [
   ["direction:rtl;position:relative", "position:absolute;right:8px;top:8px"],
 ] as const;
 
+const HIDDEN_SEATS = [
+  "transform:scale(0)",
+  "scale:0",
+  "width:0;overflow:hidden",
+  "height:0;overflow:hidden",
+] as const;
+
 const ICON_BUTTON = [
   "display:inline-flex",
   "align-items:center",
@@ -1236,6 +1243,35 @@ const ICONS: readonly EdgeCase[] = [
       .join("")}`,
     name: "hidden × in a button that draws its icon in a pseudo-element",
     why: "nobody sees the character, and the black cross is 21:1",
+  },
+  {
+    expect: {
+      ...Object.fromEntries(
+        HIDDEN_SEATS.map((_, at) => [`#gone-${at}`, "none"])
+      ),
+      "#cut": "review",
+      "#pushed": "review",
+      "#small": "certain",
+    },
+    html: `<style>.seat{display:block;width:40px;height:40px;padding:0;border:0;background:#fff;font:24px/1 Arial;color:#bbb}.seat::before{content:"›"}#cut::before{display:block;clip-path:inset(100%)}#pushed::before{margin-left:60px}#small::before{position:absolute}</style>${HIDDEN_SEATS.map(
+      (style, at) =>
+        `<style>#gone-${at}::before{display:block;${style}}</style><button type="button" id="gone-${at}" class="seat" aria-label="Next"></button>`
+    ).join(
+      ""
+    )}<button type="button" id="cut" class="seat" aria-label="Next"></button><button type="button" id="pushed" class="seat" aria-label="Next" style="white-space:nowrap;text-align:left"></button><div style="zoom:.5"><div style="height:200px"></div><button type="button" id="small" class="seat" aria-label="Next"></button></div>`,
+    name: "› in ::before that is scaled away, cut, pushed out or zoomed",
+    why: "a sign that is not drawn has no color, and zoom moves the sign with its button",
+  },
+  {
+    expect: { "#a": "review", "#b": "none", "#c": "review" },
+    html: page(
+      `<style>.row{position:relative;height:60px}.row>div{position:absolute;inset:0;background:rgb(179,179,179)}.row button{position:relative;width:40px;height:40px;padding:0;border:0;background:none;font:24px/1 Arial;color:#fff}.row span{position:relative;display:block;width:40px}.row span::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.3)}</style>
+      <div class="row"><div></div><button type="button" id="a" aria-label="Close" style="background:rgba(0,0,0,.3)">×</button></div>
+      <div class="row"><div></div><span style="background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3))"><button type="button" id="b" aria-label="Close">×</button></span></div>
+      <div class="row"><div></div><span><button type="button" id="c" aria-label="Close">×</button></span></div>`
+    ),
+    name: "white × under a see-through shade on a section as gray as the shade on the page",
+    why: "the shade over the gray section gives 4.1:1, not the 2.1:1 over the white page",
   },
   {
     expect: { "#t": "certain" },

@@ -271,6 +271,11 @@ const hero = (ink: string, fades: boolean, page = "#234"): string =>
 
 const drift = (): void => {
   const at = document.querySelector<HTMLElement>("#hero");
+  const photo = document.querySelector<HTMLElement>("#photo");
+
+  if (photo) {
+    photo.style.backgroundPositionY = `${50 - window.scrollY / 15}%`;
+  }
 
   if (at) {
     at.style.transform = `translateY(${window.scrollY * 0.4}px)`;
@@ -310,6 +315,23 @@ describe("pinned text over a hero that a script moves on scroll", () => {
     }
 
     expect(new Set(seen)).toStrictEqual(new Set([rest]));
+  });
+
+  it("keeps one verdict while a script slides the photo behind them", async () => {
+    document.body.innerHTML = `<div style="position: sticky; top: 0; z-index: 9"><nav style="position: absolute; inset: 16px 20px auto; height: 60px; background: rgba(255, 255, 255, 0.8); backdrop-filter: saturate(2) blur(30px)">${words("#fff", "display: inline-block; padding: 6px; background: linear-gradient(310deg, #1995d3, #53bceb)")}</nav></div>
+      <div id="photo" style="position: relative; height: 600px; background: url(${photoOf("#fff")}) 50% 50% / cover"><span style="position: absolute; inset: 0; opacity: 0.8; background: linear-gradient(310deg, #2152ff, #21d4fd)"></span></div>${LONG}`;
+
+    window.addEventListener("scroll", drift);
+    engine = await audit("aa", [contrast]);
+
+    const seen = [await verdict(engine)];
+
+    for (const top of [10, 200, 0]) {
+      await scrolledTo(top);
+      seen.push(await verdict(engine));
+    }
+
+    expect(new Set(seen)).toStrictEqual(new Set(["certain"]));
   });
 
   it("asks when the check starts on a scrolled page", async () => {
