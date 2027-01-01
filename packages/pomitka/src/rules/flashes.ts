@@ -8,12 +8,15 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { Rgba } from "../core/color";
+import { freed, freeOf } from "../core/cover";
 import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
 import { checkVisibilityOf, parentOf } from "../core/el";
 import { reachOfPseudo, sizeOfPseudo } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
 import { indexed } from "../core/native";
+import { leadingNumber } from "../core/number";
+import { isolates } from "../core/order";
 import { note } from "../core/sheet";
 import { WIN } from "../core/win";
 import type {
@@ -45,6 +48,7 @@ type Flash = {
   analysis: Analysis;
   area: number;
   field: number;
+  measured: boolean;
   where: string;
 };
 
@@ -669,31 +673,93 @@ const drawn = (style: CSSStyleDeclaration): boolean =>
   style.content !== "none" &&
   style.content !== "normal";
 
-const areaOf = (el: Element, pseudo: string | null): DOMRect => {
-  const rect = el.getBoundingClientRect();
+const MEASURE_REASON =
+  "couldn't measure the brightness change, because text, images or filters set its colors";
 
-  if (pseudo === null) {
-    return rect;
+const SIZE_REASON =
+  "couldn't measure how large the flashing text of the pseudo-element is";
+
+const GLYPH_WIDTH = 1.2;
+
+const GLYPH_HEIGHT = 1.5;
+
+const QUOTES = 2;
+
+const mostOf = (host: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+  const size = leadingNumber(style.fontSize);
+  const wide = ["paddingLeft", "paddingRight"] as const;
+  const tall = ["paddingTop", "paddingBottom"] as const;
+  const letters = Math.max(style.content.length - QUOTES, 0);
+  let width =
+    letters * (size * GLYPH_WIDTH + (leadingNumber(style.letterSpacing) || 0));
+  let height = size * GLYPH_HEIGHT;
+
+  for (const side of wide) {
+    width += leadingNumber(style[side]);
   }
 
+  for (const side of tall) {
+    height += leadingNumber(style[side]);
+  }
+
+  return new DOMRect(
+    host.left,
+    host.top,
+    Math.min(width, host.width),
+    height * Math.max(1, Math.ceil(width / Math.max(host.width, 1)))
+  );
+};
+
+type Spot = { box: DOMRect; measured: boolean; style: CSSStyleDeclaration };
+
+const spotOf = (el: Element, pseudo: string | null): Spot => {
+  const rect = el.getBoundingClientRect();
   const style = getComputedStyle(el, pseudo);
 
+  if (pseudo === null) {
+    return { box: rect, measured: true, style };
+  }
+
   if (style.position === "absolute" || style.position === "fixed") {
-    return reachOfPseudo(el, style.position, style);
+    return {
+      box: reachOfPseudo(el, style.position, style),
+      measured: true,
+      style,
+    };
   }
 
   const [width, height] = sizeOfPseudo(style);
 
-  return new DOMRect(rect.left, rect.top, width || 0, height || 0);
+  return Number.isNaN(width + height)
+    ? { box: mostOf(rect, style), measured: false, style }
+    : {
+        box: new DOMRect(rect.left, rect.top, width, height),
+        measured: true,
+        style,
+      };
 };
 
-const clipBox = (el: Element, pseudo: string | null): DOMRect | null => {
-  let { left, top, right, bottom } = areaOf(el, pseudo);
+const clipBox = (
+  el: Element,
+  pseudo: string | null,
+  { box, style: own }: Spot
+): DOMRect | null => {
+  let { left, top, right, bottom } = box;
   let wide = WIN.innerWidth;
   let tall = WIN.innerHeight;
+  let free = freeOf("", own);
 
   for (let node = under(el, pseudo); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
+
+    free = freed(free, style);
+
+    if (free !== "") {
+      free = freeOf(free, style);
+      continue;
+    }
+
+    free = freeOf(free, style);
 
     if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
       wide = Math.min(wide, node.clientWidth);
@@ -716,6 +782,43 @@ const clipBox = (el: Element, pseudo: string | null): DOMRect | null => {
         Math.min(bottom - top, tall)
       )
     : null;
+};
+
+const sunkBy = (
+  host: Element,
+  { box, style }: Spot
+): "clear" | "hidden" | "partly" => {
+  let seen: "clear" | "partly" = "clear";
+
+  if (style.position === "static" || !style.zIndex.startsWith("-")) {
+    return seen;
+  }
+
+  for (
+    let node: Element | null = host;
+    node && node !== DOC.body(document) && !isolates(node);
+    node = parentOf(node)
+  ) {
+    const { backgroundColor, backgroundImage } = getComputedStyle(node);
+    const alpha = parseColor(backgroundColor)?.rgba.a ?? 0;
+    const rect = node.getBoundingClientRect();
+
+    if (
+      alpha === 1 &&
+      rect.left <= box.left &&
+      rect.top <= box.top &&
+      rect.right >= box.right &&
+      rect.bottom >= box.bottom
+    ) {
+      return "hidden";
+    }
+
+    if (alpha > 0 || backgroundImage !== "none") {
+      seen = "partly";
+    }
+  }
+
+  return seen;
 };
 
 const fieldShare = (box: DOMRect): number =>
@@ -799,16 +902,19 @@ const flashOf = (
     return null;
   }
 
-  const box = clipBox(target, pseudo);
+  const spot = spotOf(target, pseudo);
+  const box = clipBox(target, pseudo, spot);
+  const sunk = pseudo === null ? "clear" : sunkBy(target, spot);
 
-  if (!box) {
+  if (!box || sunk === "hidden") {
     return null;
   }
 
   return {
-    analysis,
+    analysis: sunk === "partly" ? { ...analysis, exact: false } : analysis,
     area: Math.round(box.width * box.height),
     field: fieldShare(box),
+    measured: spot.measured,
     where: `${describe(target)}${pseudo ?? ""}`,
   };
 };
@@ -830,18 +936,31 @@ const findingOf = (flash: Flash, ctx: LiveContext): Finding | null => {
   };
   const sc = large ? {} : ({ level: "aaa", wcag: "2.3.2" } as const);
 
-  if (!analysis.exact) {
+  if (!analysis.exact || (large && !flash.measured)) {
     return {
       ...sc,
       data,
-      reason:
-        "couldn't measure the brightness change, because text, images or filters set its colors",
+      reason: analysis.exact ? SIZE_REASON : MEASURE_REASON,
       rule: RULE_ID,
       tier: "review",
     };
   }
 
   return { ...sc, data, rule: RULE_ID, tier: "certain" };
+};
+
+const outranks = (flash: Flash, other: Flash | undefined): boolean => {
+  if (other === undefined) {
+    return true;
+  }
+
+  const large = Number(flash.field > FIELD_AREA);
+  const bigger = large - Number(other.field > FIELD_AREA);
+  const surer =
+    Number(flash.analysis.exact && flash.measured) -
+    Number(other.analysis.exact && other.measured);
+
+  return (bigger || surer || flash.area - other.area) > 0;
 };
 
 const watch = (ctx: LiveContext): (() => void) => {
@@ -916,7 +1035,6 @@ const watch = (ctx: LiveContext): (() => void) => {
 
       if (
         target === null ||
-        found.has(target) ||
         animation.playState !== "running" ||
         "transitionProperty" in animation ||
         ctx.isOwn(target) ||
@@ -930,7 +1048,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         ? flashOf(analysis, target, effect.pseudoElement)
         : null;
 
-      if (flash) {
+      if (flash && outranks(flash, found.get(target))) {
         found.set(target, flash);
       }
     }
@@ -1138,11 +1256,18 @@ const evidence = (issue: Issue): Evidence => ({
   pairs: [
     ["element", String(issue.data?.where)],
     ["rate", `${issue.data?.rate} flashes a second`],
-    ["visible area", `${issue.data?.area} px²`],
+    [
+      "visible area",
+      `${issue.reason === SIZE_REASON ? "up to " : ""}${issue.data?.area} px²`,
+    ],
   ],
 });
 
 const lineOf = (issue: Issue): string => {
+  if (issue.reason === SIZE_REASON) {
+    return "Its flashing area can't be measured";
+  }
+
   if (issue.tier === "review") {
     return "Its brightness change can't be measured";
   }

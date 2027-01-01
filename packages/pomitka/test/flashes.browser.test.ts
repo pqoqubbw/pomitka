@@ -392,8 +392,28 @@ describe("live flash check", () => {
         #none::after { content: none; inset: 0; background: #fff }
         #clear { opacity: 0 }
         #clear::after { inset: 0; background: #fff }
+        #two::before { content: ""; position: absolute; width: 10px; height: 10px; background: #fff; animation: blink 0.2s infinite }
+        #two::after { inset: 0; background: #fff }
+        #word::after { content: "WARNING"; position: static; font: 80px/300px Arial; background: #fff }
+        #tag::after { content: "REC"; position: static; font: 12px/20px Arial; background: #fff }
+        #sunk::after { inset: 0; z-index: -1; background: #fff }
+        #free { position: static; width: 0; height: 0; overflow: hidden }
+        #free::after { position: fixed; inset: 0; background: #fff }
       </style>
-      ${["full", "same", "dot", "cut", "photo", "none", "clear"]
+      ${[
+        "full",
+        "same",
+        "dot",
+        "cut",
+        "photo",
+        "none",
+        "clear",
+        "two",
+        "word",
+        "tag",
+        "sunk",
+        "free",
+      ]
         .map((id) => `<div id="${id}" class="host"></div>`)
         .join("")}
     `);
@@ -401,8 +421,11 @@ describe("live flash check", () => {
     await expect
       .poll(() => findings(current), POLL)
       .toStrictEqual([
+        "free:certain:2.3.1:general",
         "full:certain:2.3.1:general",
         "photo:review:2.3.1:general",
+        "two:certain:2.3.1:general",
+        "word:review:2.3.1:general",
       ]);
   });
 

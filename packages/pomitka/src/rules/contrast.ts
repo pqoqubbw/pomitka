@@ -7583,6 +7583,37 @@ const seatOf = (
     : { box, line: null };
 };
 
+const runOf = (
+  node: Element,
+  seat: DOMRect | null,
+  text: DOMRect,
+  style: CSSStyleDeclaration
+): { box: DOMRect | null; text: DOMRect } => {
+  if (
+    seat === null ||
+    style.display !== "inline" ||
+    style.backgroundImage.includes("url(") ||
+    style.getPropertyValue("box-decoration-break") === "clone" ||
+    style.getPropertyValue("-webkit-box-decoration-break") === "clone"
+  ) {
+    return { box: seat, text };
+  }
+
+  const parts = [...node.getClientRects()];
+  let width = 0;
+
+  for (const part of parts) {
+    width += part.width;
+  }
+
+  return parts.length > 1
+    ? {
+        box: new DOMRect(seat.left, seat.top, width, seat.height),
+        text: new DOMRect(seat.left, text.top, width, text.height),
+      }
+    : { box: seat, text };
+};
+
 const NOTHING: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
 const laysUnder = (
@@ -7623,7 +7654,8 @@ const hullOf = (
       : placeOf(node, ctx),
     style
   );
-  const hull = hullAt(style, box, sweptText(chain, node, text, ctx), ctx, line);
+  const run = runOf(node, box, sweptText(chain, node, text, ctx), style);
+  const hull = hullAt(style, run.box, run.text, ctx, line);
 
   return hull !== null && leaves(chain, node, text, ctx)
     ? [...hull, NOTHING]

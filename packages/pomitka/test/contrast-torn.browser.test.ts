@@ -43,7 +43,17 @@ describe("contrast of inline text whose background breaks over several lines", (
     [
       "words that stay clear of the white end of the box",
       `color: #fff; padding-right: 150px; background: linear-gradient(90deg, #111 310px, #fff 0)`,
-      "",
+      measured(""),
+    ],
+    [
+      "words whose box turns dark a fixed length along the joined lines",
+      "color: #111; background: linear-gradient(90deg, #fff 150px, #111 0)",
+      ASKED,
+    ],
+    [
+      "words whose box ends its pale strip a fixed length along the joined lines",
+      "color: #111; background: linear-gradient(#fff, #fff) 0 0 / 150px 100% no-repeat #111",
+      ASKED,
     ],
     [
       "words whose box is drawn again on each line",

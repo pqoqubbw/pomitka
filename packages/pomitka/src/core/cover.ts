@@ -896,9 +896,6 @@ const pageAsleep = (): boolean => {
   return body !== null && getComputedStyle(body).pointerEvents === "none";
 };
 
-const dimsIdle = (s: CSSStyleDeclaration): boolean =>
-  s.position === "fixed" && s.mixBlendMode === "normal" && pageAsleep();
-
 const shadeTones = (s: CSSStyleDeclaration): readonly Rgba[] => {
   if (s.backgroundImage.includes("-gradient(")) {
     return stopTones(s.backgroundImage) ?? [];
@@ -965,13 +962,21 @@ const lookOf = (el: Element, full: boolean): Look => {
     : "whole";
 };
 
+const alphaOf = (s: CSSStyleDeclaration): number =>
+  (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
+
+const dimsIdle = (s: CSSStyleDeclaration): boolean =>
+  s.position === "fixed" &&
+  s.mixBlendMode === "normal" &&
+  (alphaOf(s) >= SHADE || shadesAll(s)) &&
+  pageAsleep();
+
 const sheer = (s: CSSStyleDeclaration): boolean => {
   if (!fillsBox(s)) {
     return false;
   }
 
-  const alpha =
-    (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
+  const alpha = alphaOf(s);
 
   return (
     (alpha >= (blocksClicks(s) ? TRACE : FAINT) && alpha < 1) || shadesAll(s)
