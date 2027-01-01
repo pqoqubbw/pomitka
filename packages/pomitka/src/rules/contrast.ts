@@ -20223,6 +20223,10 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
 
   LAST.unlaid = section;
 
+  if (section.getRootNode() instanceof ShadowRoot) {
+    wakeOnShown(section, el, ctx);
+  }
+
   try {
     if (ownFloor(el, rect, section, ctx)) {
       GROWN.now = { rect, section, text: el };

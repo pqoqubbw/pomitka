@@ -2179,18 +2179,28 @@ const drawnToScale = (el: Element): boolean => {
   );
 };
 
+const marksWords = (s: CSSStyleDeclaration): boolean =>
+  (s.textDecorationLine !== "none" &&
+    !(
+      s.textDecorationThickness === "auto" &&
+      s.textUnderlineOffset === "auto" &&
+      s.textUnderlinePosition === "auto"
+    )) ||
+  (s.textEmphasisStyle ?? "none") !== "none";
+
 const LINE_PARTS = ["::first-letter", "::first-line"] as const;
 
 const inkedPlainly = (el: Element, s: CSSStyleDeclaration): boolean => {
-  if (
-    leadingNumber(s.webkitTextStrokeWidth) > 0 ||
-    (s.textDecorationLine !== "none" && s.textUnderlineOffset !== "auto")
-  ) {
+  if (leadingNumber(s.webkitTextStrokeWidth) > 0) {
     return false;
   }
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const style = getComputedStyle(at);
+
+    if (marksWords(style)) {
+      return false;
+    }
 
     for (const part of LINE_PARTS) {
       const { textShadow } = getComputedStyle(at, part);

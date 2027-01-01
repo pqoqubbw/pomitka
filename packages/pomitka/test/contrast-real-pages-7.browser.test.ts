@@ -94,6 +94,14 @@ const CASES: Record<string, string> = {
   "a line over words drawn after the words before it": lines(UNSURE, {
     css: '.first::after { content: "more"; margin-right: -60px; color: #000; }',
   }),
+  "a line over the thick underline of the words before it": lines(UNSURE, {
+    css: ".first { text-decoration: underline 20px #000; }",
+    own: FAILS,
+  }),
+  "a line over words with emphasis marks below": lines(UNSURE, {
+    css: ".first { text-emphasis: filled circle #000; text-emphasis-position: under right; }",
+    own: `${FAILS} data-expect-webkit="contrast:review"`,
+  }),
   "a line over a shadow that a box stretches down": `<div style="transform: scaleY(6); transform-origin: 0 0">${lines(UNSURE, { shadow: "#000 0 20px 0" })}</div>`,
   "a line over the shadow of a first letter": lines(UNSURE, {
     css: "p::first-letter { text-shadow: #000 0 40px 0; }",
@@ -110,6 +118,8 @@ const CASES: Record<string, string> = {
   "tomato-a.co.jp: a broken page picture paints nothing": `${pagePicture("url(/__pomitka/no-such-picture.png) no-repeat")}
     <p style="${TYPE}; color: #999" ${DRAWN}>Our policy on privacy</p>
     <p style="${TYPE}; color: #111" ${UNREAD}>We keep your data safe</p>`,
+  "a page picture from a host that gives no answer": `${pagePicture("url(https://pictures.invalid/page.png) no-repeat")}
+    <p style="${TYPE}; color: #999" ${UNSURE}>Our policy on privacy</p>`,
   "a broken page picture over a dark fill": `${pagePicture("#000 url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(UNSURE)}`,
   "a dark page picture that loads": `${pagePicture(`url("${BLACK}") 0 0 / 100% 100%`)}
@@ -165,6 +175,35 @@ describe("contrast on real pages, part seven", () => {
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("gives each text of a section in a shadow root its own answer once it is laid out", async () => {
+    document.body.innerHTML = '<div style="height: 20000px"></div><div></div>';
+
+    const root = document.body.lastElementChild?.attachShadow({ mode: "open" });
+
+    if (root === undefined) {
+      throw new Error("no shadow root");
+    }
+
+    root.innerHTML = `<section style="${LAZY}"><div style="height: 300px"></div><p style="color: #999">One</p><p style="color: #999">Two</p></section>`;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const reasons = (): (string | undefined)[] =>
+      [...(engine?.issues.values() ?? [])].map(({ reason }) => reason);
+
+    const [before, ...more] = reasons();
+
+    expect(more).toStrictEqual([]);
+
+    scrollTo(0, 20_000);
+    await frame();
+    await frame();
+    await settle(engine);
+
+    expect(reasons()).toHaveLength(2);
+    expect(reasons()).not.toContain(before);
   });
 
   it("asks about text over a picture whose blob is gone", async () => {
