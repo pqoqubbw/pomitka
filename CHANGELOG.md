@@ -443,6 +443,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Contrast no longer waits for the top of the page to judge a text on the solid background of its own fixed layer. A button there switched between a failure and a question while the page scrolled.
 - Contrast no longer takes a background picture for missing when the page revoked its `blob:` address after drawing it. Text over such a picture could get a failure that was not there.
 - Contrast forgets the answer for a text in a fixed menu once the menu folds up, so it no longer comes back while the page scrolls (shop.vtwonen.nl).
+- Contrast keeps its answers when a page changes a CSS variable on its root, as many sites do for the height of a sticky header. Before, text beside small icons turned into questions after such a change (shop.kind.co.jp).
+- Contrast judges text that runs past the edge of its box on both colors, the one of the box and the one beside it. When both give the same answer there is no question any more (evomag.ro, about 100 on the home page).
+- Contrast counts the shadow of a box under text that runs past the edge of that box. Such text could pass over a dark shadow before.
 
 ## 0.0.4 (2026-12-26)
 

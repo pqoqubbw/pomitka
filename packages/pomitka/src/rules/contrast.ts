@@ -408,6 +408,7 @@ type Layer = {
   look: Look | null;
   style: CSSStyleDeclaration;
   group: string | null;
+  casts: boolean;
   clips: boolean;
   scrolls: boolean;
   contents: boolean;
@@ -1269,6 +1270,7 @@ const layerOf = (
   const layer: Layer = {
     bg: underlaid(own, column),
     blur: contents ? 0 : blurOf(painting.backdrop),
+    casts: visibleShadow(style.boxShadow),
     clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
     flow: flowAt(el, style),
@@ -3929,30 +3931,78 @@ const crossesFill = (
   contains(whole, seen) &&
   !contains(box, seen);
 
+const overhangs = (
+  layer: Layer,
+  { box, seen, whole }: { box: DOMRect; seen: DOMRect; whole: DOMRect }
+): boolean =>
+  box === whole &&
+  !layer.contents &&
+  layer.bg.a > 0 &&
+  layer.image === null &&
+  layer.blur === 0 &&
+  !frosted(layer.style.backdropFilter) &&
+  intersects(box, seen) &&
+  !contains(box, seen);
+
+const halfOver = (
+  layer: Layer,
+  boxes: { box: DOMRect; seen: DOMRect; whole: DOMRect },
+  { carried, text }: { carried: boolean; text: TextBox }
+): boolean =>
+  crossesFill(layer, boxes) ||
+  (text.node !== null && !carried && overhangs(layer, boxes));
+
+const openUpTo = (
+  node: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean =>
+  chain.slice(0, chain.indexOf(node)).every((at) => {
+    const { clips, scrolls } = readLayer(at, ctx);
+
+    return !clips && !scrolls;
+  });
+
+const piecesPast = (
+  box: DOMRect,
+  { bottom, height, left, right, top, width }: DOMRect
+): DOMRect[] => {
+  const low = Math.max(top, box.bottom);
+  const far = Math.max(left, box.right);
+
+  return [
+    new DOMRect(left, top, Math.min(right, box.left) - left, height),
+    new DOMRect(far, top, right - far, height),
+    new DOMRect(left, top, width, Math.min(bottom, box.top) - top),
+    new DOMRect(left, low, width, bottom - low),
+  ].filter((piece) => piece.height > 0 && piece.width > 0);
+};
+
 const castsPast = (
   node: Element,
   { style }: Layer,
-  { box, seen, whole }: { box: DOMRect; seen: DOMRect; whole: DOMRect }
+  { box, seen }: { box: DOMRect; seen: DOMRect }
 ): boolean =>
-  box !== whole &&
-  !contains(box, seen) &&
   visibleShadow(style.boxShadow) &&
-  dropReach(
-    dropsOf(style.boxShadow),
-    box,
-    rectCorners(seen),
-    growthOf(node)
-  ).some((cap) => cap > 0);
+  piecesPast(box, seen).some((piece) =>
+    dropReach(
+      dropsOf(style.boxShadow),
+      box,
+      rectCorners(piece),
+      growthOf(node)
+    ).some((cap) => cap > 0)
+  );
 
 const halfTones = (
   node: Element,
   layer: Layer,
-  crossed: boolean,
+  { crossed, open }: { crossed: boolean; open: boolean },
   boxes: { box: DOMRect; seen: DOMRect; whole: DOMRect }
 ): readonly Rgba[] => {
-  const casts = castsPast(node, layer, boxes)
-    ? shadowTones(layer.style.boxShadow)
-    : [];
+  const casts =
+    (open || boxes.box !== boxes.whole) && castsPast(node, layer, boxes)
+      ? shadowTones(layer.style.boxShadow)
+      : [];
 
   return [
     ...(crossed ? [layer.bg, ...layer.insets.map(({ color }) => color)] : []),
@@ -4093,13 +4143,18 @@ const paintReasons = (
   );
 
   const carried = layer.scrolls && free === "";
-  const crossed = crossesFill(layer, { box, seen, whole });
+  const crossed = halfOver(layer, { box, seen, whole }, { carried, text });
 
   if (crossed || (!layer.contents && !carried && !intersects(box, seen))) {
     return {
       bare: true,
       box,
-      half: halfTones(node, layer, crossed, { box, seen, whole }),
+      half: halfTones(
+        node,
+        layer,
+        { crossed, open: openUpTo(node, chain, ctx) },
+        { box, seen, whole }
+      ),
       reasons: glassOver(node, layer, { box, seen, whole }, ctx),
       text: seen,
     };
@@ -8803,13 +8858,23 @@ const unlayered = (
   maybe.length === 0 &&
   fills.slice(0, drawn.length).every((list) => list.length === 0);
 
+const addsNothing = ({ color, top }: Maybe): boolean =>
+  top?.startsWith(HALF_SLOT) === true &&
+  color.a === 1 &&
+  (["r", "g", "b"] as const).every(
+    (channel) => Math.abs(color[channel] - BACK_MIX[channel]) < EPSILON
+  );
+
 const isExact = (
   drawn: readonly Element[],
   { ctx, sample, walked }: Judged
 ): boolean =>
   isByte(sample.fg.rgba) &&
   isByte(BACK_MIX) &&
-  unlayered(drawn, walked) &&
+  unlayered(drawn, {
+    ...walked,
+    maybe: walked.maybe.filter((item) => !addsNothing(item)),
+  }) &&
   drawn.every((node, at) =>
     flatLayer(readLayer(node, ctx), provenAt(walked, at))
   );
@@ -8967,7 +9032,11 @@ const passesEverywhere = (
     if (
       layer.veil > 0 ||
       !plainLayer(layer) ||
-      (layer.notched && leavesFill(node, sample.from, ctx))
+      (layer.notched && leavesFill(node, sample.from, ctx)) ||
+      (layer.casts &&
+        textRects(sample.from).some(
+          (rect) => !contains(rectOf(node, ctx), rect)
+        ))
     ) {
       return false;
     }
