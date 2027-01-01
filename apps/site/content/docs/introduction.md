@@ -51,5 +51,5 @@ pomitka never reports a certain finding it isn't sure of. Anything it can't prov
 
 - It doesn't certify a page. Automated checks can't cover every WCAG criterion, so a page with no findings still needs a person to check it.
 - It doesn't judge your wording. Apart from clear cases, such as alt text that is a file name, it can't tell whether a label, heading or alt text says the right thing.
-- It holds back inside shadow roots and some forms. Inside a shadow root, most certain findings become review, except for checks that read only the element's own attributes. The same happens inside a form where a field's `name` or `id` hides a property pomitka reads, such as `<input name="style">`.
+- It holds back inside shadow roots and some forms. Inside a shadow root, most certain findings become review, except for text, placeholder and icon contrast and the checks that read only the element's own attributes. The same happens inside a form where a field's `name` or `id` hides a property pomitka reads, such as `<input name="style">`.
 - The command line needs a Chromium browser: Chrome, Chromium, Edge or Brave, version 123 or newer. In your app, pomitka runs in any current browser.

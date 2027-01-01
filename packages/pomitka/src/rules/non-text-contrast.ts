@@ -34,8 +34,10 @@ import {
   closestOf,
   flatParentOf,
   hasAttrOf,
+  holdsFlat,
   isTextNode,
   matchesOf,
+  namedParentOf,
   nodeAfter,
   parentOf,
 } from "../core/el";
@@ -68,6 +70,7 @@ import {
   SCHEME_REASON,
   WIDE_REASON,
 } from "../core/reasons";
+import { selectIn, flatInside, flatKids, foundAcross } from "../core/roots";
 import { note } from "../core/sheet";
 import { standInOf } from "../core/stand-in";
 import { suggestColor } from "../core/suggest";
@@ -588,7 +591,7 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
     if (found === "descend") {
       washedInside ||= getComputedStyle(el).backgroundImage !== "none";
 
-      for (const child of el.children) {
+      for (const child of flatKids(el, ctx)) {
         queue.push([child, depth + 1]);
       }
     }
@@ -1148,6 +1151,12 @@ const fillsHost = (host: Element, style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const blankPseudo = (style: CSSStyleDeclaration): boolean =>
+  style.opacity === "0" ||
+  (style.content === '""' &&
+    style.outlineStyle === "none" &&
+    !paintsBox(style));
+
 const onlyBefore = (
   host: Element,
   ctx: RuleContext
@@ -1161,7 +1170,8 @@ const onlyBefore = (
 
     return style.content === "none" ||
       style.content === "normal" ||
-      style.display === "none"
+      style.display === "none" ||
+      (pseudo === "::after" && blankPseudo(style))
       ? null
       : style;
   });
@@ -1287,7 +1297,7 @@ const drawsPseudo = (el: Element, ctx: RuleContext): boolean =>
   });
 
 const hidesParts = (el: Element, ctx: RuleContext): boolean => {
-  const parts = [...el.querySelectorAll("*")];
+  const parts = flatInside(el, ctx);
 
   return (
     parts.length > MAX_PARTS ||
@@ -1340,7 +1350,7 @@ const childrenLook = (
   const parts = noParts();
   let count = 0;
 
-  for (const child of el.children) {
+  for (const child of flatKids(el, ctx)) {
     count += 1;
 
     if (count > MAX_CHILDREN) {
@@ -1430,7 +1440,7 @@ const opacityOf = (el: Element, stop: Element | null): number => {
   for (
     let node: Element | null = el;
     node && node !== stop && depth < MAX_DEPTH;
-    node = parentOf(node)
+    node = flatParentOf(node)
   ) {
     opacity *= Number(getComputedStyle(node).opacity);
     depth += 1;
@@ -2012,7 +2022,7 @@ const sameValue = (prop: string, a: string | null, b: string): boolean => {
 };
 
 const restyled = (el: Element, top: Element, ctx: RuleContext): boolean => {
-  const parent = parentOf(top);
+  const parent = flatParentOf(top);
 
   if (parent === null || copyUnsure(el, top, ctx)) {
     return true;
@@ -2223,9 +2233,9 @@ const maskImageOf = (el: Element): string => {
 
 const maskedBetween = (el: Element, stop: Element | null): boolean => {
   for (
-    let node = parentOf(el);
+    let node = flatParentOf(el);
     node !== null && node !== stop;
-    node = parentOf(node)
+    node = flatParentOf(node)
   ) {
     if (maskImageOf(node) !== "none") {
       return true;
@@ -2242,7 +2252,7 @@ const targetOf = (use: Element, ctx: RuleContext): Element | null => {
 
   return target instanceof SVGElement &&
     SPRITE_TOPS.has(tagOf(target)) &&
-    !target.contains(use)
+    !holdsFlat(target, use)
     ? target
     : null;
 };
@@ -2333,7 +2343,7 @@ const ancestry = (el: Element, stop: Element): Element[] => {
   for (
     let node: Element | null = el;
     node !== null && node !== stop && chain.length < MAX_DEPTH;
-    node = parentOf(node)
+    node = flatParentOf(node)
   ) {
     chain.push(node);
   }
@@ -2405,7 +2415,7 @@ const copyInk = (
   );
   const tag = tagOf(shape);
   const mask = maskOf(shape, ctx);
-  const cloned = mask !== null && mask !== "none" && top.contains(mask);
+  const cloned = mask !== null && mask !== "none" && holdsFlat(top, mask);
   const masked =
     mask === null || mask === "none"
       ? null
@@ -2872,6 +2882,8 @@ const sameBackUnder =
       !away &&
       spill === undefined &&
       at === undefined &&
+      STILL_OVERFLOW.has(style.overflowX) &&
+      STILL_OVERFLOW.has(style.overflowY) &&
       linesAside(node, style, el, rect, ctx)
     ) {
       return true;
@@ -2916,7 +2928,7 @@ const OFF_WIDGET = ".disabled, .is-disabled, .ui-state-disabled";
 const WIDGET_DEPTH = 3;
 
 const inOffWidget = (el: Element): boolean => {
-  let node = parentOf(el);
+  let node = namedParentOf(el);
 
   for (let depth = 0; node !== null && depth < WIDGET_DEPTH; depth += 1) {
     if (PAGE_TAGS.has(node.localName)) {
@@ -2927,7 +2939,7 @@ const inOffWidget = (el: Element): boolean => {
       return true;
     }
 
-    node = parentOf(node);
+    node = namedParentOf(node);
   }
 
   return false;
@@ -2941,7 +2953,7 @@ const looksDisabled = (el: Element, toggles: boolean): boolean => {
       return true;
     }
 
-    const parent: Element | null = parentOf(node);
+    const parent: Element | null = namedParentOf(node);
 
     node = parent?.childElementCount === 1 ? parent : null;
   }
@@ -3051,7 +3063,7 @@ const inLogoStrip = (control: Element): boolean => {
     return false;
   }
 
-  let at = flatParentOf(control);
+  let at = namedParentOf(control);
 
   for (let step = 0; at && step < STRIP_DEPTH; step += 1) {
     if (at === DOC.body(document)) {
@@ -3062,7 +3074,7 @@ const inLogoStrip = (control: Element): boolean => {
       return true;
     }
 
-    at = flatParentOf(at);
+    at = namedParentOf(at);
   }
 
   return false;
@@ -3175,7 +3187,7 @@ const shownIn = (
 
     state = alters(style) ? "mixed" : state;
     free ||= style.position === "absolute" || style.position === "fixed";
-    at = parentOf(at);
+    at = flatParentOf(at);
   }
 
   return state;
@@ -3203,9 +3215,9 @@ const faceOver = (
   let where: "over" | "part" | "under" = "over";
 
   for (
-    let at = parentOf(icon);
+    let at = flatParentOf(icon);
     at !== null && at !== control;
-    at = parentOf(at)
+    at = flatParentOf(at)
   ) {
     const holder = at;
 
@@ -3241,15 +3253,16 @@ const paintsBeside = (
 const faceUnder = (
   control: Element,
   icon: Element,
-  rect: DOMRect
+  rect: DOMRect,
+  ctx: RuleContext
 ): Rgba | "unknown" | null => {
   const faces: Element[] = [];
   const mixed = new Set<Element>();
 
-  for (const node of control.querySelectorAll("*")) {
+  for (const node of flatInside(control, ctx)) {
     if (
-      node.contains(icon) ||
-      icon.contains(node) ||
+      holdsFlat(node, icon) ||
+      holdsFlat(icon, node) ||
       isInvisible(node) ||
       !paintsBeside(node, icon, control)
     ) {
@@ -3308,7 +3321,7 @@ const inSocialRow = (control: Element): boolean => {
       return true;
     }
 
-    at = flatParentOf(at);
+    at = namedParentOf(at);
   }
 
   return false;
@@ -3317,9 +3330,16 @@ const inSocialRow = (control: Element): boolean => {
 const spriteOf = (use: Element): Element | null => {
   const href = use.getAttribute("href") ?? use.getAttribute("xlink:href") ?? "";
 
-  return href.startsWith("#") && href.length > 1
-    ? use.ownerDocument.querySelector(`#${CSS.escape(href.slice(1))}`)
-    : null;
+  if (!href.startsWith("#") || href.length < 2) {
+    return null;
+  }
+
+  const root = use.getRootNode();
+  const named = `#${CSS.escape(href.slice(1))}`;
+
+  return root instanceof ShadowRoot
+    ? root.querySelector(named)
+    : use.ownerDocument.querySelector(named);
 };
 
 const strokesOf = (part: Element, depth = 0): number => {
@@ -3379,7 +3399,7 @@ const isWordmark = (control: Element, graphic: Element): boolean => {
 const SLOT_DEPTH = 3;
 
 const inLogoSlot = (control: Element): boolean => {
-  let at = control instanceof HTMLAnchorElement ? flatParentOf(control) : null;
+  let at = control instanceof HTMLAnchorElement ? namedParentOf(control) : null;
 
   for (
     let step = 0;
@@ -3390,7 +3410,7 @@ const inLogoSlot = (control: Element): boolean => {
       return true;
     }
 
-    at = flatParentOf(at);
+    at = namedParentOf(at);
   }
 
   return false;
@@ -3434,10 +3454,11 @@ const behindIcon = (
   control: Element,
   graphic: Graphic,
   rect: DOMRect,
-  { bg, color, fg }: { bg: Rgba; color: Rgba; fg: Rgba }
+  { bg, color, fg }: { bg: Rgba; color: Rgba; fg: Rgba },
+  ctx: RuleContext
 ): "clear" | string[] => {
   const plate = pseudoPlate(graphic);
-  const face = faceUnder(control, graphic.el, rect);
+  const face = faceUnder(control, graphic.el, rect, ctx);
 
   if (face !== null && face !== "unknown" && contrastRatio(fg, face) >= NEED) {
     return "clear";
@@ -3496,7 +3517,7 @@ const isLifted = (el: Element, control: Element): boolean => {
       return true;
     }
 
-    if (at !== control && at.contains(control) && position !== "static") {
+    if (at !== control && holdsFlat(at, control) && position !== "static") {
       return false;
     }
 
@@ -3571,7 +3592,7 @@ const stageOf = (
   return {
     canvas,
     canvases: [canvas],
-    chain: chain.filter((node) => !node.contains(floor.top)),
+    chain: chain.filter((node) => !holdsFlat(node, floor.top)),
     floor,
   };
 };
@@ -3822,7 +3843,7 @@ const iconFinding = (
     return review(REASONS.mark, data);
   }
 
-  const behind = behindIcon(control, graphic, rect, { ...colors, color });
+  const behind = behindIcon(control, graphic, rect, { ...colors, color }, ctx);
 
   if (behind === "clear") {
     return null;
@@ -3877,9 +3898,9 @@ const markFinding = (
   visual: Element,
   ctx: RuleContext
 ): Finding | null => {
-  const svg = visual.querySelector("svg");
+  const svg = flatInside(visual, ctx).find((part) => tagOf(part) === "svg");
 
-  return svg === null
+  return svg === undefined
     ? null
     : iconFinding(owner, visual, { el: svg, pseudo: null }, "mark", ctx);
 };
@@ -3996,10 +4017,10 @@ const worstLook = (
   return worst;
 };
 
-const holdsParts = (visual: Element): boolean => {
+const holdsParts = (visual: Element, ctx: RuleContext): boolean => {
   const box = visual.getBoundingClientRect();
 
-  return [...visual.children].every((child) => {
+  return flatKids(visual, ctx).every((child) => {
     const rect = child.getBoundingClientRect();
 
     return (
@@ -4027,7 +4048,7 @@ const judged = (
     : kind === "box" &&
       (pseudos.depth > 0 ||
         ((pseudos.present || children.present) && look.cues.length > 0)) &&
-      (!children.present || holdsParts(visual))) &&
+      (!children.present || holdsParts(visual, ctx))) &&
   Math.max(pseudos.outer, children.outer) < NEED &&
   Math.max(pseudos.best, children.best) <= NEED - MARGIN &&
   contentOf(visual, ctx).kind === "empty";
@@ -4216,11 +4237,21 @@ const isMixed = (el: Element): boolean =>
   (el instanceof HTMLInputElement && el.indeterminate) ||
   attrOf(el, "aria-checked") === "mixed";
 
-const restFills = (ctx: RuleContext): Map<string, Set<string>> =>
+const everywhere = (
+  what: string,
+  el: Element,
+  ctx: RuleContext
+): readonly Element[] =>
+  foundAcross(`non-text:${what}`, el, ctx, (root) => selectIn(root, what));
+
+const restFills = (
+  within: Element,
+  ctx: RuleContext
+): Map<string, Set<string>> =>
   ctx.pass("non-text:rest-fills", () => {
     const fills = new Map<string, Set<string>>();
 
-    for (const el of DOC.querySelectorAll(document, CHOICES)) {
+    for (const el of everywhere(CHOICES, within, ctx)) {
       if (!isChecked(el) && !isMixed(el) && !isDisabled(el)) {
         addFill(fills, { el, visual: standInOf(el) ?? el }, ctx);
       }
@@ -4235,7 +4266,10 @@ const picksColor = (choice: Choice, ctx: RuleContext): boolean =>
   (["name", "class"] as const).some((by) => {
     const key = fillsKey(choice, by);
 
-    return key !== null && (restFills(ctx).get(key)?.size ?? 0) >= FEWEST[by];
+    return (
+      key !== null &&
+      (restFills(choice.el, ctx).get(key)?.size ?? 0) >= FEWEST[by]
+    );
   });
 
 const faintBox = (
@@ -4317,17 +4351,18 @@ const FRAME_SHARE = 0.75;
 const boxedBeside = (
   visual: Element,
   icon: Element,
-  role: string
+  role: string,
+  ctx: RuleContext
 ): Element[] => {
   const inner = icon.getBoundingClientRect();
 
-  return [...visual.querySelectorAll("*")].filter((at) => {
+  return flatInside(visual, ctx).filter((at) => {
     const box = at.getBoundingClientRect();
     const style = getComputedStyle(at);
 
     return (
-      !at.contains(icon) &&
-      !icon.contains(at) &&
+      !holdsFlat(at, icon) &&
+      !holdsFlat(icon, at) &&
       shapeOf(box, role) !== null &&
       box.width >= inner.width * FRAME_SHARE &&
       box.height >= inner.height * FRAME_SHARE &&
@@ -4372,7 +4407,7 @@ const graphicChoice = (
   const around = boxedBy(visual, graphic.el);
   const boxes =
     unpainted && around.length === 0
-      ? boxedBeside(visual, graphic.el, role)
+      ? boxedBeside(visual, graphic.el, role, ctx)
       : around;
   const looks = looksOf(boxes, ctx);
 
@@ -4399,9 +4434,26 @@ const liesOver = (mark: Element, visual: Element): boolean => {
     .map((at) => getComputedStyle(at));
 
   return (
-    styles.some(({ position }) => position !== "static") &&
-    styles.every(({ zIndex }) => !zIndex.startsWith("-"))
+    styles.some(
+      ({ position, transform }) => position !== "static" || transform !== "none"
+    ) && styles.every(({ zIndex }) => !zIndex.startsWith("-"))
   );
+};
+
+const shellFill = (style: CSSStyleDeclaration): string => {
+  const rim = (side: string): number =>
+    leadingNumber(style.getPropertyValue(`border-${side}-width`));
+  const [first = "", ...others] = SIDES.map(
+    (side) =>
+      `${style.getPropertyValue(`border-${side}-style`)} ${style.getPropertyValue(`border-${side}-color`)}`
+  );
+
+  return style.boxSizing === "border-box" &&
+    rim("left") + rim("right") >= leadingNumber(style.width) &&
+    first.startsWith("solid ") &&
+    others.every((other) => other === first)
+    ? style.borderTopColor
+    : style.backgroundColor;
 };
 
 const shellOf = (
@@ -4427,7 +4479,7 @@ const shellOf = (
     return null;
   }
 
-  const fill = rgbaOf(style.backgroundColor);
+  const fill = rgbaOf(shellFill(style));
 
   return fill?.a === 1 ? fill : null;
 };
@@ -4460,7 +4512,7 @@ const onShell = (
 };
 
 const skinOf = (visual: Element, ctx: RuleContext): Element | null => {
-  const parts = [...visual.querySelectorAll("*")];
+  const parts = flatInside(visual, ctx);
 
   if (parts.length > MAX_PARTS || paintsPseudo(visual)) {
     return null;
@@ -4472,7 +4524,7 @@ const skinOf = (visual: Element, ctx: RuleContext): Element | null => {
 
   if (
     skin === undefined ||
-    others.some((part) => !skin.contains(part)) ||
+    others.some((part) => !holdsFlat(skin, part)) ||
     !(skin instanceof HTMLElement) ||
     skin instanceof HTMLInputElement ||
     skin.isContentEditable ||
@@ -4540,7 +4592,7 @@ const framedWhole = (part: Element, ctx: RuleContext): boolean => {
 const showsShapes = (mark: Element, ctx: RuleContext): boolean => {
   const box = mark.getBoundingClientRect();
 
-  return [...mark.querySelectorAll("*")]
+  return flatInside(mark, ctx)
     .filter(
       (part) => checkVisibilityOf(part) && closestOf(part, UNPAINTED) === null
     )
@@ -4610,15 +4662,19 @@ const tintsAfter = (host: Element, mark: Element): boolean =>
     );
   });
 
-const paintedOver = (mark: Element, visual: Element): boolean => {
+const paintedOver = (
+  mark: Element,
+  visual: Element,
+  ctx: RuleContext
+): boolean => {
   const box = mark.getBoundingClientRect();
 
-  return [visual, ...visual.querySelectorAll("*")].some(
+  return [visual, ...flatInside(visual, ctx)].some(
     (part) =>
-      !mark.contains(part) &&
+      !holdsFlat(mark, part) &&
       !isInvisible(part) &&
       (tintsAfter(part, mark) ||
-        (!part.contains(mark) &&
+        (!holdsFlat(part, mark) &&
           tints(getComputedStyle(part)) &&
           overlaps(part.getBoundingClientRect(), box) &&
           !paintsBefore(part, mark)))
@@ -4645,7 +4701,7 @@ const markClears = (
     top === undefined ||
     top.pseudo !== null ||
     !showsWhole(top.el, visual, ctx) ||
-    paintedOver(top.el, visual) ||
+    paintedOver(top.el, visual, ctx) ||
     graphics.some(
       ({ el, pseudo }) =>
         el !== top.el && (pseudo !== null || !paintsBefore(el, top.el))
@@ -4725,13 +4781,17 @@ const choiceFinding = (
   return boxFinding({ el: owner, visual }, worst, role, ctx);
 };
 
-const labelLiesIn = (input: HTMLInputElement, visual: Element): boolean => {
+const labelLiesIn = (
+  input: HTMLInputElement,
+  visual: Element,
+  ctx: RuleContext
+): boolean => {
   const label = closestOf(input, "label");
   const box = visual.getBoundingClientRect();
 
   return (
     label !== null &&
-    [...label.children].some((part) => {
+    flatKids(label, ctx).some((part) => {
       const rect = part.getBoundingClientRect();
 
       return (
@@ -4755,7 +4815,7 @@ const hiddenInputVisual = (
 
   return visual === null ||
     contentOf(visual, ctx).kind === "text" ||
-    labelLiesIn(input, visual)
+    labelLiesIn(input, visual, ctx)
     ? null
     : visual;
 };
@@ -4834,11 +4894,14 @@ const wordsDrawn = (el: Element, ctx: RuleContext): boolean =>
 
 const SPOT_SIDES = ["left", "right", "top", "bottom"] as const;
 
-const radiosNamed = (ctx: RuleContext): Map<string, HTMLInputElement[]> =>
+const radiosNamed = (
+  within: Element,
+  ctx: RuleContext
+): Map<string, HTMLInputElement[]> =>
   ctx.pass("non-text:radios", () => {
     const named = new Map<string, HTMLInputElement[]>();
 
-    for (const el of DOC.querySelectorAll(document, "input[type=radio]")) {
+    for (const el of everywhere("input[type=radio]", within, ctx)) {
       if (el instanceof HTMLInputElement && el.name !== "") {
         const known = named.get(el.name) ?? [];
 
@@ -4853,8 +4916,8 @@ const radiosNamed = (ctx: RuleContext): Map<string, HTMLInputElement[]> =>
 const sameSpot = (a: DOMRect, b: DOMRect): boolean =>
   SPOT_SIDES.every((side) => Math.abs(a[side] - b[side]) < 1);
 
-const uncutWithin = (visual: Element): boolean =>
-  [visual, ...visual.querySelectorAll("*")].every((part) =>
+const uncutWithin = (visual: Element, ctx: RuleContext): boolean =>
+  [visual, ...flatInside(visual, ctx)].every((part) =>
     uncut(getComputedStyle(part))
   );
 
@@ -4863,7 +4926,7 @@ const sharesSpot = (
   visual: Element,
   ctx: RuleContext
 ): boolean => {
-  const group = radiosNamed(ctx).get(input.name) ?? [];
+  const group = radiosNamed(input, ctx).get(input.name) ?? [];
   const box = visual.getBoundingClientRect();
 
   return group.some((other) => {
@@ -4875,8 +4938,8 @@ const sharesSpot = (
       drawn !== visual &&
       !isInvisible(drawn) &&
       sameSpot(drawn.getBoundingClientRect(), box) &&
-      uncutWithin(drawn) &&
-      (paintsBefore(visual, drawn) || !uncutWithin(visual))
+      uncutWithin(drawn, ctx) &&
+      (paintsBefore(visual, drawn) || !uncutWithin(visual, ctx))
     );
   });
 };
@@ -5000,15 +5063,17 @@ const markedByGroup = (
   const group = groupOf(el, role);
   const rect = el.getBoundingClientRect();
 
-  if (group === null || group.childElementCount > MAX_TABS) {
+  const members = group === null ? [] : flatKids(group, ctx);
+
+  if (group === null || members.length > MAX_TABS) {
     return false;
   }
 
-  for (const node of group.children) {
+  for (const node of members) {
     const box = node.getBoundingClientRect();
 
     if (
-      node.contains(el) ||
+      holdsFlat(node, el) ||
       roleOf(node) === role ||
       isInvisible(node) ||
       !paintsSomething(node) ||
@@ -5033,16 +5098,19 @@ const markedByGroup = (
   return false;
 };
 
-const peerOf = (el: Element, role: string): Element | null => {
+const peerOf = (
+  el: Element,
+  role: string,
+  ctx: RuleContext
+): Element | null => {
   const group = groupOf(el, role);
 
   if (group === null) {
     return null;
   }
 
-  const peers = group.querySelectorAll(
-    role === "button" ? "[aria-pressed]" : `[role="${role}"]`
-  );
+  const mark = role === "button" ? "[aria-pressed]" : `[role="${role}"]`;
+  const peers = flatInside(group, ctx).filter((at) => matchesOf(at, mark));
 
   if (peers.length > MAX_TABS) {
     return null;
@@ -5074,7 +5142,7 @@ const selectedFinding = (
     return null;
   }
 
-  const peer = peerOf(el, role);
+  const peer = peerOf(el, role, ctx);
 
   if (
     peer === null ||
@@ -5122,7 +5190,7 @@ const isSegment = (el: Element, role: string, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const peer = peerOf(el, role);
+  const peer = peerOf(el, role, ctx);
 
   return (
     peer !== null &&
@@ -5277,7 +5345,7 @@ const NOTES: Record<string, string> = {
 const GRADIENT = /gradient\(/u;
 
 const backdropOf = (el: Element): string => {
-  for (let node: Element | null = el; node; node = parentOf(node)) {
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
     const image = getComputedStyle(node).backgroundImage;
 
     if (image !== "none" && image !== "") {
@@ -5450,6 +5518,7 @@ const nonTextContrast: Rule = {
     id: RULE_ID,
     label: "non-text contrast",
     level: "aa",
+    shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
     title: "control or icon contrast is too low",

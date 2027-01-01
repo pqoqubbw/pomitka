@@ -2,7 +2,7 @@ import type { RuleContext } from "../types";
 import { animates } from "./animated";
 import { parseColor } from "./color";
 import { tagOf } from "./dom";
-import { flatParentOf } from "./el";
+import { flatParentOf, holdsFlat } from "./el";
 import { sliceIn } from "./epoch";
 import { PSEUDOS } from "./keywords";
 import { MEDIA, paintsAbove } from "./order";
@@ -238,16 +238,6 @@ const glassesOver = (
   ctx: RuleContext
 ): readonly Element[] => within(groupIn(root, ctx).glasses, box, ctx);
 
-const holdsFlat = (outer: Element, inner: Element): boolean => {
-  for (let at: Element | null = inner; at !== null; at = flatParentOf(at)) {
-    if (at === outer) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
 const sheetsUnder = (
   el: Element,
   root: Element,
@@ -303,7 +293,6 @@ export {
   glassesOver,
   glassy,
   groupAbove,
-  holdsFlat,
   pseudoGlass,
   rootAbove,
   rootsBackdrop,

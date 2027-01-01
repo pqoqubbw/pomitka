@@ -1,7 +1,7 @@
 import { animates } from "./animated";
 import { DOC } from "./doc";
 import { TOP_LAYER, tagOf } from "./dom";
-import { flatParentOf, matchesOf } from "./el";
+import { boxParentOf, flatParentOf, matchesOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { CONTAINED } from "./holds";
 
@@ -196,17 +196,19 @@ const BOXLESS: Readonly<Step> = {
   z: 0,
 };
 
-const stepOf = (at: Element, parent: Element | null): Step =>
+const isItem = (at: Element): boolean => {
+  const parent = boxParentOf(at);
+
+  return parent !== null && ITEM.test(getComputedStyle(parent).display);
+};
+
+const stepOf = (at: Element): Step =>
   indexIn("order:steps", at, () => {
     if (getComputedStyle(at).display === "contents") {
       return BOXLESS;
     }
 
-    const step = stepFrom(
-      getComputedStyle(at),
-      parent !== null && ITEM.test(getComputedStyle(parent).display),
-      flowsInline(at)
-    );
+    const step = stepFrom(getComputedStyle(at), isItem(at), flowsInline(at));
 
     if (OUT.has(getComputedStyle(at).position) && matchesOf(at, TOP_LAYER)) {
       return { ...step, stacks: true, top: true };
@@ -217,12 +219,12 @@ const stepOf = (at: Element, parent: Element | null): Step =>
       : { ...step, stacks: true };
   });
 
-const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;
+const isolates = (el: Element): boolean => stepOf(el).stacks;
 
 const holdsSunk = (el: Element): boolean =>
   isolates(el) && (inGecko() || !flowsInline(el));
 
-const levelOf = (el: Element): number => stepOf(el, flatParentOf(el)).z;
+const levelOf = (el: Element): number => stepOf(el).z;
 
 const readRank = (
   node: Element,
@@ -267,7 +269,7 @@ const readRank = (
 
   for (let at: Element | null = node; at && at !== top;) {
     const parent = flatParentOf(at);
-    const step = stepOf(at, parent);
+    const step = stepOf(at);
 
     if (step.top) {
       return { last: null, layer: TOPMOST, node: at, order: 0, z: 0 };
@@ -589,7 +591,7 @@ const sunkBelow = (
 
   for (let at: Element | null = text; at;) {
     const parent = flatParentOf(at);
-    const step = stepOf(at, parent);
+    const step = stepOf(at);
 
     if (step.stacks) {
       sunk = step.z < 0;

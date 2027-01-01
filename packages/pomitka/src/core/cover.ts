@@ -20,6 +20,7 @@ import {
   closestOf,
   flatClosestOf,
   flatParentOf,
+  holdsFlat,
   isPicture,
   isStubbed,
   matchesOf,
@@ -1568,22 +1569,12 @@ const roves = (el: Element): boolean => {
   return true;
 };
 
-const holdsFlat = (box: Element, el: Element): boolean => {
-  let at: Element | null = el;
-
-  while (at !== null && at !== box) {
-    at = flatParentOf(at);
-  }
-
-  return at === box;
-};
-
 const roversOver = (el: Element, text: Element): readonly Element[] => {
   const rovers: Element[] = [];
 
   for (
     let at: Element | null = el;
-    at !== null && !at.contains(text);
+    at !== null && !holdsFlat(at, text);
     at = flatParentOf(at)
   ) {
     if (roves(at)) {
@@ -2438,7 +2429,7 @@ const stillUpTo = (el: Element, top: Element | null, index: Index): boolean => {
   for (
     let node: Element | null = el;
     node && node !== top;
-    node = parentOf(node)
+    node = flatParentOf(node)
   ) {
     if (moving.has(node)) {
       return false;
@@ -2466,7 +2457,7 @@ const fadedOf = (el: Element | null, index: Index, seen: Seen): boolean => {
     faded =
       ((vanishes(s) || clipsAway(s.clipPath) || clippedAway(s)) &&
         still(el, index)) ||
-      fadedOf(parentOf(el), index, seen);
+      fadedOf(flatParentOf(el), index, seen);
 
     seen.set(el, faded);
   }
@@ -3121,7 +3112,7 @@ const seatOf = (el: Element, island: Island): string => {
 const underRoaming = (el: Element, index: Index): boolean => {
   const roaming = roamingOf(index);
 
-  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     if (roaming.has(at)) {
       return true;
     }
@@ -3200,7 +3191,7 @@ type Rider = { boxes: Box[]; el: Element };
 
 const ridersOf = (roamer: Element, index: Index): readonly Rider[] =>
   index.paints
-    .filter(({ el }) => roamer.contains(el))
+    .filter(({ el }) => holdsFlat(roamer, el))
     .map(({ at, el, painters }) => {
       const { left, top } = roamer.getBoundingClientRect();
       const own = shift(boxOf(el.getBoundingClientRect()), -left, -top);
@@ -3230,8 +3221,8 @@ const tracksOf = (index: Index, ctx: RuleContext): readonly Track[] | null =>
 
 const harmlessNear = (el: Element, other: Element, box: Box, room: Box) =>
   !crossed(box, room) ||
-  el.contains(other) ||
-  (other.contains(el) && contains(box, room));
+  holdsFlat(el, other) ||
+  (holdsFlat(other, el) && contains(box, room));
 
 const aloneAmong = (el: Element, { riders, roamer }: Track): boolean => {
   const { left, top } = roamer.getBoundingClientRect();
@@ -4400,7 +4391,11 @@ const topsOver = (node: Element, ctx: RuleContext): Tops => {
   const line: Element[] = [];
   let tops = NO_TOPS;
 
-  for (let at: Element | null = node; at && at !== html; at = parentOf(at)) {
+  for (
+    let at: Element | null = node;
+    at && at !== html;
+    at = flatParentOf(at)
+  ) {
     const found = known.get(at);
 
     if (found !== undefined) {
@@ -4526,7 +4521,7 @@ const screened = (
 };
 
 const underneath = (pin: Element, el: Element): boolean =>
-  !pin.contains(el) && !paintsAbove(pin, el);
+  !holdsFlat(pin, el) && !paintsAbove(pin, el);
 
 const fenceOf = (target: Element, pin: Element): Element | null => {
   for (
@@ -4658,7 +4653,7 @@ const boxesIn = (
   const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
   const inner = new Set([...(index.bands.get(pin.el)?.values() ?? [])].flat());
   const movers = [...movingOf(index)].filter((target) =>
-    pin.el.contains(target)
+    holdsFlat(pin.el, target)
   );
 
   const held = [...inner]
@@ -4667,7 +4662,7 @@ const boxesIn = (
         !empty(painter.box) &&
         !(painter.shadow && painter.el === pin.el) &&
         (!ghostOf(painter, index, seen) ||
-          movers.some((target) => target.contains(painter.el)))
+          movers.some((target) => holdsFlat(target, painter.el)))
     )
     .map((painter) => ({ box: shift(painter.box, -o.x, -o.y), painter }));
 
@@ -4696,7 +4691,7 @@ const reachIn = (
   let loose = still(pin.el, index) ? null : roomAround(pin);
 
   for (const target of roamingOf(index)) {
-    if (pin.el.contains(target)) {
+    if (holdsFlat(pin.el, target)) {
       const fence = fenceOf(target, pin.el);
       const box =
         fence === null
@@ -5366,7 +5361,7 @@ const innerScroller = (el: Element, pin: Element): Element | null => {
   const body = DOC.body(document);
 
   for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
-    if (at === root || at === body || at.contains(pin)) {
+    if (at === root || at === body || holdsFlat(at, pin)) {
       return null;
     }
 
@@ -5580,7 +5575,7 @@ const sideways = (ctx: RuleContext): boolean =>
 
 const settledIn = (pin: Pinned, index: Index): boolean =>
   still(pin.el, index) &&
-  ![...roamingOf(index)].some((target) => pin.el.contains(target));
+  ![...roamingOf(index)].some((target) => holdsFlat(pin.el, target));
 
 const calm = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
   settledIn(pin, index) &&
@@ -5698,7 +5693,7 @@ const innerPainters = (
 
   if (painters === undefined) {
     painters = [...index.islands].flatMap((island) =>
-      island !== pin && pin.contains(island)
+      island !== pin && holdsFlat(pin, island)
         ? paintersOf(index, island, ctx)
         : []
     );
@@ -5804,7 +5799,7 @@ const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
     return false;
   }
 
-  for (let p: Element | null = painter; p; p = parentOf(p)) {
+  for (let p: Element | null = painter; p; p = flatParentOf(p)) {
     const s = getComputedStyle(p);
 
     if (
@@ -5946,7 +5941,7 @@ const sealedIn = (
     own !== null &&
     near.some(
       (painter) =>
-        (painter.el.contains(el)
+        (holdsFlat(painter.el, el)
           ? stillUpTo(el, painter.el, index) ||
             (cages(painter, el) && still(painter.el, index))
           : still(painter.el, index)) &&
@@ -6247,7 +6242,8 @@ const allOnLid = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
   innerPainters(pin.el, index, ctx).length === 0 &&
   paintersOf(index, pin.el, ctx).every(
     (painter) =>
-      plainPaint(painter) && ridesOnLid(painter.el, (at) => pin.el.contains(at))
+      plainPaint(painter) &&
+      ridesOnLid(painter.el, (at) => holdsFlat(pin.el, at))
   );
 
 const newLids = (): Map<Element, Map<Element, boolean>> => new Map();
@@ -6945,7 +6941,7 @@ const pinnedRoots = (ctx: RuleContext): Element[] =>
 type Layer = { box: Box; el: Element; text: boolean };
 
 const pinsOver = (island: Element, index: Index): boolean =>
-  index.pinned.some(({ el }) => el.contains(island));
+  index.pinned.some(({ el }) => holdsFlat(el, island));
 
 const paintersMeeting = (
   index: Index,
@@ -7528,7 +7524,7 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
         (pin) =>
           (pin.veil ||
             ((hidesPage(pin, ctx) || dimsInside(pin, index, ctx)) &&
-              !glazes.some(({ el }) => pin.el.contains(el)))) &&
+              !glazes.some(({ el }) => holdsFlat(pin.el, el)))) &&
           showsWhole(pin, ctx) &&
           !keepsRoom(pin.el) &&
           !backsPage(pin.el, ctx)
@@ -8028,7 +8024,7 @@ const restOfRoot = (
 ): { rest: DOMRect; root: Element } | null => {
   if (
     root === null ||
-    (root !== el && chain.some((scroller) => root.contains(scroller)))
+    (root !== el && chain.some((scroller) => holdsFlat(root, scroller)))
   ) {
     return null;
   }
@@ -8074,7 +8070,7 @@ const overPinned = (
   el: Element,
   ctx: RuleContext
 ): boolean => {
-  if (root.contains(node)) {
+  if (holdsFlat(root, node)) {
     return paintsOver(node, el);
   }
 
@@ -8107,7 +8103,8 @@ const restingHit = (
   { after, ctx, deepest, glyphs, harmless, kin, onTop, seen }: Resting
 ): boolean => {
   const place = inIsland(resting, deepest, ctx);
-  const inner = (node: Element): boolean => root !== el && root.contains(node);
+  const inner = (node: Element): boolean =>
+    root !== el && holdsFlat(root, node);
   const here = inIsland(rect, deepest, ctx);
 
   const at = root === el ? undefined : resting;
@@ -8389,7 +8386,7 @@ const pastCut = (
 
 const flowsAfter = (node: Element, section: Element): boolean => {
   if (
-    section.contains(node) ||
+    holdsFlat(section, node) ||
     !precedes(section, node) ||
     node.getBoundingClientRect().top <
       section.getBoundingClientRect().bottom - 1
@@ -8399,7 +8396,7 @@ const flowsAfter = (node: Element, section: Element): boolean => {
 
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(section);
+    at !== null && !holdsFlat(at, section);
     at = flatParentOf(at)
   ) {
     const { position } = getComputedStyle(at);
@@ -8417,7 +8414,7 @@ const spillsBefore = (node: Element, section: Element): boolean => {
 
   return (
     own !== null &&
-    !own.contains(section) &&
+    !holdsFlat(own, section) &&
     flowsAfter(section, own) &&
     node.getBoundingClientRect().bottom >
       section.getBoundingClientRect().top + 1
@@ -8560,13 +8557,13 @@ const restsInFlow = (bar: Element, port: Element): boolean => {
 const flowsPast = (bar: Element, el: Element, text: DOMRect): boolean => {
   const port = stickPort(bar);
 
-  if (port === null || bar.contains(el) || !port.contains(el)) {
+  if (port === null || holdsFlat(bar, el) || !holdsFlat(port, el)) {
     return false;
   }
 
   let shared = flatParentOf(bar);
 
-  while (shared !== null && !shared.contains(el)) {
+  while (shared !== null && !holdsFlat(shared, el)) {
     shared = flatParentOf(shared);
   }
 
@@ -8619,7 +8616,7 @@ const pastBars = (
   const past = new Map<Element, boolean>();
 
   return (node, style, shadow, away, spill, at) => {
-    const bar = root.contains(node) ? innerBar(node, root) : null;
+    const bar = holdsFlat(root, node) ? innerBar(node, root) : null;
 
     if (bar !== null && !shadow && paintsInBar(node, bar)) {
       const known = past.get(bar) ?? flowsPast(bar, el, text);
@@ -8648,7 +8645,7 @@ const lanesOf = (
     return [chain];
   }
 
-  const outer = chain.filter((node) => node !== root && node.contains(root));
+  const outer = chain.filter((node) => node !== root && holdsFlat(node, root));
   const rest = chain.filter((node) => !outer.includes(node));
 
   return outer.length === 0
@@ -8719,7 +8716,7 @@ const scrollsClear = (
     scroller === undefined ||
     room === undefined ||
     !rooms.every(fastened) ||
-    chain.some((at) => at.contains(node) || node.contains(at))
+    chain.some((at) => holdsFlat(at, node) || holdsFlat(node, at))
   ) {
     return false;
   }
@@ -9076,7 +9073,9 @@ const heldClips = (
   holder: Element | null,
   ctx: RuleContext
 ): readonly Clip[] => {
-  const outer = clips.filter((clip) => clip.el.contains(holder));
+  const outer = clips.filter(
+    (clip) => holder !== null && holdsFlat(clip.el, holder)
+  );
   const cut = upTo(el, null).filter(
     (at) => getComputedStyle(at).clipPath !== "none"
   );
@@ -9123,7 +9122,7 @@ const stretchedBy = (
 
   const holder = holderOf(el, "absolute");
 
-  if (island !== null && !island.contains(holder)) {
+  if (island !== null && (holder === null || !holdsFlat(island, holder))) {
     return [];
   }
 
@@ -9177,8 +9176,8 @@ const underStretch = (
       stretch.island === island &&
       meets(stretch.box, box) &&
       !allowed.includes(stretch.el) &&
-      !stretch.el.contains(el) &&
-      !el.contains(stretch.el) &&
+      !holdsFlat(stretch.el, el) &&
+      !holdsFlat(el, stretch.el) &&
       !beforeEither(stretch, { el, fore: null })
   );
 };

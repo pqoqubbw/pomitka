@@ -4,6 +4,7 @@ import { createPomitka } from "../src";
 import type { Instance, Issue } from "../src";
 import { uniqueTarget } from "../src/core/ids";
 import { contrast } from "../src/rules/contrast";
+import { emptyHeading } from "../src/rules/empty-heading";
 import { name } from "../src/rules/name";
 
 const live: Instance[] = [];
@@ -90,15 +91,15 @@ describe("shadow dom", () => {
   });
 
   it("sends findings that rely on layout to review inside shadow roots", async () => {
-    host("open", '<p style="color:#bbb;background:#fff">faint words here</p>');
+    host("open", "<h2></h2>");
 
-    const instance = make({});
+    const instance = make({ rules: [emptyHeading] });
 
     await instance.settled();
 
     const [issue] = instance.issues();
 
-    expect(issue?.rule).toBe("contrast");
+    expect(issue?.rule).toBe("empty-heading");
     expect(issue?.tier).toBe("review");
   });
 

@@ -25,6 +25,7 @@ import {
   attrOf,
   checkVisibilityOf,
   flatParentOf,
+  holdsFlat,
   isPicture,
   isTextNode,
   loadFrom,
@@ -2844,7 +2845,7 @@ const blankOf = (
   if (
     sketch.tiled ||
     source === null ||
-    source.contains(sketch.root) ||
+    holdsFlat(source, sketch.root) ||
     fancy(style) ||
     !flatPart(el, style) ||
     (style.transform !== "none" &&
@@ -3181,7 +3182,7 @@ const usedIn = (
     source === null ||
     host === null ||
     tagOf(source) !== "svg" ||
-    source.contains(sketch.root) ||
+    holdsFlat(source, sketch.root) ||
     PLACES.some((name) => attrOf(el, name) !== null) ||
     ["x", "y"].some((name) => attrOf(source, name) !== null)
   ) {
@@ -4443,7 +4444,7 @@ const frostedOver = (
   el: Element,
   style: CSSStyleDeclaration
 ): boolean =>
-  (scene.glass !== null && !scene.glass.contains(el)) ||
+  (scene.glass !== null && !holdsFlat(scene.glass, el)) ||
   backdropOf(style) !== "none";
 
 const bareFore = (style: CSSStyleDeclaration, inChain: boolean): boolean =>
@@ -4691,7 +4692,7 @@ const hazedFore = (
 ): Veil | null => {
   const { el, rect } = node;
   const lidding =
-    place.over && scene.glass !== null && !scene.glass.contains(el);
+    place.over && scene.glass !== null && !holdsFlat(scene.glass, el);
 
   if (lidding || !murkyFore(node, style)) {
     return null;
@@ -5229,7 +5230,7 @@ const glowFor = (node: Node, scene: Scene): Haze | null => {
     !(CASTERS.has(tagOf(el)) || DROPS_ONLY.test(style.filter)) ||
     inertFilter(style.filter) ||
     scene.frame !== null ||
-    [scene.glass, scene.pin].some((at) => at !== null && !at.contains(el)) ||
+    [scene.glass, scene.pin].some((at) => at !== null && !holdsFlat(at, el)) ||
     node.pinned ||
     scene.inChain.has(el) ||
     style.mixBlendMode !== "normal" ||
@@ -6544,7 +6545,7 @@ const sheetOver = (scene: Scene, el: Element, under: Element): number => {
   const style = getComputedStyle(el);
 
   if (
-    el.contains(under) ||
+    holdsFlat(el, under) ||
     style.backgroundClip !== "border-box" ||
     style.mixBlendMode !== "normal" ||
     backdropOf(style) !== "none" ||
@@ -6568,7 +6569,7 @@ const sheetOver = (scene: Scene, el: Element, under: Element): number => {
 
   for (
     let at: Element | null = el;
-    at !== null && !at.contains(under);
+    at !== null && !holdsFlat(at, under);
     at = flatParentOf(at)
   ) {
     shown *= Number(getComputedStyle(at).opacity);
@@ -7003,7 +7004,7 @@ const floorUnder = (scene: Scene, node: Node): Tone | null => {
     [...scene.nodes.values()].some(
       (other) =>
         other.el !== owner &&
-        !node.el.contains(other.el) &&
+        !holdsFlat(node.el, other.el) &&
         paintsBefore(other.el, node.el)
     )
   ) {
@@ -7349,7 +7350,7 @@ const turnedRange = (
   el: Element,
   ctx: RuleContext
 ): Levels | "sampling" | null => {
-  const turned = canvasTurn(canvas, (at) => at.contains(el));
+  const turned = canvasTurn(canvas, (at) => holdsFlat(at, el));
   const local =
     turned === null || !plainUp(turned.host)
       ? null
@@ -8304,7 +8305,7 @@ const strayHosts = (node: Element, scope: Element): Element[] => {
 
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(scope);
+    at !== null && !holdsFlat(at, scope);
     at = flatParentOf(at)
   ) {
     hosts.push(at);
@@ -8462,14 +8463,14 @@ const harmlessIn =
     const { ctx, scope } = scene;
 
     if (
-      scope.contains(node) ||
+      holdsFlat(scope, node) ||
       paintsAbove(node, scope) ||
-      (!el.contains(node) && paintsBefore(node, el))
+      (!holdsFlat(el, node) && paintsBefore(node, el))
     ) {
       return true;
     }
 
-    if (dig.glass !== null && dig.glass.contains(node) !== inner) {
+    if (dig.glass !== null && holdsFlat(dig.glass, node) !== inner) {
       return true;
     }
 
@@ -8582,15 +8583,15 @@ const driftTones = (dig: Dig, scene: Scene, el: Element): boolean => {
 
   for (const mover of driftersIn(el, ctx)) {
     if (
-      scope.contains(mover) ||
-      mover.contains(scope) ||
+      holdsFlat(scope, mover) ||
+      holdsFlat(mover, scope) ||
       paintsAbove(mover, scope) ||
-      (!el.contains(mover) && paintsBefore(mover, el))
+      (!holdsFlat(el, mover) && paintsBefore(mover, el))
     ) {
       continue;
     }
 
-    if (dig.glass?.contains(mover) ?? false) {
+    if (dig.glass !== null && holdsFlat(dig.glass, mover)) {
       return false;
     }
 
@@ -9849,7 +9850,7 @@ const beside = (
 ): boolean => {
   if (
     scene.lines.length === 0 ||
-    !(scene.glass?.contains(node) ?? false) ||
+    !(scene.glass !== null && holdsFlat(scene.glass, node)) ||
     SPREADING.test(style.filter) ||
     (tagOf(node) === "svg" && style.overflowX === "visible") ||
     node.getAnimations().length > 0 ||
@@ -9926,7 +9927,7 @@ const passesGlass = (
     scene.lines.length === 0 ||
     top === null ||
     top === node ||
-    scene.glass.contains(node) ||
+    holdsFlat(scene.glass, node) ||
     SPREADING.test(style.filter) ||
     SELF_DRAWN.has(tagOf(node)) ||
     node.namespaceURI === SVG_NS ||
@@ -10017,7 +10018,7 @@ const pastGlass = (
   above: boolean,
   band: boolean
 ): boolean =>
-  scene.glass !== null && above && (band || !scene.glass.contains(node));
+  scene.glass !== null && above && (band || !holdsFlat(scene.glass, node));
 
 const STACKED = /^(?:block|flow-root|flex)$/u;
 
@@ -10290,7 +10291,7 @@ const sparesText = (
   const still = idle(scene, node, style);
   const bar = lastBar(scene);
 
-  if (bar === null || bar.contains(node) || barTop(bar) === null) {
+  if (bar === null || holdsFlat(bar, node) || barTop(bar) === null) {
     if (still && !inkUnder(scene, node)) {
       scene.clear.add(node);
 
@@ -10696,7 +10697,7 @@ const inkUnder = (scene: Scene, el: Element): boolean => {
 
   if (
     scene.spread &&
-    !(scene.glass?.contains(el) ?? false) &&
+    !(scene.glass !== null && holdsFlat(scene.glass, el)) &&
     !(paintsAbove(el, scene.el) && !visibleShadow(textShadow))
   ) {
     return inkOver(el, seenFrom(scene, el, scene.area));

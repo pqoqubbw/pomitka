@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { bare, isCanvas, widthOf } from "./canvas-box";
 import { upright } from "./cover";
-import { flatParentOf } from "./el";
+import { flatParentOf, holdsFlat } from "./el";
 import { recheckLater } from "./later";
 import { leadingNumber } from "./number";
 import { freshPaint } from "./scratch";
@@ -227,7 +227,7 @@ const steady = (
 const plainReach = (canvas: Element, text: Element): boolean => {
   for (
     let at = flatParentOf(canvas);
-    at !== null && !at.contains(text);
+    at !== null && !holdsFlat(at, text);
     at = flatParentOf(at)
   ) {
     if (getComputedStyle(at).filter !== "none") {

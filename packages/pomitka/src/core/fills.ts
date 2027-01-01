@@ -16,6 +16,7 @@ import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import {
   flatParentOf,
+  holdsFlat,
   isElementNode,
   isTextNode,
   matchesOf,
@@ -1479,7 +1480,7 @@ const holds = (free: Free, s: CSSStyleDeclaration): boolean =>
   free === "absolute" ? holdsAbsolute(s) : holdsFixed(s);
 
 const holderOf = (el: Element, free: Free): Element | null => {
-  for (let node: Element | null = el; node; node = node.parentElement) {
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
     if (holds(free, getComputedStyle(node))) {
       return node;
     }
@@ -3818,7 +3819,7 @@ const filterSpill = (filter: string): { by: number; tones: Tones } => {
 const castsOver = (node: Element, el: Element): boolean => {
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(el);
+    at !== null && !holdsFlat(at, el);
     at = flatParentOf(at)
   ) {
     if (filterSpill(getComputedStyle(at).filter).by > 0) {
@@ -4653,7 +4654,7 @@ const ridesPage = (host: Element): boolean => {
       return false;
     }
 
-    node = node.parentElement;
+    node = flatParentOf(node);
   }
 
   return node !== null && !zoomed(getComputedStyle(root));

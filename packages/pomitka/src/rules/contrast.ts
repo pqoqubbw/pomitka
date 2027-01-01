@@ -85,11 +85,15 @@ import {
   attrOf,
   checkVisibilityOf,
   closestOf,
+  boxParentOf,
+  flatClosestOf,
   flatParentOf,
+  holdsFlat,
   isPicture,
   isStubbed,
   matchesOf,
   nodeAfter,
+  namedParentOf,
   parentOf,
 } from "../core/el";
 import { wakeInMiddle } from "../core/entering";
@@ -172,7 +176,6 @@ import {
   glassesOver,
   glassy,
   groupAbove,
-  holdsFlat,
   pseudoGlass,
   rootAbove,
   rootsBackdrop,
@@ -328,6 +331,13 @@ import {
   watchRestyle,
 } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
+import {
+  selectIn,
+  flatInside,
+  flatKids,
+  flatText,
+  foundAcross,
+} from "../core/roots";
 import { steadied } from "../core/rovers";
 import { note } from "../core/sheet";
 import {
@@ -1362,7 +1372,7 @@ type Grown = { rect: DOMRect; section: Element | null; text: Element };
 const GROWN: { now: Grown | null } = { now: null };
 
 const growsIn = ({ section, text }: Grown, el: Element): boolean =>
-  section === null ? el.contains(text) : section === el;
+  section === null ? holdsFlat(el, text) : section === el;
 
 const grownBox = (el: Element, box: DOMRect): DOMRect => {
   const { now } = GROWN;
@@ -1615,7 +1625,7 @@ const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
   for (
     let at: Element | null = from;
     at && at !== DOC.body(doc) && at !== DOC.documentElement(doc);
-    at = parentOf(at)
+    at = flatParentOf(at)
   ) {
     const { boxed, pad: own, stop, x, y } = clipOf(at);
     const pad = holder ? own : null;
@@ -2070,7 +2080,7 @@ const clipsShadows = (el: Element, style: CSSStyleDeclaration): boolean => {
     );
   const casts = shadows.flatMap(spread);
 
-  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const own = at === el ? style : getComputedStyle(at);
 
     if (UNTURNED.some((name) => !["", "none"].includes(own[name]))) {
@@ -2988,7 +2998,7 @@ const UNFOLD_LEVELS = 3;
 
 const unfoldsAt = (node: Element, box: DOMRect): boolean => {
   const middle = box.top + box.height / 2;
-  let host = parentOf(node);
+  let host = namedParentOf(node);
 
   for (let level = 0; host !== null && level < UNFOLD_LEVELS; level += 1) {
     const found = [...host.querySelectorAll(UNFOLDS)].some((button) => {
@@ -3009,7 +3019,7 @@ const unfoldsAt = (node: Element, box: DOMRect): boolean => {
       return true;
     }
 
-    host = parentOf(host);
+    host = namedParentOf(host);
   }
 
   return false;
@@ -3754,7 +3764,7 @@ const screensBlur = (
     return false;
   }
 
-  for (let at = parentOf(node); at; at = parentOf(at)) {
+  for (let at = flatParentOf(node); at; at = flatParentOf(at)) {
     const layer = readLayer(at, ctx);
 
     if (layer.opacity < 1) {
@@ -4541,7 +4551,7 @@ const inkOnto = (strip: DOMRect, ink: DOMRect, size: number): boolean =>
   );
 
 const heldFixed = (from: Element, ctx: RuleContext): boolean => {
-  for (let node: Element | null = from; node; node = parentOf(node)) {
+  for (let node: Element | null = from; node; node = flatParentOf(node)) {
     if (readLayer(node, ctx).style.position === "fixed") {
       return true;
     }
@@ -5397,7 +5407,7 @@ const disabledLabelsIn = (root: Document | ShadowRoot): Set<string> =>
     : disabledLabelIds(root);
 
 const labelsDisabled = (el: Element): boolean => {
-  for (let node: Element | null = el; node; node = parentOf(node)) {
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
     const id = attrOf(node, "id") ?? "";
     const root = node.getRootNode();
 
@@ -5426,7 +5436,9 @@ const cutAway = (el: Element | null): boolean => {
     const style = getComputedStyle(el);
 
     return (
-      clipsAway(style.clipPath) || clippedAway(style) || cutAway(parentOf(el))
+      clipsAway(style.clipPath) ||
+      clippedAway(style) ||
+      cutAway(flatParentOf(el))
     );
   };
 
@@ -5436,7 +5448,7 @@ const cutAway = (el: Element | null): boolean => {
 const vanished = (el: Element): boolean => {
   let alpha = 1;
 
-  for (let at: Element | null = el; at; at = parentOf(at)) {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
     alpha *= HELD.get(at) ?? Number(styleOf(at).opacity);
 
     if (alpha < VANISH) {
@@ -5454,12 +5466,12 @@ const unseen = (el: Element): boolean => {
     return (
       isInvisibleWith(el, HELD) ||
       clippedAway(style) ||
-      cutAway(parentOf(el)) ||
+      cutAway(flatParentOf(el)) ||
       vanished(el)
     );
   }
 
-  const parent = parentOf(el);
+  const parent = flatParentOf(el);
 
   return style.visibility !== "visible" || (parent !== null && unseen(parent));
 };
@@ -5578,7 +5590,7 @@ const insideRound = (
 };
 
 const holdsCover = (node: Element, text: DOMRect): boolean => {
-  for (let at: Element | null = node; at; at = parentOf(at)) {
+  for (let at: Element | null = node; at; at = flatParentOf(at)) {
     const style = getComputedStyle(at);
 
     if (
@@ -5686,11 +5698,7 @@ const buriedBy = (
   node: Element,
   style: CSSStyleDeclaration
 ): boolean => {
-  if (
-    node.getRootNode() !== el.ownerDocument ||
-    node.contains(el) ||
-    !paintsOver(node, el)
-  ) {
+  if (!paintsOver(node, el)) {
     return false;
   }
 
@@ -5737,9 +5745,10 @@ const hiddenUnder = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   return true;
 };
 
-const framesPhoto = (node: Element, text: DOMRect): boolean =>
-  [...node.querySelectorAll("img, video")].some((photo) =>
-    contains(photo.getBoundingClientRect(), text)
+const framesPhoto = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
+  flatInside(node, ctx).some(
+    (photo) =>
+      PHOTOS.has(tagOf(photo)) && contains(photo.getBoundingClientRect(), text)
   );
 
 const coverReason = (
@@ -5767,7 +5776,7 @@ const coverReason = (
         spill === undefined &&
         !paintsAbove(node, el) &&
         (PHOTOS.has(tagOf(node)) ||
-          framesPhoto(node, text) ||
+          framesPhoto(node, text, ctx) ||
           canvasBlank(node, style, { el, owner, rect: at ?? text }, ctx) ===
             false)
       ) {
@@ -7186,7 +7195,11 @@ const shadowCoats = (
 };
 
 const plainUp = (node: Element, host: Element): boolean => {
-  for (let at = parentOf(node); at && !at.contains(host); at = parentOf(at)) {
+  for (
+    let at = flatParentOf(node);
+    at && !holdsFlat(at, host);
+    at = flatParentOf(at)
+  ) {
     const style = getComputedStyle(at);
 
     if (!plainPaint(at, style) || style.filter !== "none") {
@@ -8122,7 +8135,7 @@ const statedOff = (node: Element): boolean => {
       return true;
     }
 
-    at = parentOf(at);
+    at = namedParentOf(at);
   }
 
   return false;
@@ -8170,9 +8183,9 @@ const turnsOffFeature = (
     return false;
   }
 
-  const control = closestOf(el, TEXT_CONTROLS);
+  const control = flatClosestOf(el, TEXT_CONTROLS);
 
-  return control === null || !node.contains(control) || followed(control);
+  return control === null || !holdsFlat(node, control) || followed(control);
 };
 
 const disabledAt = (el: Element): Element | null => {
@@ -8202,7 +8215,7 @@ const disabledAt = (el: Element): Element | null => {
       mark = DISABLED_ATTRIBUTE;
     }
 
-    node = parentOf(node);
+    node = namedParentOf(node);
   }
 
   return null;
@@ -8220,7 +8233,7 @@ const offHost = (el: Element): Element | null => {
   for (
     let at: Element | null = off === null ? null : el;
     at !== null && at !== off;
-    at = parentOf(at)
+    at = namedParentOf(at)
   ) {
     if (takesPress(at)) {
       return at;
@@ -9387,8 +9400,8 @@ const shownThrough = (
 
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(el);
-    at = parentOf(at)
+    at !== null && !holdsFlat(at, el);
+    at = flatParentOf(at)
   ) {
     const layer = readLayer(at, ctx);
 
@@ -9445,7 +9458,7 @@ const sheerEdges = (
 const blendsOver = (node: Element, el: Element): boolean => {
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(el);
+    at !== null && !holdsFlat(at, el);
     at = flatParentOf(at)
   ) {
     if (getComputedStyle(at).mixBlendMode !== "normal") {
@@ -9510,7 +9523,7 @@ const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
   let alpha = 1;
   let at: Element | null = node;
 
-  for (; at !== null && !at.contains(el); at = flatParentOf(at)) {
+  for (; at !== null && !holdsFlat(at, el); at = flatParentOf(at)) {
     const style = getComputedStyle(at);
 
     if (style.mixBlendMode.startsWith("plus-")) {
@@ -9554,7 +9567,7 @@ const failsBeside = (
 const newSunk = (): Map<Element, boolean> => new Map();
 
 const sunkUnder = (node: Element, floor: Element): boolean => {
-  if (floor.contains(node)) {
+  if (holdsFlat(floor, node)) {
     return false;
   }
 
@@ -9700,7 +9713,7 @@ const veilsOver = (
   let sunk = false;
 
   for (const at of CHAIN) {
-    if (at.contains(node)) {
+    if (holdsFlat(at, node)) {
       break;
     }
 
@@ -9834,7 +9847,7 @@ const failsOver = (
 };
 
 const solidUp = (node: Element, el: Element): boolean => {
-  for (let at: Element | null = node; at && !at.contains(el);) {
+  for (let at: Element | null = node; at && !holdsFlat(at, el);) {
     const style = getComputedStyle(at);
 
     if (
@@ -9845,7 +9858,7 @@ const solidUp = (node: Element, el: Element): boolean => {
       return false;
     }
 
-    at = parentOf(at);
+    at = flatParentOf(at);
   }
 
   return true;
@@ -9964,7 +9977,7 @@ const aboveHolds = (
     ? strokedHolds(node, style, judge, judge.text, ctx)
     : !veils(node, style, judge, { away, ctx }) ||
       (node !== judge.el &&
-        judge.el.contains(node) &&
+        holdsFlat(judge.el, node) &&
         veilHolds(node, style, judge));
 
 const inkRange = (color: Rgba, ink: SvgInk): Rgba[] => {
@@ -10092,9 +10105,9 @@ const shadowReach = (svg: Element, el: Element, text: DOMRect): DOMRect => {
   let by = 0;
 
   for (
-    let at = parentOf(svg);
-    at !== null && !at.contains(el);
-    at = parentOf(at)
+    let at = flatParentOf(svg);
+    at !== null && !holdsFlat(at, el);
+    at = flatParentOf(at)
   ) {
     by += filterSpill(getComputedStyle(at).filter).by;
   }
@@ -10298,8 +10311,8 @@ const keepsPaint = (
   box: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  for (let at: Element | null = node; at; at = parentOf(at)) {
-    if (at.contains(judge.el)) {
+  for (let at: Element | null = node; at; at = flatParentOf(at)) {
+    if (holdsFlat(at, judge.el)) {
       return true;
     }
 
@@ -10358,8 +10371,8 @@ const insideHider = (
   judge: Judge,
   ctx: RuleContext
 ): boolean => {
-  for (let at: Element | null = node; at; at = parentOf(at)) {
-    if (at.contains(judge.el)) {
+  for (let at: Element | null = node; at; at = flatParentOf(at)) {
+    if (holdsFlat(at, judge.el)) {
       return false;
     }
 
@@ -10428,7 +10441,7 @@ const solidPaint = (style: CSSStyleDeclaration): boolean =>
 
 const pinnedChain = (el: Element): boolean =>
   indexIn("contrast:pinned-chain", el, () => {
-    for (let at: Element | null = el; at; at = parentOf(at)) {
+    for (let at: Element | null = el; at; at = flatParentOf(at)) {
       if (pinsAt(getComputedStyle(at))) {
         return true;
       }
@@ -10438,7 +10451,7 @@ const pinnedChain = (el: Element): boolean =>
   });
 
 const plainScreen = (node: Element, el: Element): boolean =>
-  node.getRootNode() === document && !hasOwnText(node) && !pinnedChain(el);
+  !hasOwnText(node) && !pinnedChain(el);
 
 type Blend = (b: number, s: number) => number;
 
@@ -10599,7 +10612,7 @@ const paintersIn = (shell: Element, ctx: RuleContext): Element[] | null => {
   let held = shells.get(shell);
 
   if (held === undefined) {
-    const kids = [...shell.querySelectorAll("*")];
+    const kids = flatInside(shell, ctx);
 
     held =
       kids.length > MAX_HELD || kids.some(drawsPseudo)
@@ -10651,7 +10664,7 @@ const reachOf = (
   const reach: Reach = { alpha: 1, isolated: false, pinned: false };
   let at: Element | null = node;
 
-  for (; at !== null && !at.contains(el); at = flatParentOf(at)) {
+  for (; at !== null && !holdsFlat(at, el); at = flatParentOf(at)) {
     const step = at === node ? style : getComputedStyle(at);
 
     if (
@@ -10824,7 +10837,7 @@ const veilTones = (
 const resting = (node: Element, el: Element): boolean => {
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(el);
+    at !== null && !holdsFlat(at, el);
     at = flatParentOf(at)
   ) {
     if (playingOn(at).some(stirring)) {
@@ -10916,8 +10929,8 @@ const screensOver = (
 const CLIPPING = new Set(["clip", "hidden"]);
 
 const screenedBy = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
-  for (let at: Element | null = node; at; at = parentOf(at)) {
-    if (at.contains(judge.el)) {
+  for (let at: Element | null = node; at; at = flatParentOf(at)) {
+    if (holdsFlat(at, judge.el)) {
       return false;
     }
 
@@ -10927,9 +10940,9 @@ const screenedBy = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
       return false;
     }
 
-    const above = parentOf(at);
+    const above = flatParentOf(at);
 
-    if (above === null || above.contains(judge.el)) {
+    if (above === null || holdsFlat(above, judge.el)) {
       return false;
     }
 
@@ -10955,7 +10968,7 @@ const tints = (layer: Layer): boolean =>
         !opaqueGradient(layer.style))));
 
 const liesUnder = (node: Element, at: Element): boolean =>
-  at.contains(node) ? buriedUnder(node, at) : sunkUnder(node, at);
+  holdsFlat(at, node) ? buriedUnder(node, at) : sunkUnder(node, at);
 
 const insetsAt = (
   node: Element,
@@ -10993,7 +11006,7 @@ const tintsOver = (node: Element, judge: Judge, ctx: RuleContext): Layer[] => {
     let at: Element | null = judge.el;
     at !== null &&
     at !== judge.floor &&
-    (!at.contains(node) || buriedUnder(node, at));
+    (!holdsFlat(at, node) || buriedUnder(node, at));
     at = flatParentOf(at)
   ) {
     const layer = readLayer(at, ctx);
@@ -11245,9 +11258,9 @@ const onLid = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   let free = freeOf("", readLayer(node, ctx).style);
 
   for (
-    let at = parentOf(node);
-    at !== null && !at.contains(judge.el);
-    at = parentOf(at)
+    let at = flatParentOf(node);
+    at !== null && !holdsFlat(at, judge.el);
+    at = flatParentOf(at)
   ) {
     const { style } = readLayer(at, ctx);
     const held = freed(free, style);
@@ -11485,8 +11498,8 @@ const clearOf = (
 const mixesPlainly = (node: Element, el: Element): boolean => {
   for (
     let at: Element | null = node;
-    at && !at.contains(el);
-    at = parentOf(at)
+    at && !holdsFlat(at, el);
+    at = flatParentOf(at)
   ) {
     const { filter, mixBlendMode } = getComputedStyle(at);
 
@@ -11696,7 +11709,7 @@ const drawnBeside = (
 const underGroup = (node: Element, judge: Judge): boolean =>
   judge.group !== null &&
   judge.group !== undefined &&
-  judge.group.contains(node) &&
+  holdsFlat(judge.group, node) &&
   !paintsAbove(node, judge.el);
 
 const floored = (node: Element, judge: Judge): boolean =>
@@ -11705,7 +11718,11 @@ const floored = (node: Element, judge: Judge): boolean =>
   !paintsAbove(node, judge.el);
 
 const pinnedOver = (floor: Element | null, node: Element): boolean => {
-  for (let at = floor; at !== null && !at.contains(node); at = parentOf(at)) {
+  for (
+    let at = floor;
+    at !== null && !holdsFlat(at, node);
+    at = flatParentOf(at)
+  ) {
     const { position } = getComputedStyle(at);
 
     if (position === "fixed" || position === "sticky") {
@@ -12029,13 +12046,13 @@ const wayAround = (
   }
 
   return wayFrom(
-    stages.filter(({ track }) => !track.contains(node)),
+    stages.filter(({ track }) => !holdsFlat(track, node)),
     rect
   );
 };
 
 const wayOf = (el: Element, node: Element, ctx: RuleContext): Way | null =>
-  node.contains(el) ? null : wayAround(el, node, rectOf(node, ctx), ctx);
+  holdsFlat(node, el) ? null : wayAround(el, node, rectOf(node, ctx), ctx);
 
 const leftBehind = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   const way = wayOf(judge.el, node, ctx);
@@ -12050,7 +12067,7 @@ const leftBehind = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
 
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(judge.el);
+    at !== null && !holdsFlat(at, judge.el);
     at = flatParentOf(at)
   ) {
     if (pinsAt(getComputedStyle(at))) {
@@ -12066,7 +12083,7 @@ const filterAround = (node: Element, el: Element): string | null => {
 
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(el);
+    at !== null && !holdsFlat(at, el);
     at = flatParentOf(at)
   ) {
     const { filter } = getComputedStyle(at);
@@ -12161,7 +12178,7 @@ const judgeFor = (
 ): Judge => {
   const placed = at === undefined ? whole : { ...whole, text: at };
 
-  return placed.inner && placed.inner.scope.contains(node)
+  return placed.inner && holdsFlat(placed.inner.scope, node)
     ? { ...placed, buried: true, floor: placed.inner.floor }
     : placed;
 };
@@ -12704,7 +12721,7 @@ const showOf = (node: Element, el: Element, ctx: RuleContext): Show => {
 
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(el);
+    at !== null && !holdsFlat(at, el);
     at = flatParentOf(at)
   ) {
     const step = showAt(at, ctx);
@@ -12902,7 +12919,7 @@ const liesBare = (
 
   for (
     let at: Element | null = el;
-    at !== null && !(at.contains(node) && isolates(at));
+    at !== null && !(holdsFlat(at, node) && isolates(at));
     at = flatParentOf(at)
   ) {
     const layer = readLayer(at, ctx);
@@ -13569,7 +13586,7 @@ const pileHolds = (
 const steadyTo = (from: Element, a: Element, b: Element): boolean => {
   for (
     let at: Element | null = from;
-    at !== null && !(at.contains(a) && at.contains(b));
+    at !== null && !(holdsFlat(at, a) && holdsFlat(at, b));
     at = flatParentOf(at)
   ) {
     const style = getComputedStyle(at);
@@ -13799,7 +13816,7 @@ const spreadOut = (kid: Element): boolean => {
 };
 
 const casterBox = (node: Element, ctx: RuleContext): DOMRect | null => {
-  const kids = [...node.querySelectorAll("*")];
+  const kids = flatInside(node, ctx);
 
   if (kids.length > MAX_CASTERS || kids.some(spreadOut)) {
     return null;
@@ -14019,6 +14036,7 @@ const linesAside = (
     paintsBox(style) ||
     outlines(style) ||
     MEDIA_TAGS.has(tagOf(node)) ||
+    GAUGES.has(tagOf(node)) ||
     hasOwnText(node) ||
     !mayHavePseudos(node, ctx)
   ) {
@@ -14029,6 +14047,7 @@ const linesAside = (
   const reach = pseudoReach(node);
 
   return (
+    drawn.length > 0 &&
     drawn.every(
       (pseudo) =>
         pseudo.animationName === "none" &&
@@ -14973,10 +14992,10 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
     return null;
   }
 
-  let frame = parentOf(layer);
+  let frame = flatParentOf(layer);
 
   while (frame !== null && !cutsAt(readLayer(frame, ctx).style)) {
-    frame = parentOf(frame);
+    frame = flatParentOf(frame);
   }
 
   if (
@@ -15003,8 +15022,9 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
   const pictures =
     matchesOf(layer, PICTURES) || readLayer(layer, ctx).image !== null
       ? [layer]
-      : [...layer.querySelectorAll(PICTURES)].filter(
+      : flatInside(layer, ctx).filter(
           (part) =>
+            matchesOf(part, PICTURES) &&
             checkVisibilityOf(part, SHOWN) &&
             spansPort(rectOf(part, ctx), port, least)
         );
@@ -15044,14 +15064,14 @@ const flooredOver = (
   text: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  const host = parentOf(layer);
+  const host = boxParentOf(layer);
 
   return (
     host !== null &&
-    [...host.children].some(
+    flatKids(host, ctx).some(
       (item) =>
         item !== layer &&
-        !item.contains(el) &&
+        !holdsFlat(item, el) &&
         sealsBelow(item, text, ctx) &&
         solidStep(readLayer(item, ctx).style) &&
         !drivenAway(item) &&
@@ -15082,9 +15102,9 @@ const cutOffFrom = (
   let missed = false;
 
   for (
-    let at = parentOf(frame);
-    at !== null && !at.contains(el);
-    at = parentOf(at)
+    let at = flatParentOf(frame);
+    at !== null && !holdsFlat(at, el);
+    at = flatParentOf(at)
   ) {
     const { style } = readLayer(at, ctx);
 
@@ -15115,8 +15135,8 @@ const besideStage = (
     const port = rectOf(frame, ctx);
 
     if (
-      el.contains(layer) ||
-      layer.contains(el) ||
+      holdsFlat(el, layer) ||
+      holdsFlat(layer, el) ||
       text.right <= port.left ||
       text.left >= port.right ||
       text.bottom <= port.top ||
@@ -15129,7 +15149,7 @@ const besideStage = (
       return false;
     }
 
-    const root = chain.findIndex((node) => node.contains(layer));
+    const root = chain.findIndex((node) => holdsFlat(node, layer));
 
     if (chain.slice(0, root).some((node) => sealsBelow(node, words, ctx))) {
       return false;
@@ -15408,7 +15428,7 @@ const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
     }
 
     path.push(node);
-    node = parentOf(node);
+    node = flatParentOf(node);
   }
 
   return null;
@@ -15886,7 +15906,7 @@ const keptOr = (
 const strengthOf = (el: Element, ctx: RuleContext): number => {
   let strength = 1;
 
-  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     strength *= readLayer(at, ctx).opacity;
   }
 
@@ -16366,7 +16386,7 @@ const laneOver = (
 
   for (
     let at: Element | null = el;
-    at !== null && !at.contains(ground);
+    at !== null && !holdsFlat(at, ground);
     at = flatParentOf(at)
   ) {
     const style = getComputedStyle(at);
@@ -16450,7 +16470,7 @@ const movesAlone = (
 ): boolean => {
   let strip = flatParentOf(el);
 
-  while (strip !== null && !strip.contains(ground)) {
+  while (strip !== null && !holdsFlat(strip, ground)) {
     strip = flatParentOf(strip);
   }
 
@@ -16506,7 +16526,7 @@ const clearOnGround = (
         sample.from,
         rect,
         ctx,
-        (node, ...rest) => rider.contains(node) || harmless(node, ...rest),
+        (node, ...rest) => holdsFlat(rider, node) || harmless(node, ...rest),
         false,
         true
       ))
@@ -17671,21 +17691,20 @@ const landedBox = (
 ): DOMRect => new DOMRect(left - x, top - y, width, height);
 
 const paintedIn = (sleeper: Element, ctx: RuleContext): Coated[] =>
-  [
-    sleeper,
-    ...[...sleeper.querySelectorAll("*")].slice(0, MAX_SLEEPERS),
-  ].flatMap((node) => {
-    const style = getComputedStyle(node);
-    const bg = parseColor(style.backgroundColor)?.rgba;
-    const known =
-      !MEDIA_TAGS.has(tagOf(node)) &&
-      style.backgroundImage === "none" &&
-      bg !== undefined;
+  [sleeper, ...flatInside(sleeper, ctx).slice(0, MAX_SLEEPERS)].flatMap(
+    (node) => {
+      const style = getComputedStyle(node);
+      const bg = parseColor(style.backgroundColor)?.rgba;
+      const known =
+        !MEDIA_TAGS.has(tagOf(node)) &&
+        style.backgroundImage === "none" &&
+        bg !== undefined;
 
-    return known && bg.a === 0
-      ? []
-      : [{ bg: known ? bg : null, node, rect: rectOf(node, ctx) }];
-  });
+      return known && bg.a === 0
+        ? []
+        : [{ bg: known ? bg : null, node, rect: rectOf(node, ctx) }];
+    }
+  );
 
 const coatedIn = (sleeper: Element, ctx: RuleContext): Coated[] => {
   const layers = paintedIn(sleeper, ctx);
@@ -17721,7 +17740,7 @@ const sleptIn = (node: Element, ctx: RuleContext): DOMRect => {
 
 const viewportHeld = (el: Element): boolean =>
   indexIn("contrast:viewport-held", el, () => {
-    for (let at: Element | null = el; at; at = parentOf(at)) {
+    for (let at: Element | null = el; at; at = flatParentOf(at)) {
       if (getComputedStyle(at).position === "fixed") {
         return true;
       }
@@ -17730,8 +17749,9 @@ const viewportHeld = (el: Element): boolean =>
     return false;
   });
 
-const closedMenu = (node: Element): boolean =>
-  viewportHeld(node) && node.querySelector(FOCUSABLE) !== null;
+const closedMenu = (node: Element, ctx: RuleContext): boolean =>
+  viewportHeld(node) &&
+  flatInside(node, ctx).some((part) => matchesOf(part, FOCUSABLE));
 
 const passesOver = (rect: DOMRect, text: DOMRect): boolean => {
   const { scrollHeight } = DOC.page(document);
@@ -17746,42 +17766,26 @@ const passesOver = (rect: DOMRect, text: DOMRect): boolean => {
   );
 };
 
-const newSleepers = (): Map<Node, Sleeper[]> => new Map();
+const sleepersIn = (el: Element, ctx: RuleContext): readonly Sleeper[] =>
+  foundAcross("contrast:sleepers", el, ctx, (root) =>
+    selectIn(root, '[style*="opacity"]').flatMap((node) => {
+      const opacity = Number(getComputedStyle(node).opacity);
 
-const isRoot = (node: Node): node is Document | ShadowRoot =>
-  node.nodeType === Node.DOCUMENT_NODE ||
-  node.nodeType === Node.DOCUMENT_FRAGMENT_NODE;
-
-const sleepersIn = (root: Node, ctx: RuleContext): readonly Sleeper[] => {
-  const known = ctx.pass("contrast:sleepers", newSleepers);
-  let sleepers = known.get(root);
-
-  if (sleepers === undefined) {
-    sleepers = isRoot(root)
-      ? [...root.querySelectorAll('[style*="opacity"]')].flatMap((node) => {
-          const opacity = Number(getComputedStyle(node).opacity);
-
-          return opacity < 1 &&
-            scripted(node, ctx) &&
-            sleeps(node, opacity) &&
-            !closedMenu(node)
-            ? [
-                {
-                  layers: lazy(() => coatedIn(node, ctx)),
-                  node,
-                  rect: sleptIn(node, ctx),
-                  waking: opacity > ASLEEP,
-                },
-              ]
-            : [];
-        })
-      : [];
-
-    known.set(root, sleepers);
-  }
-
-  return sleepers;
-};
+      return opacity < 1 &&
+        scripted(node, ctx) &&
+        sleeps(node, opacity) &&
+        !closedMenu(node, ctx)
+        ? [
+            {
+              layers: lazy(() => coatedIn(node, ctx)),
+              node,
+              rect: sleptIn(node, ctx),
+              waking: opacity > ASLEEP,
+            },
+          ]
+        : [];
+    })
+  );
 
 const lightsUp = (control: Element | null, rect: DOMRect): boolean => {
   if (control === null) {
@@ -17855,12 +17859,12 @@ const growsWithin = (top: Element, ctx: RuleContext): boolean => {
   let grows = known.get(top);
 
   if (grows === undefined) {
-    const parent = flatParentOf(top);
+    const parent = boxParentOf(top);
 
     grows =
       parent !== null && LINES_UP.test(getComputedStyle(parent).display)
         ? growsWithin(parent, ctx)
-        : [...top.querySelectorAll("img")].some(growsLater);
+        : flatInside(top, ctx).some((img) => isPicture(img) && growsLater(img));
 
     known.set(top, grows);
   }
@@ -17918,7 +17922,7 @@ const sleeperUnder = (
   colors: { back: Rgba; ink: Rgba; need: number },
   ctx: RuleContext
 ): Sleeper | null => {
-  const sleepers = sleepersIn(el.getRootNode(), ctx);
+  const sleepers = sleepersIn(el, ctx);
 
   if (sleepers.length === 0) {
     return null;
@@ -17926,13 +17930,13 @@ const sleeperUnder = (
 
   const text = lettersBox(el, ctx);
   const { floor } = floorOf(CHAIN, text, ctx);
-  const control = closestOf(el, PRESSABLE);
+  const control = flatClosestOf(el, PRESSABLE);
 
   return (
     sleepers.find(
       ({ layers, node, rect }) =>
-        !node.contains(el) &&
-        control?.contains(node) !== true &&
+        !holdsFlat(node, el) &&
+        !(control !== null && holdsFlat(control, node)) &&
         (viewportHeld(node) || intersects(rect, text)) &&
         layers().some(
           (layer) =>
@@ -17995,7 +17999,7 @@ const dawnsUnder = (
   const { floor } = floorOf(CHAIN, text, ctx);
   let dawns = false;
 
-  for (let at = parentOf(el); at !== null; at = parentOf(at)) {
+  for (let at = flatParentOf(el); at !== null; at = flatParentOf(at)) {
     dawns ||= dawnsOf(at, ctx).some(
       ({ bg, rect }) =>
         contains(rect, text) &&
@@ -18246,49 +18250,22 @@ const waitsToPlay = (video: HTMLVideoElement): boolean =>
   (attrOf(video, "src") !== null || video.querySelector("source") !== null) &&
   Number(getComputedStyle(video).opacity) === 0;
 
-const newUnloaded = (): Map<Node, Element[]> => new Map();
-
-const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
-  const known = ctx.pass("contrast:unloaded", newUnloaded);
-  let pending = known.get(root);
-
-  if (pending === undefined) {
-    pending = isRoot(root)
-      ? [
-          ...[...root.querySelectorAll("img")].filter(unloaded),
-          ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
-          ...[...root.querySelectorAll("picture")].filter(waitsForImage),
-          ...[...root.querySelectorAll("video")].filter(waitsToPlay),
-          ...[...root.querySelectorAll(LOADERS)].filter(loadsImage),
-        ]
-      : [];
-
-    known.set(root, pending);
-  }
-
-  return pending;
-};
+const unloadedIn = (el: Element, ctx: RuleContext): readonly Element[] =>
+  foundAcross<Element>("contrast:unloaded", el, ctx, (root) => [
+    ...selectIn<HTMLImageElement>(root, "img").filter(unloaded),
+    ...selectIn(root, LAZY_FILLS).filter(unfilled),
+    ...selectIn(root, "picture").filter(waitsForImage),
+    ...selectIn<HTMLVideoElement>(root, "video").filter(waitsToPlay),
+    ...selectIn(root, LOADERS).filter(loadsImage),
+  ]);
 
 const placeholdersIn = (
-  root: Node,
+  el: Element,
   ctx: RuleContext
-): readonly HTMLImageElement[] => {
-  const known = ctx.pass(
-    "contrast:placeholders",
-    (): Map<Node, HTMLImageElement[]> => new Map()
+): readonly HTMLImageElement[] =>
+  foundAcross("contrast:placeholders", el, ctx, (root) =>
+    selectIn<HTMLImageElement>(root, "img").filter(namesOther)
   );
-  let named = known.get(root);
-
-  if (named === undefined) {
-    named = isRoot(root)
-      ? [...root.querySelectorAll("img")].filter(namesOther)
-      : [];
-
-    known.set(root, named);
-  }
-
-  return named;
-};
 
 const BLANK_RATIO = 2;
 
@@ -18300,7 +18277,7 @@ const heldAround = (
 ): Element[] => {
   const held: Element[] = [];
 
-  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     held.push(
       ...[at, ...heldInside(at, ctx)].filter((node) => {
         const state = pictureHeld(node, ctx);
@@ -18428,7 +18405,7 @@ const HUGS = /^(?:inline|table)/u;
 const wraps = (el: Element, inner: number, ctx: RuleContext): boolean => {
   const style = getComputedStyle(el);
   const { borderSpacing, cssFloat, display, position } = style;
-  const above = flatParentOf(el);
+  const above = boxParentOf(el);
 
   if (above === null || PASSES.test(display)) {
     return above !== null;
@@ -18506,13 +18483,14 @@ const pinsCell = (style: CSSStyleDeclaration): boolean =>
 const sharesCell = (
   el: Element,
   style: CSSStyleDeclaration,
-  waiting: readonly Element[]
+  waiting: readonly Element[],
+  ctx: RuleContext
 ): Element | null =>
   (pinsCell(style) ? waiting : []).find((node) => {
-    const grid = flatParentOf(el);
+    const grid = boxParentOf(el);
     const cell =
       grid !== null && getComputedStyle(grid).display.endsWith("grid")
-        ? [...grid.children].find((kid) => kid.contains(node))
+        ? flatKids(grid, ctx).find((kid) => holdsFlat(kid, node))
         : undefined;
 
     return (
@@ -18569,7 +18547,7 @@ const holdsPhotoRoom = (
 
   return (
     intersects(box, text) &&
-    !frame.contains(el) &&
+    !holdsFlat(frame, el) &&
     intersects(clipTo(laterBox(node, ctx), box), text) &&
     underText(node, el, floor) &&
     !flooredOver(frame, el, text, ctx)
@@ -18597,8 +18575,8 @@ const hungOverPicture = (
       const spills = spillsFrom(host, text, ctx);
       const cover = waiting.find(
         (node) =>
-          host.contains(node) &&
-          !node.contains(el) &&
+          holdsFlat(host, node) &&
+          !holdsFlat(node, el) &&
           (drawnAsWords(node)
             ? intersects(laterBox(node, ctx), text)
             : spills || holdsPhotoRoom(node, el, { floor, text }, ctx))
@@ -18611,7 +18589,7 @@ const hungOverPicture = (
       free = "";
     }
 
-    const mate = sharesCell(at, style, waiting);
+    const mate = sharesCell(at, style, waiting, ctx);
 
     if (mate !== null) {
       return mate;
@@ -18642,7 +18620,7 @@ const reaches = (
   return (
     drawnAsWords(node) &&
     parent !== null &&
-    !parent.contains(el) &&
+    !holdsFlat(parent, el) &&
     contains(rectOf(parent, ctx), text) &&
     intersects(laterBox(node, ctx), text)
   );
@@ -18669,7 +18647,7 @@ const hasPicture = (media: Element): boolean =>
 const inClearWrapper = (media: Element, el: Element): boolean => {
   for (
     let at = flatParentOf(media);
-    at !== null && !at.contains(el);
+    at !== null && !holdsFlat(at, el);
     at = flatParentOf(at)
   ) {
     if (Number(getComputedStyle(at).opacity) === 0) {
@@ -18680,20 +18658,15 @@ const inClearWrapper = (media: Element, el: Element): boolean => {
   return false;
 };
 
-const unshownIn = (
-  root: Node,
-  el: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): Element[] =>
-  isRoot(root)
-    ? [...root.querySelectorAll("img, video")].filter(
-        (media) =>
-          hasPicture(media) &&
-          contains(rectOf(media, ctx), text) &&
-          inClearWrapper(media, el)
-      )
-    : [];
+const unshownIn = (el: Element, text: DOMRect, ctx: RuleContext): Element[] =>
+  foundAcross<Element>("contrast:media", el, ctx, (root) => [
+    ...selectIn(root, "img, video"),
+  ]).filter(
+    (media) =>
+      hasPicture(media) &&
+      contains(rectOf(media, ctx), text) &&
+      inClearWrapper(media, el)
+  );
 
 const awaitsPicture = (
   el: Element,
@@ -18705,14 +18678,13 @@ const awaitsPicture = (
   }
 
   const switched = switchesPictures(el, ctx);
-  const root = el.getRootNode();
   const blank = Number(found.data?.ratio) < BLANK_RATIO;
   const text = lettersBox(el, ctx);
   const images = [
-    ...unloadedIn(root, ctx),
-    ...(blank ? unshownIn(root, el, text, ctx) : []),
+    ...unloadedIn(el, ctx),
+    ...(blank ? unshownIn(el, text, ctx) : []),
   ];
-  const blanks = placeholdersIn(root, ctx);
+  const blanks = placeholdersIn(el, ctx);
 
   if (!switched && images.length === 0 && blanks.length === 0) {
     return found;
@@ -18726,8 +18698,8 @@ const awaitsPicture = (
   const lies = (node: Element): boolean =>
     reaches(node, el, text, ctx) &&
     (getComputedStyle(node).visibility === "visible" || hidTillLoad(node)) &&
-    (node.contains(el)
-      ? floor === null || floor.contains(node)
+    (holdsFlat(node, el)
+      ? floor === null || holdsFlat(floor, node)
       : underText(node, el, floor));
 
   const awaited =
@@ -18751,9 +18723,7 @@ const unloadedUnder = (
   rect: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  const images = unloadedIn(el.getRootNode(), ctx).filter(
-    (node) => node !== el
-  );
+  const images = unloadedIn(el, ctx).filter((node) => node !== el);
 
   if (images.length === 0) {
     return false;
@@ -18767,8 +18737,8 @@ const unloadedUnder = (
         contains(rectOf(node, ctx), rect) &&
         (getComputedStyle(node).visibility === "visible" ||
           hidTillLoad(node)) &&
-        (node.contains(el)
-          ? floor === null || floor.contains(node)
+        (holdsFlat(node, el)
+          ? floor === null || holdsFlat(floor, node)
           : underText(node, el, floor))
     ) || hungOverPicture(el, rect, { floor, images }, ctx) !== null
   );
@@ -18796,8 +18766,8 @@ const fadesIn = (el: Element): boolean => {
   );
 };
 
-const wordsIn = (el: Element): number =>
-  (el.textContent ?? "").replace(/\s+/gu, "").length;
+const wordsIn = (el: Element, ctx: RuleContext): number =>
+  flatText(el, ctx).replace(/\s+/gu, "").length;
 
 const TAB_STOP = '[tabindex="0"]';
 
@@ -18829,16 +18799,16 @@ const pans = (el: Element): boolean => {
 };
 
 const isUsable = (el: Element): boolean => {
-  if (closestOf(el, USABLE) !== null) {
+  if (flatClosestOf(el, USABLE) !== null) {
     return true;
   }
 
-  let at = closestOf(el, TAB_STOP);
+  let at = flatClosestOf(el, TAB_STOP);
 
   while (at !== null && pans(at)) {
-    const above = parentOf(at);
+    const above = flatParentOf(at);
 
-    at = above && closestOf(above, TAB_STOP);
+    at = above && flatClosestOf(above, TAB_STOP);
   }
 
   return at !== null;
@@ -18851,7 +18821,8 @@ const isFaintBlock = (at: Element, el: Element, ctx: RuleContext): boolean => {
     opacity < FAINT &&
     !isUsable(at) &&
     motionIn([at], ctx).states.length === 0 &&
-    (opacity < NEARLY_GONE || (wordsIn(at) > wordsIn(el) && fadesIn(at)))
+    (opacity < NEARLY_GONE ||
+      (wordsIn(at, ctx) > wordsIn(el, ctx) && fadesIn(at)))
   );
 };
 
@@ -18860,7 +18831,7 @@ type DimStep = { at: Element; block: boolean };
 const dimSteps = (el: Element, ctx: RuleContext): DimStep[] => {
   const dims: DimStep[] = [];
 
-  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     dims.push({ at, block: isFaintBlock(at, el, ctx) });
   }
 
@@ -19099,7 +19070,7 @@ const faintFrom = (el: Element | null): Faint =>
   el === null
     ? UNFADED
     : sliceIn("contrast:faint", el, () => {
-        const above = faintFrom(parentOf(el));
+        const above = faintFrom(flatParentOf(el));
         const style = getComputedStyle(el);
 
         if (hidesBack(el, style)) {
@@ -19328,7 +19299,7 @@ const brightestIn = (
 
   let most = 0;
 
-  for (const slide of track.children) {
+  for (const slide of flatKids(track, ctx)) {
     if (!liesPast(rectOf(slide, ctx), sides)) {
       most = Math.max(most, readLayer(slide, ctx).opacity);
     }
@@ -19352,7 +19323,7 @@ const dimmedPast = (el: Element, ctx: RuleContext): boolean => {
     !chain.some((node) => SCROLLING.has(getComputedStyle(node).overflowX)) &&
     chain.some((slide) => {
       const { opacity } = readLayer(slide, ctx);
-      const track = opacity < 1 ? parentOf(slide) : null;
+      const track = opacity < 1 ? flatParentOf(slide) : null;
 
       return track !== null && brightestIn(track, sides, ctx) > opacity;
     })
@@ -19748,32 +19719,19 @@ const holderOf = (img: Element): Element | null => {
   return null;
 };
 
-type Growing = ReadonlyMap<HTMLImageElement, Element | null>;
+type Growing = readonly (readonly [HTMLImageElement, Element | null])[];
 
-const newGrowing = (): Map<Node, Growing> => new Map();
-
-const growingIn = (root: Node, ctx: RuleContext): Growing => {
-  const known = ctx.pass("contrast:growing", newGrowing);
-  const growing =
-    known.get(root) ??
-    new Map(
-      isRoot(root)
-        ? [...root.querySelectorAll("img")]
-            .filter(mayGrow)
-            .map((img) => [img, holderOf(img)])
-        : []
-    );
-
-  known.set(root, growing);
-
-  return growing;
-};
+const growingIn = (el: Element, ctx: RuleContext): Growing =>
+  foundAcross("contrast:growing", el, ctx, (root) =>
+    selectIn<HTMLImageElement>(root, "img")
+      .filter(mayGrow)
+      .map((img) => [img, holderOf(img)] as const)
+  );
 
 const pusherOf = (el: Element, ctx: RuleContext): Element | null => {
-  const root = el.getRootNode();
-  const growing = growingIn(root, ctx);
+  const growing = growingIn(el, ctx);
 
-  if (growing.size === 0) {
+  if (growing.length === 0) {
     return null;
   }
 
@@ -19782,7 +19740,7 @@ const pusherOf = (el: Element, ctx: RuleContext): Element | null => {
   for (const [img, holder] of growing) {
     if (
       (holder === null || holdsFlat(holder, el)) &&
-      boxes.some((box) => box.getRootNode() !== root || box.contains(img))
+      boxes.some((box) => holdsFlat(box, img))
     ) {
       return img;
     }
@@ -19895,13 +19853,13 @@ const drawsNothing = (node: Element): boolean =>
     );
   });
 
-const drawsNone = (node: Element): boolean =>
-  !HUMAN_TEXT.test(node.textContent ?? "") &&
+const drawsNone = (node: Element, ctx: RuleContext): boolean =>
+  !HUMAN_TEXT.test(flatText(node, ctx)) &&
   drawsNothing(node) &&
-  [...node.querySelectorAll("*")].every(drawsNothing);
+  flatInside(node, ctx).every(drawsNothing);
 
 const fillsParent = (node: Element, ctx: RuleContext): boolean => {
-  const parent = flatParentOf(node);
+  const parent = boxParentOf(node);
 
   return parent !== null && boxHolds(rectOf(node, ctx), rectOf(parent, ctx));
 };
@@ -19918,7 +19876,7 @@ const isSlot = (node: Element, ctx: RuleContext): boolean => {
     (style.aspectRatio !== "auto" || fillsParent(node, ctx)) &&
     (style.zIndex === "auto" || style.zIndex === "0") &&
     style.visibility === "visible" &&
-    drawsNone(node)
+    drawsNone(node, ctx)
   );
 };
 
@@ -19941,11 +19899,9 @@ const framesIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
     known.get(parent) ??
     (isStubbed(parent)
       ? []
-      : [...parent.children]
-          .filter(drawsNone)
-          .flatMap((node) =>
-            [node, ...node.querySelectorAll("*")].filter(isFrame)
-          ));
+      : flatKids(parent, ctx)
+          .filter((node) => drawsNone(node, ctx))
+          .flatMap((node) => [node, ...flatInside(node, ctx)].filter(isFrame)));
 
   known.set(parent, frames);
 
@@ -19961,7 +19917,7 @@ const slotsIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
     known.get(parent) ??
     (isStubbed(parent)
       ? []
-      : [...parent.children].filter((node) => isSlot(node, ctx)));
+      : flatKids(parent, ctx).filter((node) => isSlot(node, ctx)));
 
   known.set(parent, slots);
 
@@ -19997,7 +19953,7 @@ const lidOver = (
 
   return painters.some(
     (node) =>
-      !node.contains(slot) &&
+      !holdsFlat(node, slot) &&
       paintsAbove(node, slot) &&
       !paintsAbove(node, el) &&
       sealsBox(node, rect, ctx)
@@ -20022,7 +19978,7 @@ const bareTone = (
   painters: readonly Element[],
   ctx: RuleContext
 ): Rgba | null => {
-  let floor: Element | null = parentOf(slot);
+  let floor: Element | null = flatParentOf(slot);
 
   while (floor !== null && readLayer(floor, ctx).bg.a < 1) {
     if (readLayer(floor, ctx).bg.a > 0 || decked(floor, words, ctx)) {
@@ -20038,7 +19994,7 @@ const bareTone = (
 
   const raisedFloor = painters.some(
     (node) =>
-      !node.contains(slot) &&
+      !holdsFlat(node, slot) &&
       !paintsAbove(node, slot) &&
       (floor === null || !paintsBelow(node, floor))
   );
@@ -20101,7 +20057,7 @@ const mayGetPicture = (
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const style = styleOf(at);
-    const parent = parentOf(at);
+    const parent = flatParentOf(at);
 
     if (
       readLayer(at, ctx).bg.a >= 1 ||
@@ -20415,7 +20371,7 @@ const sitsOnSheet = (node: Element, sheet: Element, el: Element): boolean => {
   return (
     button !== null &&
     button.parentElement === sheet.parentElement &&
-    !button.contains(el) &&
+    !holdsFlat(button, el) &&
     getComputedStyle(button).position === "absolute"
   );
 };
@@ -20431,7 +20387,7 @@ const underOnly = (
     extent.width > 0 ? extent : rectOf(el, ctx),
     ctx,
     (node, style, shadow) =>
-      (pseudo ? node === sheet : sheet.contains(node)) ||
+      (pseudo ? node === sheet : holdsFlat(sheet, node)) ||
       (!shadow && (wordsOnly(node, style) || sitsOnSheet(node, sheet, el))),
     true,
     true
@@ -21111,6 +21067,7 @@ const contrast: Rule = {
     label: "contrast",
     level: "aa",
     local: true,
+    shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
     title: "text contrast is too low",

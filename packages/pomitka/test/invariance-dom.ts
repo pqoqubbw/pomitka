@@ -11,6 +11,8 @@ type Transform =
   | "div"
   | "contents"
   | "shadow"
+  | "split"
+  | "slots"
   | "attributes"
   | "classes"
   | "iframe"
@@ -22,6 +24,8 @@ type Layout = Exclude<Transform, "iframe"> | "base";
 type Found = Record<string, string[]>;
 
 const FRAME_MS = 5000;
+
+const HELD_PATH = "/__pomitka/hold/";
 
 const SPACER = "height:300vh;width:300vw";
 
@@ -92,6 +96,35 @@ const attachShadows = (root: ParentNode): void => {
       template.remove();
       attachShadows(shadow);
     }
+  }
+};
+
+const HOSTS =
+  "article, aside, blockquote, body, div, footer, h1, h2, h3, h4, h5, h6, header, main, nav, p, section, span";
+
+const ownWords = (el: Element): boolean =>
+  [...el.childNodes].some(
+    (node) => node instanceof Text && node.data.trim() !== ""
+  );
+
+const hostsIn = (box: HTMLElement): Element[] =>
+  [...box.querySelectorAll(HOSTS)].filter(
+    (el) => el.shadowRoot === null && el.childElementCount > 0
+  );
+
+const split = (box: HTMLElement): void => {
+  for (const el of hostsIn(box)) {
+    if (!ownWords(el)) {
+      const nodes = [...el.childNodes];
+
+      el.attachShadow({ mode: "open" }).append(...nodes);
+    }
+  }
+};
+
+const throughSlots = (box: HTMLElement): void => {
+  for (const el of hostsIn(box)) {
+    el.attachShadow({ mode: "open" }).append(document.createElement("slot"));
   }
 };
 
@@ -318,7 +351,20 @@ const mounted = async (html: string, layout: Layout): Promise<Mounted> => {
   const nodes = [...box.children];
 
   const inside = nodes.flatMap(deep);
-  const images = inside.filter((el) => el instanceof HTMLImageElement);
+  const early = new Map(inside.map((el, index) => [el, index]));
+
+  if (layout === "split") {
+    split(box);
+  }
+
+  if (layout === "slots") {
+    throughSlots(box);
+  }
+
+  const images = inside.filter(
+    (el): el is HTMLImageElement =>
+      el instanceof HTMLImageElement && !el.src.includes(HELD_PATH)
+  );
   const frames = inside
     .filter(
       (el): el is HTMLIFrameElement =>
@@ -341,9 +387,12 @@ const mounted = async (html: string, layout: Layout): Promise<Mounted> => {
 
   await Promise.all(frames);
 
-  const keys = new Map(
-    nodes.flatMap((node) => deep(node)).map((el, index) => [el, index])
-  );
+  const keys =
+    layout === "slots"
+      ? early
+      : new Map(
+          nodes.flatMap((node) => deep(node)).map((el, index) => [el, index])
+        );
 
   return {
     done: () => {

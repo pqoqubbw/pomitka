@@ -1,7 +1,7 @@
 import { parseColor } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf, isTextNode } from "./el";
+import { flatParentOf, holdsFlat, isTextNode } from "./el";
 import { inertFilter } from "./fills";
 import { opaqueGradient } from "./hull";
 import { PSEUDOS, SIDES } from "./keywords";
@@ -385,7 +385,7 @@ const FIELDS = new Set(["input", "meter", "progress", "select", "textarea"]);
 const keepsOrder = (node: Element, plate: Element): boolean => {
   for (
     let at: Element | null = node;
-    at && !at.contains(plate);
+    at && !holdsFlat(at, plate);
     at = flatParentOf(at)
   ) {
     const style = getComputedStyle(at);

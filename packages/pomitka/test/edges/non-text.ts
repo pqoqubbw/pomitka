@@ -1611,6 +1611,22 @@ const ICONS: readonly EdgeCase[] = [
     why: "its scrollbar may paint over the icon",
   },
   {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>div *::before{content:"";display:none}</style><div style="position:relative;isolation:isolate;width:200px;height:90px"><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:40px;top:20px;color:#ccc">${STROKE}</button><progress value=".6" style="position:absolute;z-index:2;left:50px;top:20px;width:120px;height:30px;background:none"></progress></div>`
+    ),
+    name: "icon partly under a progress bar on a page that styles every ::before",
+    why: "the browser draws the bar, and no pseudo-element is drawn",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>div *::before{content:"";display:none}</style><div style="position:relative;isolation:isolate;width:200px;height:90px"><button type="button" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:40px;top:20px;color:#ccc">${STROKE}</button><div style="position:absolute;z-index:2;left:50px;top:20px;width:120px;height:30px;overflow-y:scroll"></div></div>`
+    ),
+    name: "icon partly under a clear scroller on a page that styles every ::before",
+    why: "the page styles pseudo-elements, and none of them is drawn here",
+  },
+  {
     expect: { "#t": "none" },
     html: iconButton(
       "color:#ccc",
@@ -3073,7 +3089,36 @@ const emptyBox = (inner: string): string =>
 const DARK_TICK =
   '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="#111"/></svg>';
 
+const spectrumBox = (border: string, mark: string, after = ""): string =>
+  page(
+    `<style>.b{position:relative;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px}.b::before{content:"";position:absolute;z-index:0;box-sizing:border-box;width:14px;height:14px;background:#fdfdfd;border:${border};border-radius:2px}.b::after{content:"";position:absolute;inset:0;${after}}</style><label style="position:relative;display:block"><input type="checkbox" checked id="t" style="position:absolute;margin:0;opacity:0;width:100px;height:30px"><span class="b"><i style="display:block;width:10px;height:10px;transform:scale(1)"><svg viewBox="0 0 24 24" width="10" height="10" style="display:block"><path d="M4 12l5 5L20 6" fill="none" stroke-width="4" stroke="${mark}"/></svg></i></span> Subscribe</label>`
+  );
+
 const BLANK_DRAWINGS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: spectrumBox("7px solid #464646", "#fdfdfd"),
+    name: "checked box filled by its own thick border (spectrum)",
+    why: "the border covers the whole box, a white mark on #464646 is 9.2:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: spectrumBox("7px solid #464646", "#555"),
+    name: "faint mark on a box filled by its own thick border",
+    why: "the mark is 1.27:1 against the border",
+  },
+  {
+    expect: { "#t": "review" },
+    html: spectrumBox("2px solid #464646", "#fdfdfd"),
+    name: "white mark on a white box with a thin dark border",
+    why: "the border does not reach the mark",
+  },
+  {
+    expect: { "#t": "review" },
+    html: spectrumBox("7px solid #464646", "#fdfdfd", "background:#fdfdfd"),
+    name: "white mark on a box that a second pseudo-element paints over",
+    why: "the ::after covers the border",
+  },
   {
     expect: { "#t": "certain" },
     html: star("transparent"),

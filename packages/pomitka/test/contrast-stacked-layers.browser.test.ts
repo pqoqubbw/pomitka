@@ -470,7 +470,7 @@ describe("layers that add up under a text", () => {
 
     expect(
       [...engine.issues.values()].map((issue) => issue.tier)
-    ).toStrictEqual(["review"]);
+    ).toStrictEqual([REPLAYS ? "certain" : "review"]);
   });
 
   it.each(["scale: 0 1", "scale: 1 0", "scale: 0"])(
@@ -1020,7 +1020,7 @@ describe("layers that add up under a text", () => {
     await settle(engine);
 
     expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual([
-      "review",
+      REPLAYS ? "certain" : "review",
     ]);
   });
 

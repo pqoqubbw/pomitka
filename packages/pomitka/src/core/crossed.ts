@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { DOC } from "./doc";
 import { TOP_LAYER, hasOwnText, tagOf } from "./dom";
-import { flatParentOf, matchesOf } from "./el";
+import { flatParentOf, holdsFlat, matchesOf } from "./el";
 import { paintsBox } from "./fills";
 import { PSEUDOS } from "./keywords";
 import { MEDIA } from "./order";
@@ -89,7 +89,7 @@ const portFor = (
 
   const holder = el instanceof HTMLElement ? el.offsetParent : null;
 
-  return holder !== null && port.el.contains(holder) ? port : null;
+  return holder !== null && holdsFlat(port.el, holder) ? port : null;
 };
 
 const portOf = (
@@ -216,7 +216,7 @@ const crossedBy = (
   const area = shownIn(el, own, text);
   const crossed = opened.some(
     (other) =>
-      !(other.contains(own) || own.contains(other)) &&
+      !(holdsFlat(other, own) || holdsFlat(own, other)) &&
       drawnAcross(other, area, ctx)
   );
 
