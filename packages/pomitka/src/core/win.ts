@@ -1,13 +1,17 @@
 import { DOC } from "./doc";
+import { isNative } from "./native";
 
 type Name = "innerHeight" | "innerWidth" | "scrollX" | "scrollY";
 
 const getterOf = (name: string): (() => unknown) | null => {
-  const own = Object.getOwnPropertyDescriptor(window, name);
+  const own =
+    typeof window === "undefined"
+      ? {}
+      : { ...Object.getOwnPropertyDescriptor(window, name) };
 
-  return own === undefined || "value" in own
-    ? null
-    : (): unknown => own.get?.call(window);
+  return "get" in own && isNative(own.get)
+    ? (): unknown => own.get?.call(window)
+    : null;
 };
 
 const reader = (

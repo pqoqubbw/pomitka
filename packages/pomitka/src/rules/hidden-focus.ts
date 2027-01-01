@@ -6,6 +6,7 @@ import {
   isInert,
   isRendered,
   clipsAll,
+  tagOf,
 } from "../core/dom";
 import {
   attrOf,
@@ -86,8 +87,8 @@ const handsFocusOn = (el: Element): boolean =>
 const passedOver = (el: Element, ctx: RuleContext): boolean => {
   for (let at = flatParentOf(el); at !== null; at = flatParentOf(at)) {
     if (
-      leadingNumber(attrOf(at, "tabindex") ?? "") < 0 &&
-      ctx.shadowRootOf(at) !== null
+      Math.trunc(leadingNumber(attrOf(at, "tabindex") ?? "")) < 0 &&
+      (tagOf(at) === "slot" || ctx.shadowRootOf(at) !== null)
     ) {
       return true;
     }

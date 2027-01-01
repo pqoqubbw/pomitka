@@ -1872,6 +1872,18 @@ const TARGET: readonly EdgeCase[] = [
     why: "two marks beside a text may belong to it",
   },
   {
+    expect: { "#a": "review", "#b": "review", "#c": "review" },
+    html: `<div style="display:flex;align-items:center;gap:4px;margin:40px 8px;font:16px/24px sans-serif"><span>Follow us on</span>${["a", "b", "c"].map((id) => `<a href="/${id}" id="${id}" aria-label="Site ${id}" style="width:14px;height:14px;background:#726931"></a>`).join("")}<span>or write to the editors.</span></div>`,
+    name: "three icon links in the middle of a sentence",
+    why: "WCAG 2.5.8 exempts targets in a sentence",
+  },
+  {
+    expect: { "#a": "review", "#b": "review", "#c": "none" },
+    html: `<div style="display:flex;align-items:center;gap:6px;margin:40px 8px;font:12px/18px sans-serif">${["a", "b", "c"].map((id) => `<button type="button" id="${id}" aria-label="Color ${id}" ${id === "c" ? "disabled" : ""} style="width:14px;height:14px;padding:0;border:0;background:#726931"></button>`).join("")}<p style="margin:0">+17</p></div>`,
+    name: "two small buttons, a disabled one and a short text",
+    why: "a disabled button is no target, so only two are left beside the text",
+  },
+  {
     expect: { "#a": "review", "#b": "review" },
     html: `<div style="width:600px;margin:40px 8px;font:14px/16px sans-serif"><a id="a" href="/t/0">t0</a> <a id="b" href="/t/1">t1</a> ${Array.from({ length: 800 }, (_, at) => `<a href="/t/${at + 2}">t${at + 2}</a>`).join(" ")}</div>`,
     name: "wikipedia: long index block of links",

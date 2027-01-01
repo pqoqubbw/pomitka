@@ -130,6 +130,23 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       why: "HTML: a host with a negative tabindex takes its shadow tree and its slotted content out of sequential focus navigation; Tab passes both buttons in Chromium, Firefox and WebKit",
     },
     {
+      expect: { "#a": "none" },
+      html: host(
+        `<div aria-hidden="true"><slot tabindex="-1"></slot></div>`,
+        `<button id="a">Stop</button>`
+      ),
+      name: "button in a slot with a negative tabindex",
+      why: "HTML: a slot is a focus scope owner too, and Tab passes what it holds",
+    },
+    {
+      expect: { "#h >>> #a": "certain" },
+      html: host(
+        `<div aria-hidden="true"><button id="a">Go</button></div>`
+      ).replace('<div id="h">', '<div id="h" tabindex="-0.5">'),
+      name: "button in a host with tabindex -0.5",
+      why: "HTML reads an integer, so -0.5 is 0 and Tab reaches the button",
+    },
+    {
       expect: { "#h >>> #a": "certain" },
       html: `<div tabindex="-1">${host(`<div aria-hidden="true"><button id="a">Go</button></div>`)}</div>`,
       name: "button in a shadow root below a plain box with a negative tabindex",

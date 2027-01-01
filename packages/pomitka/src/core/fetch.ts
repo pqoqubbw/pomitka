@@ -1,4 +1,4 @@
-import { NATIVE_PROMISE } from "./native";
+import { NATIVE_PROMISE, isNative } from "./native";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -23,12 +23,6 @@ type Courier = {
   at: string;
   worker: Worker;
 };
-
-const NATIVE_CODE = /\{\s*\[native code\]\s*\}\s*$/u;
-
-const isNative = (value: unknown): boolean =>
-  typeof value === "function" &&
-  NATIVE_CODE.test(Function.prototype.toString.call(value));
 
 const isReader = (value: unknown): value is ReadBytes => isNative(value);
 

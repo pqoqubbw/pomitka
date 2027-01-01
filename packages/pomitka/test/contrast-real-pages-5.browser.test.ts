@@ -260,6 +260,16 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
         ),
       ],
       [
+        "asks about two gradient lines that touch and form a bar",
+        price(
+          crossedBy(
+            "linear-gradient(transparent 5px, #444 5px, #444 7px, transparent 7px), linear-gradient(transparent 7px, #444 7px, #444 9px, transparent 9px)"
+          ),
+          "#444",
+          UNSURE
+        ),
+      ],
+      [
         "asks about a slanted gradient bar as thick as the digits",
         price(
           crossedBy(
@@ -285,6 +295,17 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
           drawnLines(CROSS_LINES, "0 0 / 100% 100% no-repeat"),
           "#444",
           PASSES_IN_REPLAY
+        ),
+      ],
+      [
+        "asks about a filled triangle whose numbers share their dots",
+        price(
+          drawnLines(
+            '<path d="M.5.5 27.5.5 27.5 27.5"/>',
+            "0 0 / 100% 100% no-repeat"
+          ),
+          "#444",
+          UNSURE
         ),
       ],
       [

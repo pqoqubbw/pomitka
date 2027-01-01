@@ -4,6 +4,7 @@ import { leadingNumber } from "../core/number";
 import { offStart } from "../core/off-start";
 import { replaced } from "../core/sheet";
 import { HTML_NS } from "../core/text";
+import { WIN } from "../core/win";
 import type {
   CardCopy,
   Finding,
@@ -83,15 +84,15 @@ const snapped = (style: CSSStyleDeclaration, size: number): boolean => {
   return appearance !== "none" && SNAPPED_SELECT_SIZES.has(size);
 };
 
-const atPhoneWidth = (el: Element): boolean => {
-  const view = el.ownerDocument.defaultView;
+const atPhoneWidth = (): boolean => {
+  const { innerWidth } = WIN;
 
-  return view !== null && view.innerWidth > 0 && view.innerWidth <= PHONE_WIDTH;
+  return innerWidth > 0 && innerWidth <= PHONE_WIDTH;
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
-    !ctx.slice(PHONE_KEY, () => atPhoneWidth(el)) ||
+    !ctx.slice(PHONE_KEY, atPhoneWidth) ||
     el.namespaceURI !== HTML_NS ||
     !takesText(el) ||
     matchesOf(el, ":disabled") ||

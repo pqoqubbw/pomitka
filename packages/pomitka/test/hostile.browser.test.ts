@@ -191,6 +191,28 @@ describe("hostile pages", () => {
     expect(rulesOf(instance)).toContain("name");
   });
 
+  it("reads the real scroll position past a getter of the page", async () => {
+    const own = Object.getOwnPropertyDescriptor(window, "scrollY");
+
+    document.body.innerHTML = '<div style="height: 5000px"></div>';
+    window.scrollTo(0, 90);
+
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      get: () => 7,
+    });
+
+    try {
+      const path = "../src/core/win?without=getter";
+      const late: unknown = await import(path);
+
+      expect(late).toHaveProperty("WIN.scrollY", 90);
+    } finally {
+      Object.defineProperty(window, "scrollY", own ?? {});
+      window.scrollTo(0, 0);
+    }
+  });
+
   it.each(["scrollX", "scrollY", "innerWidth", "innerHeight"] as const)(
     "reads the window's own %s when the page replaces it (online.tokyu-dept.co.jp)",
     async (key) => {

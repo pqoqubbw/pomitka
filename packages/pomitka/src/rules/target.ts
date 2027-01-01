@@ -2208,7 +2208,24 @@ const besideText = (t: Entry, item: Element): boolean => {
 
 const SET_MIN = 3;
 
-const isBlank = (el: Element): boolean => (el.textContent ?? "").trim() === "";
+const isBlank = (node: Node): boolean => (node.textContent ?? "").trim() === "";
+
+const isLive = (el: Element): boolean => {
+  const target = matchesOf(el, TARGETS) ? el : el.querySelector(TARGETS);
+
+  return target !== null && !isInvisible(target) && !isDisabled(target);
+};
+
+const flanked = (row: readonly Node[], set: readonly Element[]): boolean => {
+  const at = set.map((el) => row.indexOf(el));
+  const start = Math.min(...at);
+  const end = Math.max(...at);
+  const worded = row.flatMap((node, index) => (isBlank(node) ? [] : [index]));
+
+  return (
+    worded.some((index) => index > start) && worded.some((index) => index < end)
+  );
+};
 
 const inSet = (item: Element): boolean => {
   if (!isBlank(item)) {
@@ -2216,18 +2233,21 @@ const inSet = (item: Element): boolean => {
   }
 
   const { height, width } = item.getBoundingClientRect();
-  const alike = [...(parentOf(item)?.children ?? [])].filter((other) => {
+  const row = parentOf(item);
+  const alike = [...(row?.children ?? [])].filter((other) => {
     const rect = other.getBoundingClientRect();
 
     return (
       Math.abs(rect.width - width) <= ROUND &&
       Math.abs(rect.height - height) <= ROUND &&
       isBlank(other) &&
-      (matchesOf(other, TARGETS) || other.querySelector(TARGETS) !== null)
+      isLive(other)
     );
   });
 
-  return alike.length >= SET_MIN;
+  return (
+    alike.length >= SET_MIN && !flanked([...(row?.childNodes ?? [])], alike)
+  );
 };
 
 const rowText = (t: Entry): boolean => {

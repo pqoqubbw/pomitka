@@ -1729,7 +1729,12 @@ const gradientSamples = (
   text: DOMRect
 ): Rgba[] | null => hullWith(style, { box, text }, false);
 
-type Stripe = { height: number; thick: number; top: number };
+type Stripe = {
+  height: number;
+  thick: number;
+  top: number;
+  way?: readonly [number, number];
+};
 
 const FILLS_BOX: ReadonlySet<string> = new Set(["100%", "100% 100%"]);
 
@@ -1777,7 +1782,7 @@ const gradientStripe = (layer: string, box: DOMRect): Stripe | null => {
         thick: end - start,
         top: dy > 0 ? start : length - end,
       }
-    : { height: box.height, thick: end - start, top: 0 };
+    : { height: box.height, thick: end - start, top: 0, way: [dx, dy] };
 };
 
 const stripeIn = (
@@ -1805,6 +1810,13 @@ const stripeIn = (
 
 const MAX_STRIPES = 2;
 
+const CROSSING = 0.25;
+
+const crossing = ({ way: one }: Stripe, { way: two }: Stripe): boolean =>
+  one !== undefined &&
+  two !== undefined &&
+  Math.abs(one[0] * two[1] - two[0] * one[1]) >= CROSSING;
+
 const stripeAcross = (
   style: CSSStyleDeclaration,
   box: DOMRect
@@ -1813,7 +1825,7 @@ const stripeAcross = (
   const stripes = [...indexed(layers)]
     .map((entry) => stripeIn(style, entry, box))
     .filter((stripe) => stripe !== null);
-  const [only] = stripes;
+  const [only, second] = stripes;
 
   if (
     stripes.length < layers.length ||
@@ -1824,11 +1836,13 @@ const stripeAcross = (
     return null;
   }
 
-  return stripes.length === 1
+  return second === undefined
     ? only
     : {
         height: box.height,
-        thick: Math.max(...stripes.map(({ thick }) => thick)),
+        thick: crossing(only, second)
+          ? Math.max(only.thick, second.thick)
+          : only.thick + second.thick,
         top: 0,
       };
 };

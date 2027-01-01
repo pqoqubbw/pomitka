@@ -69,7 +69,7 @@ const heldBy = (el: Element): Element => {
   return at;
 };
 
-const pseudoBox = (el: Element, style: CSSStyleDeclaration): DOMRect => {
+const placedPseudo = (el: Element, style: CSSStyleDeclaration): DOMRect => {
   const frame = heldBy(el).getBoundingClientRect();
   const [left, top, width, height] = [
     style.left,
@@ -104,7 +104,7 @@ const sheetsAt = (el: Element): FadeSheet[] => {
     const tone = NO_CONTENT.has(style.content) ? null : erasesTo(style);
 
     if (tone !== null) {
-      sheets.push({ box: pseudoBox(el, style), el, pseudo: true, tone });
+      sheets.push({ box: placedPseudo(el, style), el, pseudo: true, tone });
     }
   }
 
@@ -247,4 +247,4 @@ const fadedBy = (el: Element): Element | null => {
 };
 
 export type { FadeSheet };
-export { fadedBy, maskOver, sheetOver };
+export { fadedBy, maskOver, placedPseudo, sheetOver };

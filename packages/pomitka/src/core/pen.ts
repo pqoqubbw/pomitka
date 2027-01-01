@@ -11,7 +11,7 @@ type Strokes = {
 };
 
 const STRAIGHT =
-  /^(?:\s*M\s*-?[\d.]+(?:[\s,]+|(?=-))-?[\d.]+\s*[Ll]?[\s,]*-?[\d.]+(?:[\s,]+|(?=-))-?[\d.]+\s*[Zz]?)+\s*$/u;
+  /^(?:\s*M\s*-?(?:\d+\.?\d*|\.\d+)(?:[\s,]+|(?=-))-?(?:\d+\.?\d*|\.\d+)(?:\s*[Ll]\s*|[\s,]+|(?=-))-?(?:\d+\.?\d*|\.\d+)(?:[\s,]+|(?=-))-?(?:\d+\.?\d*|\.\d+)\s*[Zz]?)+\s*$/u;
 
 const MOVE = /M/gu;
 
@@ -123,7 +123,7 @@ const strokesIn = (source: string): Strokes | null => {
           lengthIn(root.attrs.get("height") ?? "0"),
         ],
         view: [wide, tall],
-        width,
+        width: width * count,
       }
     : null;
 };

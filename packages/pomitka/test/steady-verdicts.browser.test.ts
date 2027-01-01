@@ -113,6 +113,18 @@ describe("findings that follow the page without a rescan", () => {
     }
   );
 
+  it("does not take a section for the page behind a see-through fixed bar", async () => {
+    document.body.innerHTML = `<div style="position:fixed;left:0;top:0;width:200px;padding:20px;background:rgba(0,0,0,.5);z-index:2"><button id="up" aria-label="Back to top" style="display:flex;padding:8px;border:0;background:rgba(255,255,255,.25);color:#fff"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M2 2h20v20H2z" fill="currentColor"/></svg></button></div>
+      <div style="height:4000px;background:rgb(128,128,128)"></div>`;
+
+    const engine = await audit("aa", [nonTextContrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(found(engine)).not.toContain("up:non-text-contrast:certain");
+  });
+
   it("ignores text parked below its box by a reveal animation", async () => {
     const engine = await started(
       `<div id="box" style="overflow:hidden;height:56px;font:40px/56px sans-serif"><div style="transform:translateY(100%);opacity:0">3 billion users</div></div>`,
