@@ -97,7 +97,7 @@ import {
   parentOf,
 } from "../core/el";
 import { wakeInMiddle } from "../core/entering";
-import { epochMemo, inEpoch, indexIn, sliceIn } from "../core/epoch";
+import { inEpoch, indexIn, sliceIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import { fadedBy, maskOver, sheetOver } from "../core/fade";
 import type { FadeSheet } from "../core/fade";
@@ -1700,7 +1700,7 @@ const sealedSlot = (
 
   const name = node.slot;
 
-  for (const slot of root.querySelectorAll("slot")) {
+  for (const slot of selectIn<HTMLSlotElement>(root, "slot")) {
     if (slot.name === name) {
       return slot;
     }
@@ -5384,9 +5384,7 @@ const hasQuery = (node: Node): node is Document | ShadowRoot =>
 const disabledLabelIds = (root: Document | ShadowRoot): Set<string> => {
   const ids = new Set<string>();
 
-  for (const user of root.querySelectorAll(
-    "[aria-labelledby], [aria-describedby]"
-  )) {
+  for (const user of selectIn(root, "[aria-labelledby], [aria-describedby]")) {
     if (isDisabled(user)) {
       for (const attribute of ["aria-labelledby", "aria-describedby"]) {
         for (const id of (attrOf(user, attribute) ?? "").split(SPACES)) {
@@ -6154,6 +6152,17 @@ const flatOf = (
   return slot === null ? null : { from: slot, sealed: false };
 };
 
+const offSlot = (slot: Element): boolean => {
+  const holder = flatParentOf(slot);
+
+  return (
+    unseen(slot) ||
+    isDisabled(slot) ||
+    (holder !== null && isDisabled(holder)) ||
+    labelsDisabled(slot)
+  );
+};
+
 const sampleOf = (el: Element, ctx: RuleContext): Sample | null => {
   if (SKIP_TEXT.has(tagOf(el))) {
     return null;
@@ -6179,7 +6188,7 @@ const sampleOf = (el: Element, ctx: RuleContext): Sample | null => {
 
   const flat = flatOf(el, first, ctx);
 
-  if (flat === null || (flat.from !== el && unseen(flat.from))) {
+  if (flat === null || (flat.from !== el && offSlot(flat.from))) {
     return null;
   }
 
@@ -8848,7 +8857,7 @@ const earlyOutcome = (
     holds === false &&
     mixes.plain &&
     reason === BACKDROP_REASON &&
-    !looksDisabled(el)
+    !looksDisabled(sample.from)
     ? failsOverAny(el, sample, need, mixes, { ctx, walked })
     : unknownReview(reason, need, sample);
 };
@@ -14455,7 +14464,7 @@ const failed = (
     ...authoredData(sample, authored, need === THRESHOLDS[ctx.target].large),
   };
 
-  if (looksDisabled(el)) {
+  if (looksDisabled(sample.from)) {
     return { data, reason: DISABLED_REASON, rule: RULE_ID, tier: "review" };
   }
 
@@ -15032,15 +15041,14 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
   return pictures.length === 0 ? null : { frame, layer, pictures };
 };
 
-const drivenLayers = (): readonly Element[] => [
-  ...document.querySelectorAll(DRIVEN),
-];
+const drivenLayers = (ctx: RuleContext): readonly Element[] =>
+  foundAcross("contrast:driven", DOC.documentElement(document), ctx, (root) =>
+    selectIn(root, DRIVEN)
+  );
 
 const stagesOf = (ctx: RuleContext): readonly Stage[] =>
   ctx.slice("contrast:stages", () =>
-    epochMemo("contrast:driven", drivenLayers).flatMap(
-      (layer) => stageOf(layer, ctx) ?? []
-    )
+    drivenLayers(ctx).flatMap((layer) => stageOf(layer, ctx) ?? [])
   );
 
 const drivenAway = (panel: Element): boolean =>
@@ -16629,7 +16637,7 @@ const spotted = (
 
   return {
     data: paintedData(sample, spot, need, ctx),
-    reason: looksDisabled(el) ? DISABLED_REASON : reason,
+    reason: looksDisabled(sample.from) ? DISABLED_REASON : reason,
     rule: RULE_ID,
     tier: "review",
   };
@@ -16657,7 +16665,7 @@ const replayFailed = (
   const shape = shapeOf(need, sample);
   const data = paintedData(sample, outcome, need, ctx);
 
-  if (looksDisabled(el)) {
+  if (looksDisabled(sample.from)) {
     return { data, reason: DISABLED_REASON, rule: RULE_ID, tier: "review" };
   }
 

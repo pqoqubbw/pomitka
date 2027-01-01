@@ -6,6 +6,7 @@ import { uniqueTarget } from "../src/core/ids";
 import { contrast } from "../src/rules/contrast";
 import { emptyHeading } from "../src/rules/empty-heading";
 import { name } from "../src/rules/name";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 
 const live: Instance[] = [];
 
@@ -164,6 +165,30 @@ describe("shadow dom", () => {
     await expect
       .poll(() => summary(instance.issues()), { interval: 20, timeout: 800 })
       .toStrictEqual(["name:certain"]);
+  });
+
+  it("rechecks a button when the color of its slotted icon changes", async () => {
+    const shadow = host(
+      "open",
+      '<button type="button" aria-label="Add" style="background:#fff"><slot></slot></button>'
+    );
+
+    shadow.host.innerHTML =
+      '<svg width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="#111" stroke-width="2" d="M5 12h14M12 5v14"/></svg>';
+
+    const instance = make({ rules: [nonTextContrast] });
+
+    await instance.settled();
+
+    const before = summary(instance.issues());
+
+    shadow.host.querySelector("path")?.setAttribute("stroke", "#ddd");
+    await instance.settled();
+
+    expect([before, summary(instance.issues())]).toStrictEqual([
+      [],
+      ["non-text-contrast:certain"],
+    ]);
   });
 
   it("rechecks slotted light children when a shadow wrapper hides them", async () => {

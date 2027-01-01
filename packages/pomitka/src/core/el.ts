@@ -227,12 +227,14 @@ const namedParentOf = (el: Element): Element | null => {
   return parent;
 };
 
+const rootNodeOf = (node: Node): Node => Node.prototype.getRootNode.call(node);
+
 const holdsFlat = (outer: Element, inner: Element): boolean => {
-  if (outer.contains(inner)) {
+  if (Node.prototype.contains.call(outer, inner)) {
     return true;
   }
 
-  if (outer.getRootNode() === inner.getRootNode()) {
+  if (rootNodeOf(outer) === rootNodeOf(inner)) {
     return false;
   }
 
@@ -467,6 +469,7 @@ export {
   nodeBefore,
   parentOf,
   previousSiblingOf,
+  rootNodeOf,
   slotOf,
   stubbedAround,
   upOf,

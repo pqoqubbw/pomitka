@@ -19,7 +19,6 @@ import {
   attrOf,
   checkVisibilityOf,
   closestOf,
-  closestUp,
   controlsOf,
   domIdOf,
   firstChildOf,
@@ -28,6 +27,8 @@ import {
   insideClobbered,
   isClobbered,
   isDocumentNode,
+  flatClosestOf,
+  flatParentOf,
   isElementNode,
   isForeignTo,
   isStubbed,
@@ -1551,9 +1552,9 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    markShallow(closestOf(el, HEADINGS));
+    markShallow(flatClosestOf(el, HEADINGS));
 
-    const owner = closestOf(el, NAME_OWNERS);
+    const owner = flatClosestOf(el, NAME_OWNERS);
 
     if (owner) {
       markShallow(owner);
@@ -1563,7 +1564,9 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       if (owner === el) {
-        markShallow(closestUp(el, NAME_OWNERS));
+        const above = flatParentOf(el);
+
+        markShallow(above === null ? null : flatClosestOf(above, NAME_OWNERS));
       }
     }
 
@@ -4460,8 +4463,8 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    markShallow(closestOf(el, NAME_OWNERS));
-    markShallow(closestOf(el, HEADINGS));
+    markShallow(flatClosestOf(el, NAME_OWNERS));
+    markShallow(flatClosestOf(el, HEADINGS));
 
     for (let up = parentOf(el); up && up !== root; up = parentOf(up)) {
       if (store.holds(up)) {

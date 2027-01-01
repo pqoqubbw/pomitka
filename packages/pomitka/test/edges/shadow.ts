@@ -6,6 +6,9 @@ const host = (inner: string, outer = ""): string =>
 const CROSS =
   '<svg width="24" height="24" viewBox="0 0 24 24" style="display:block"><path fill="none" stroke="currentColor" stroke-width="2" d="M5 12h14M12 5v14"/></svg>';
 
+const iconButton = (inner: string, attrs = ""): string =>
+  `<button type="button" id="a"${attrs} style="display:flex;padding:8px;border:0;background:#fff;color:#111;font:16px/24px Arial"><span style="color:#ddd">${CROSS}</span>${inner}</button>`;
+
 const TABLE: Record<string, readonly EdgeCase[]> = {
   "aria-attr": [
     {
@@ -62,6 +65,18 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       )}<p id="a" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Videos</p></div>`,
       name: "caption over a photo that another component still has to load",
       why: "the picture shows under the words once it is there",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: `<x-button aria-disabled="true" id="h"><template shadowrootmode="open"><button type="button" id="a" style="background:#fff;color:#bbb">Save</button></template></x-button>`,
+      name: "pale button of a component that is disabled on its host",
+      why: "the whole control is off, which 1.4.3 exempts",
+    },
+    {
+      expect: { "#h": "none", "#b": "none", "#c": "certain" },
+      html: `${host('<button type="button" disabled style="background:#fff;color:#bbb"><slot></slot></button>', "Save")}<div><span id="b">Save</span><template shadowrootmode="open"><button type="button" aria-disabled="true" style="background:#fff;color:#bbb"><slot></slot></button></template></div><div><span id="c">Save</span><template shadowrootmode="open"><button type="button" style="background:#fff;color:#bbb"><slot></slot></button></template></div>`,
+      name: "pale text slotted into a disabled button",
+      why: "the button that draws the text is off, the last one is not",
     },
   ],
   "dup-id": [
@@ -280,6 +295,44 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
     },
   ],
   "non-text-contrast": [
+    {
+      expect: { "#h >>> #a": "certain" },
+      html: host(iconButton("<slot></slot>", ' aria-label="Save"')),
+      name: "icon button with an empty slot",
+      why: "the faint icon is all the button shows, 1.36:1",
+    },
+    ...[
+      { inner: "<slot></slot>", name: "its own text", outer: "Save" },
+      { inner: "<slot>Save</slot>", name: "the slot's fallback text" },
+      {
+        inner: '<style>slot::after{content:"Save"}</style><slot></slot>',
+        name: "a pseudo-element of the slot",
+      },
+      {
+        inner: "<slot></slot>",
+        name: "a slotted element",
+        outer: "<span>Save</span>",
+      },
+    ].map(({ inner, name, outer }): EdgeCase => ({
+      expect: { "#h >>> #a": "none" },
+      html: host(iconButton(inner), outer),
+      name: `faint icon in a button named by ${name}`,
+      why: "the dark word beside the icon says the same",
+    })),
+    {
+      expect: { "#h >>> #a": "review" },
+      html: `<x-button disabled id="h"><template shadowrootmode="open">${iconButton("", ' aria-label="Save"')}</template></x-button>`,
+      name: "icon button of a component that is disabled on its host",
+      why: "the whole control is off, which 1.4.11 exempts",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: host(
+        `<button type="button" id="a" aria-label="Save" style="position:relative;padding:4px;border:0;background:#fff;color:#fff"><slot name="back" style="display:block;position:absolute;inset:0;background:#111"></slot><span style="position:relative;display:block">${CROSS}</span></button>`
+      ),
+      name: "white icon on a slot that paints a dark box",
+      why: "the slot has a box and a fill of its own",
+    },
     {
       expect: { "#h >>> #a": "certain", "#h >>> #b": "none" },
       html: host(

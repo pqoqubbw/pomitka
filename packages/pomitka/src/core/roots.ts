@@ -1,5 +1,6 @@
 import type { RuleContext } from "../types";
 import { DOC } from "./doc";
+import { rootNodeOf } from "./el";
 
 type Root = Document | ShadowRoot;
 
@@ -40,7 +41,7 @@ const foundAcross = <T>(
 ): readonly T[] => {
   const known = ctx.pass(key, (): Map<Node, readonly T[]> => new Map());
   const roots = pageRoots(ctx);
-  const own = el.getRootNode();
+  const own = rootNodeOf(el);
   const outside = !roots.has(own);
   const name = outside ? own : ctx.doc;
   let found = known.get(name);
@@ -56,39 +57,67 @@ const foundAcross = <T>(
   return found;
 };
 
-const flatKids = (el: Element, ctx: RuleContext): readonly Element[] => {
-  const kids =
-    el instanceof HTMLSlotElement && el.assignedElements().length > 0
-      ? el.assignedElements()
-      : [...(ctx.shadowRootOf(el) ?? el).children];
+const flatNodes = (el: Element, ctx: RuleContext): readonly Node[] => {
+  const given = el instanceof HTMLSlotElement ? el.assignedNodes() : [];
 
-  return kids.flatMap((kid) =>
-    kid instanceof HTMLSlotElement ? flatKids(kid, ctx) : [kid]
-  );
+  return given.length > 0
+    ? given
+    : [...(ctx.shadowRootOf(el) ?? el).childNodes];
 };
+
+const flatWords = (el: Element, ctx: RuleContext): string =>
+  flatNodes(el, ctx)
+    .map((node) => (node instanceof Text ? node.data : ""))
+    .join("");
+
+const drawsBeside = (slot: Element): boolean =>
+  getComputedStyle(slot).display !== "contents" ||
+  ["::before", "::after"].some(
+    (pseudo) =>
+      !["none", "normal"].includes(getComputedStyle(slot, pseudo).content)
+  );
+
+const isPassing = (el: Element, ctx: RuleContext): boolean =>
+  el instanceof HTMLSlotElement &&
+  flatWords(el, ctx).trim() === "" &&
+  !drawsBeside(el);
+
+const isElement = (node: Node): node is Element =>
+  node.nodeType === Node.ELEMENT_NODE;
+
+const kidsOf = (el: Element, ctx: RuleContext): readonly Element[] =>
+  flatNodes(el, ctx).filter(isElement);
+
+const flatKids = (el: Element, ctx: RuleContext): readonly Element[] =>
+  kidsOf(el, ctx).flatMap((kid) =>
+    isPassing(kid, ctx) ? flatKids(kid, ctx) : [kid]
+  );
 
 const flatInside = (top: Element, ctx: RuleContext): readonly Element[] => {
   if (pageRoots(ctx).size === 1) {
     return [...top.querySelectorAll("*")];
   }
 
-  const inside = [...flatKids(top, ctx)];
+  const inside = [...kidsOf(top, ctx)];
 
   for (const el of inside) {
-    inside.push(...flatKids(el, ctx));
+    inside.push(...kidsOf(el, ctx));
   }
 
   return inside;
 };
 
-const ownLetters = (el: Element): string =>
-  [...el.childNodes]
-    .map((node) => (node instanceof Text ? node.data : ""))
-    .join("");
-
 const flatText = (top: Element, ctx: RuleContext): string =>
   pageRoots(ctx).size === 1
     ? (top.textContent ?? "")
-    : [top, ...flatInside(top, ctx)].map(ownLetters).join(" ");
+    : [top, ...flatInside(top, ctx)].map((el) => flatWords(el, ctx)).join(" ");
 
-export { selectIn, flatInside, flatKids, flatText, foundAcross };
+export {
+  flatInside,
+  flatKids,
+  flatNodes,
+  flatText,
+  flatWords,
+  foundAcross,
+  selectIn,
+};

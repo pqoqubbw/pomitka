@@ -1,7 +1,6 @@
 import { DOC } from "./doc";
 import {
   checkVisibilityOf,
-  closestOf,
   domIdOf,
   flatClosestOf,
   flatParentOf,
@@ -182,7 +181,7 @@ const isUnexposed = (el: Element): boolean => isAriaHidden(el) || isInert(el);
 
 const isDisabled = (el: Element): boolean =>
   matchesOf(el, ":disabled") ||
-  closestOf(el, '[aria-disabled="true" i]') !== null;
+  flatClosestOf(el, '[aria-disabled="true" i]') !== null;
 
 const PRESSABLE = 'a[href], button, [role="button" i], [role="link" i]';
 

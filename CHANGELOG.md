@@ -456,6 +456,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Icon contrast sees the mark of a checkbox that a component draws in its own shadow root. A dark mark in a faint box was a failure before.
 - Icon contrast asks about an icon partly under a clear progress bar or scroller on pages that style pseudo-elements. It was a failure before.
 - Icon contrast no longer asks about the mark of a checked box that a pseudo-element fills with a thick border, as Adobe Spectrum does.
+- Text in a slot of a disabled button no longer fails contrast. It was a failure before.
 
 ## 0.0.4 (2026-12-26)
 

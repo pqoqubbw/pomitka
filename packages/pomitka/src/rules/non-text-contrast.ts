@@ -38,7 +38,6 @@ import {
   isTextNode,
   matchesOf,
   namedParentOf,
-  nodeAfter,
   parentOf,
 } from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
@@ -70,7 +69,14 @@ import {
   SCHEME_REASON,
   WIDE_REASON,
 } from "../core/reasons";
-import { selectIn, flatInside, flatKids, foundAcross } from "../core/roots";
+import {
+  flatInside,
+  flatKids,
+  flatNodes,
+  flatWords,
+  foundAcross,
+  selectIn,
+} from "../core/roots";
 import { note } from "../core/sheet";
 import { standInOf } from "../core/stand-in";
 import { suggestColor } from "../core/suggest";
@@ -334,27 +340,10 @@ const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
 const iconFontText = (el: Element, text: string, pseudo: string): boolean =>
   privateUse(text) || setInIcons(getComputedStyle(el, pseudo));
 
-const wordsIn = (el: Element): Text | null => {
-  for (let node = el.firstChild; node; node = nodeAfter(node)) {
-    if (isTextNode(node) && (node.nodeValue ?? "").trim() !== "") {
-      return node;
-    }
-  }
-
-  return null;
-};
-
-const directText = (el: Element): string => {
-  let text = "";
-
-  for (let node = el.firstChild; node; node = nodeAfter(node)) {
-    if (isTextNode(node)) {
-      text += node.nodeValue ?? "";
-    }
-  }
-
-  return text;
-};
+const wordsIn = (el: Element, ctx: RuleContext): Text | null =>
+  flatNodes(el, ctx)
+    .filter(isTextNode)
+    .find((node) => node.data.trim() !== "") ?? null;
 
 const shownPseudo = (style: CSSStyleDeclaration): boolean =>
   style.display !== "none" &&
@@ -429,10 +418,10 @@ const inspect = (
     return "other";
   }
 
-  const own = directText(el);
+  const own = flatWords(el, ctx);
 
   if (own.trim() !== "") {
-    if (privateUse(own) || drawsIcon(wordsIn(el), style)) {
+    if (privateUse(own) || drawsIcon(wordsIn(el, ctx), style)) {
       graphics.push({ el, pseudo: null });
     } else if (HUMAN_TEXT.test(own)) {
       return "text";
@@ -1307,7 +1296,7 @@ const hidesParts = (el: Element, ctx: RuleContext): boolean => {
         !isInvisible(part) &&
         (paintsSomething(part) ||
           MEDIA.has(tagOf(part)) ||
-          directText(part).trim() !== "" ||
+          flatWords(part, ctx).trim() !== "" ||
           drawsPseudo(part, ctx))
     )
   );
@@ -2945,7 +2934,15 @@ const inOffWidget = (el: Element): boolean => {
   return false;
 };
 
-const looksDisabled = (el: Element, toggles: boolean): boolean => {
+const wrapsOnly = (outer: Element, inner: Element, ctx: RuleContext): boolean =>
+  ctx.shadowRootOf(outer) === inner.getRootNode() ||
+  outer.childElementCount === 1;
+
+const looksDisabled = (
+  el: Element,
+  toggles: boolean,
+  ctx: RuleContext
+): boolean => {
   let node: Element | null = el;
 
   while (node !== null && !PAGE_TAGS.has(node.localName)) {
@@ -2955,7 +2952,7 @@ const looksDisabled = (el: Element, toggles: boolean): boolean => {
 
     const parent: Element | null = namedParentOf(node);
 
-    node = parent?.childElementCount === 1 ? parent : null;
+    node = parent !== null && wrapsOnly(parent, node, ctx) ? parent : null;
   }
 
   return false;
@@ -2983,8 +2980,8 @@ const decide = (
   const toggles = matchesOf(owner, TOGGLE);
 
   if (
-    looksDisabled(owner, toggles) ||
-    looksDisabled(visual, toggles) ||
+    looksDisabled(owner, toggles, ctx) ||
+    looksDisabled(visual, toggles, ctx) ||
     inOffWidget(owner) ||
     looksOff(target.el)
   ) {
@@ -4796,7 +4793,7 @@ const labelLiesIn = (
 
       return (
         part !== visual &&
-        HUMAN_TEXT.test(directText(part)) &&
+        HUMAN_TEXT.test(flatWords(part, ctx)) &&
         !isInvisible(part) &&
         !visuallyHidden(part) &&
         holdsBox(box, rect) &&
