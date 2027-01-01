@@ -471,7 +471,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Icon contrast no longer measures an icon character that is transparent, has no size or is pushed out of its button, such as a hidden `×` under a drawn cross.
 - Icon contrast keeps its answer for a see-through fixed button, such as a "back to top" button, while sections with the same background scroll under it.
 - Text in a sticky or fixed bar keeps its contrast answer while a script slides a background photo on scroll.
-- `positive-tabindex` asks only about elements that Tab reaches before something that stands ahead of them. Pages whose positive values follow the page order, such as pekao.com.pl, get no questions.
+- `positive-tabindex` asks once for each place where Tab jumps ahead, at the first element reached too early. Pages whose positive values follow the page order, such as pekao.com.pl, get no questions. Before, every element with a positive value got one.
 
 ## 0.0.4 (2026-12-26)
 

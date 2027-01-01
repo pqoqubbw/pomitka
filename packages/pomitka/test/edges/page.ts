@@ -2136,6 +2136,12 @@ const POSITIVE: readonly EdgeCase[] = [
     why: "only the second button is reached before one that stands ahead of it",
   },
   {
+    expect: { "#a": "review", "#b": "none", "#c": "none", "#d": "review" },
+    html: '<a href="#x">home</a><button id="a" tabindex="1">one</button><button id="b" tabindex="2">two</button><button id="c" tabindex="2">three</button><a href="#y">more</a><button id="d" tabindex="3">four</button>',
+    name: "a run of positive values after a link",
+    why: "the first value of the run jumps over the link, the rest follow it, and the last one jumps over the next link",
+  },
+  {
     expect: { "#a": "none" },
     html: '<button tabindex="-1">skip</button><button style="visibility:hidden">gone</button><button id="a" tabindex="1">first</button>',
     name: "nothing to overtake",

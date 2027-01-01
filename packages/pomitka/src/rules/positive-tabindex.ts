@@ -80,21 +80,24 @@ const scopesOf = (stops: readonly Element[]): Map<Node, Scope> => {
   return scopes;
 };
 
-const aheadIn = (scope: Scope): Element[] => {
-  const ahead: Element[] = [];
-  let last = 0;
+const jumpsIn = (scope: Scope): Element[] => {
+  const stops = [...scope]
+    .toSorted(([a], [b]) => (precedes(a, b) ? -1 : 1))
+    .map(([el, turn], place) => ({ el, place, turn }));
+  const jumps: Element[] = [];
+  let reached = 0;
 
-  for (const [el, turn] of [...scope].toSorted(([a], [b]) =>
-    precedes(a, b) ? -1 : 1
-  )) {
-    if (turn < last) {
-      ahead.push(el);
+  for (const { el, place, turn } of stops
+    .filter((stop) => Number.isFinite(stop.turn))
+    .toSorted((a, b) => a.turn - b.turn)) {
+    if (stops.slice(reached, place).some((stop) => stop.turn > turn)) {
+      jumps.push(el);
     }
 
-    last = Math.max(last, turn);
+    reached = Math.max(reached, place + 1);
   }
 
-  return ahead;
+  return jumps;
 };
 
 const check = (root: Element, ctx: RuleContext): Finding[] => {
@@ -113,7 +116,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   const real = new Set(stops);
 
   return [...scopesOf(stops).values()]
-    .flatMap(aheadIn)
+    .flatMap(jumpsIn)
     .filter((el) => real.has(el))
     .map((el) => ({
       data: { index: indexOf(el), where: describe(el) },
@@ -140,7 +143,7 @@ const value = (issue: Issue): string => `tabindex ${issue.data?.index}`;
 
 const fix = (): Fix => ({
   code: 'tabindex="0"',
-  text: 'use tabindex="0" or none, and move the element to its place in the source order',
+  text: 'use tabindex="0" or none here and on every other element with a positive value, and put them in the right order in the source',
 });
 
 const evidence = (issue: Issue): Evidence => ({

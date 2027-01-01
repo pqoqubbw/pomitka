@@ -58,9 +58,9 @@ const LONG_TEXT =
 const TABINDEX_FIXTURE = `
   <section>
     <a href="#home">home</a>
-    <div tabindex="3" data-expect="positive-tabindex:review">card</div>
+    <div tabindex="3">card</div>
     <button tabindex="1" data-expect="positive-tabindex:review">first</button>
-    <a href="#a" tabindex=" 2" data-expect="positive-tabindex:review">link</a>
+    <a href="#a" tabindex=" 2">link</a>
     <div tabindex="0">zero</div>
     <div tabindex="-1">minus</div>
     <div tabindex="abc">junk</div>
@@ -399,7 +399,7 @@ describe("review rules, batch D", () => {
 
     const issue = issueOf(current, "positive-tabindex");
 
-    expect(issue && positiveTabindex.value?.(issue)).toBe("tabindex 3");
+    expect(issue && positiveTabindex.value?.(issue)).toBe("tabindex 1");
   });
 
   it("flags invalid fields with no visible message", async () => {
