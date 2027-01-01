@@ -3,13 +3,7 @@ import { playingOn } from "./animated";
 import { nudged, wakeOnLoad, wakeOnShown } from "./awaited";
 import { backdropIn, rangeIn, stripIn } from "./backdrop";
 import type { Layer } from "./backdrop";
-import {
-  COLOR_TOKEN,
-  blend,
-  over as laidOver,
-  parseColor,
-  toLinear,
-} from "./color";
+import { COLOR_TOKEN, blend, parseColor, toLinear } from "./color";
 import type { Rgba } from "./color";
 import { columnFill } from "./columns";
 import { conjures } from "./conjure";
@@ -4565,6 +4559,15 @@ const onlyMoves = (animations: readonly Animation[]): boolean =>
         .every((keys) => Object.keys(keys).every((key) => MOVES.has(key)))
   );
 
+const topAlpha = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  animations: readonly Animation[]
+): number =>
+  wakes(host, style, keysIn(animations), ["opacity"])
+    ? 1
+    : Number(style.opacity);
+
 const murkOf = (
   scene: Scene,
   el: Element,
@@ -4585,7 +4588,7 @@ const murkOf = (
     return { alpha: 1, tones: ANY_TONE };
   }
 
-  const alpha = stirs.length > 0 ? 1 : Number(style.opacity);
+  const alpha = topAlpha(el, style, stirs);
   const grain = frosted ? null : grainOf(scene, style);
 
   if (grain !== null) {
@@ -5139,10 +5142,8 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
     return null;
   }
 
-  const fades = stirsOf(el, scene.ctx).length > 0;
-
   return {
-    alpha: (fades ? 1 : Number(style.opacity)) * coverOf(coat),
+    alpha: topAlpha(el, style, stirsOf(el, scene.ctx)) * coverOf(coat),
     tones,
   };
 };
@@ -7438,10 +7439,11 @@ const hazed = (
   return `<div style="${place};${drawn}"></div>`;
 };
 
-const printed = (node: Node, scene: Scene, facts: Facts): string | null => {
-  const { el, fore, kids, media, style, veils } = node;
-
-  if (
+const isShell = (
+  { el, fore, media, style, veils }: Node,
+  { ctx }: Scene
+): boolean =>
+  !(
     fore !== null ||
     media ||
     veils.length > 0 ||
@@ -7453,8 +7455,40 @@ const printed = (node: Node, scene: Scene, facts: Facts): string | null => {
     outlines(style) ||
     visibleShadow(style.boxShadow) ||
     ownWords(el) ||
-    stirsOf(el, scene.ctx).length > 0
-  ) {
+    stirsOf(el, ctx).length > 0
+  );
+
+const thinned = (node: Node, scene: Scene, facts: Facts): string | null => {
+  const { el, kids, style } = node;
+  const hazes = ordered(kids).flatMap(({ haze }) =>
+    haze === null || haze.near === true ? [] : [haze]
+  );
+
+  return style.opacity !== "1" &&
+    style.backgroundImage === "none" &&
+    hazes.length > 0 &&
+    hazes.length === kids.length &&
+    !masked(style) &&
+    style.clipPath === "none" &&
+    !scene.inChain.has(el) &&
+    isShell(node, scene)
+    ? hazes
+        .map((haze) =>
+          hazed(
+            node,
+            { ...haze, alpha: haze.alpha * Number(style.opacity) },
+            scene,
+            facts
+          )
+        )
+        .join("")
+    : null;
+};
+
+const printed = (node: Node, scene: Scene, facts: Facts): string | null => {
+  const { el, kids, style } = node;
+
+  if (!isShell(node, scene)) {
     return null;
   }
 
@@ -7521,7 +7555,7 @@ const apartFrom = (
     return UNKNOWN;
   }
 
-  return null;
+  return thinned(node, scene, facts);
 };
 
 const groupOfNode = (
@@ -9343,7 +9377,7 @@ const pinnedRange = (style: CSSStyleDeclaration): Bound | null => {
 
   return hull === null || (base.rgba.a < 1 && hull.some(({ a }) => a < 1))
     ? null
-    : boundOf(hull.map((tone) => laidOver(tone, base.rgba)));
+    : boundOf(hull.map((tone) => blend(tone, base.rgba)));
 };
 
 const flatCanvas = (tones: Bound, facts: Facts): string => {
@@ -13539,16 +13573,19 @@ const unsteady = (done: Done): boolean =>
   performance.now() - done.still < RESTLESS_MS;
 
 const SCENE: {
+  clear: readonly Element[];
   key: string;
   pending: boolean;
   roves: readonly Element[];
 } = {
+  clear: [],
   key: "",
   pending: false,
   roves: [],
 };
 
 const clearScene = (): void => {
+  SCENE.clear = [];
   SCENE.key = "";
   SCENE.pending = false;
   SCENE.roves = [];
@@ -13573,6 +13610,7 @@ const outcomeOf = (
     return "pending";
   }
 
+  SCENE.clear = plan.clear;
   SCENE.key = plan.key;
   SCENE.roves = plan.roves;
 
@@ -13636,7 +13674,9 @@ const replayOf = (
 
   SCENE.pending = outcome === "pending";
 
-  return outcome;
+  return outcome === null || typeof outcome === "string"
+    ? outcome
+    : { ...outcome, clear: SCENE.clear };
 };
 
 const replayKept = (el: Element): Outcome | null =>

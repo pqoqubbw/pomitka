@@ -828,3 +828,121 @@ describe("contrast over a background a clip still hides", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
+
+const row = (verdict: string): string =>
+  `<p ${verdict} style="margin: 0; height: 400px; font: 16px/24px Arial; color: rgb(20, 20, 20); background: #fff">Le Iene presentano</p>`;
+
+const sheet = (css: string, inside = ""): string =>
+  `<div id="sheet" style="position: fixed; inset: 0; z-index: 9; overflow: auto; background: rgba(255, 255, 255, 0.7); ${css}">${inside}</div>`;
+
+const POPOVER =
+  '<div popover style="inset: 0 0 auto; margin: 0; border: 0; padding: 0; width: 100vw; height: 40px; background: #222"></div>';
+
+describe("contrast under a fixed sheet as tall as the window", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    reset();
+  });
+
+  it("reads the page under a consent sheet lowered to the bottom edge (iene.mediaset.it)", async () => {
+    document.body.innerHTML = `${row("").repeat(6)}${sheet("transform: translateY(40%)")}`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const layer = document.querySelector<HTMLElement>("#sheet");
+
+    layer?.style.setProperty("transform", "none");
+
+    await vi.waitUntil(() => engine?.issues.size === 1, WAIT);
+
+    layer?.style.setProperty("transform", "translateY(40%)");
+
+    await vi.waitUntil(() => engine?.issues.size === 0, WAIT);
+  });
+
+  it("sees a sheet that slides in inside a shadow root", async () => {
+    document.body.innerHTML = `${row("").repeat(6)}<div id="host"></div>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    root?.setHTMLUnsafe(
+      `<style>#sheet { transform: translateY(100%); transition: transform 0.2s } #sheet.open { transform: none }</style>${sheet("")}`
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    root?.querySelector("#sheet")?.classList.add("open");
+
+    await vi.waitUntil(() => engine?.issues.size === 1, WAIT);
+  });
+
+  it.each([
+    ["cuts off its handle", "transform: translateY(40%)", "absolute", ""],
+    [
+      "shows its handle",
+      "transform: translateY(40%); overflow: visible",
+      "absolute",
+      'data-expect="contrast:review"',
+    ],
+    [
+      "has a fixed handle",
+      "top: 40vh; height: 100vh",
+      "fixed",
+      'data-expect="contrast:review"',
+    ],
+  ])(
+    "counts only what a lowered sheet can show when it %s",
+    async (_name, css, position, verdict) => {
+      document.body.innerHTML = `${row(verdict)}${sheet(css, `<div style="position: ${position}; top: ${position === "fixed" ? 0 : "-40vh"}; width: 100%; height: 40px; background: #fff"></div>`)}`;
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["the sheet", sheet("transform: translateY(100%)", POPOVER)],
+    [
+      "a component in the sheet",
+      sheet(
+        "transform: translateY(100%)",
+        `<div><template shadowrootmode="open">${POPOVER}</template></div>`
+      ),
+    ],
+    [
+      "the page, slotted into the sheet",
+      `<div><template shadowrootmode="open">${sheet("transform: translateY(100%)", "<slot></slot>")}</template>${POPOVER}</div>`,
+    ],
+  ])("asks about text under an open popover of %s", async (_name, html) => {
+    document.body.setHTMLUnsafe(
+      `${row('data-expect="contrast:review"')}${html}`
+    );
+
+    const roots = [...document.querySelectorAll("div")].flatMap(
+      ({ shadowRoot }) => shadowRoot ?? []
+    );
+
+    for (const root of [document, ...roots]) {
+      root.querySelector<HTMLElement>("[popover]")?.showPopover();
+    }
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about text under such a sheet inside a transformed box, because it scrolls with the page", async () => {
+    document.body.innerHTML = `${row('data-expect="contrast:review"').repeat(2)}<div style="position: absolute; inset: 0 0 auto; height: 100vh; transform: translateY(410px)">${sheet("")}</div><div style="height: 200vh"></div>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

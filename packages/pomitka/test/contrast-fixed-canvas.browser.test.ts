@@ -98,6 +98,21 @@ describe("text over a page background fixed to the viewport", () => {
     }
   );
 
+  it.runIf(REPLAYS).each([
+    ["rgb(79 6 249 / 10%), rgb(0 212 255 / 8%)", "rgb(226 232 240)"],
+    ["rgb(255 255 255 / 10%), rgb(255 255 255 / 14%)", "rgb(255 255 255)"],
+  ])(
+    "lays the see-through tones of %s over the page color under a glass bar (emitlo.com)",
+    async (tones, color) => {
+      document.body.style.cssText = `margin: 0; background: linear-gradient(${tones}) fixed, rgb(8 8 15); background-attachment: fixed`;
+      document.body.innerHTML = `<style>@keyframes turn { to { transform: rotate(360deg) } }</style><header style="position: fixed; z-index: 5; inset: 0 0 auto; padding: 10px; backdrop-filter: blur(8px)"><a href="/x" style="color: ${color}">Pricing</a></header><section style="position: relative; height: 200vh; overflow: hidden"><div style="position: absolute; inset: 0 auto auto 0; width: 300px; height: 300px; opacity: 0.2; background: rgb(135 86 251); animation: turn 60s linear infinite"></div></section>`;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it.runIf(REPLAYS)(
     "asks about a glass chip whose words the shadow of the next chip reaches",
     async () => {
