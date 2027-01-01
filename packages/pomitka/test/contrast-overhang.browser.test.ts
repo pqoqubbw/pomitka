@@ -70,6 +70,30 @@ const PAGES: readonly [string, string][] = [
       `color: #666${PROVEN}`
     ),
   ],
+  [
+    "passes text that is cut before it reaches the shadow of its box",
+    `<section style="padding: 20px 20px 20px 80px; background: #fff"><div style="width: 90px; background: #fff; box-shadow: 0 0 60px 20px #000"><div style="overflow: hidden"><p style="width: 260px; margin: 0; font: 13px/20px Arial; white-space: nowrap; color: #666">1.799,99 lei recommended price</p></div></div></section>`,
+  ],
+  [
+    "passes text that scrolls inside a white box on a dark page",
+    page("#222", "overflow: auto; background: #fff", "color: #555|"),
+  ],
+  [
+    "fails text when half of it lies on a dark gradient over a white fill",
+    page(
+      "#fff",
+      "background: linear-gradient(#000, #555) #fff",
+      `color: #666${PROVEN}`
+    ),
+  ],
+  [
+    "passes dark text that leaves a light glass box on a light page",
+    page(
+      "#eee",
+      "background: rgb(255 255 255 / 0.5); backdrop-filter: blur(6px)",
+      'color: #333|data-expect="" data-expect-webkit="contrast:review"'
+    ),
+  ],
 ];
 
 describe("text that hangs over the edge of the box it is in", () => {
