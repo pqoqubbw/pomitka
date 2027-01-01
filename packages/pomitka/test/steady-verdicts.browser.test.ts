@@ -394,7 +394,7 @@ describe("findings that follow the page without a rescan", () => {
 
     await expect
       .poll(() => found(engine), SHADOW_WAIT)
-      .toStrictEqual(["pick:contrast:review"]);
+      .toStrictEqual(["pick:contrast:certain"]);
 
     const select = shadow.querySelector("select");
 

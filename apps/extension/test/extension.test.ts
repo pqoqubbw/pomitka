@@ -386,7 +386,7 @@ describe("extension", () => {
   );
 
   it(
-    "keeps text under a closed shadow overlay out of certain",
+    "leaves out text that an overlay in a closed shadow root hides",
     async () => {
       const tab = await harness.open("/overlap");
 
@@ -394,7 +394,7 @@ describe("extension", () => {
 
       await expect
         .poll(async () => await harness.title(tab), { timeout: TIMEOUT_MS })
-        .toContain("30 problems, 1 to review");
+        .toContain("30 problems, 0 to review");
 
       await expect(harness.text(tab)).resolves.toBe("30");
     },
