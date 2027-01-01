@@ -532,6 +532,23 @@ const inMood = (home: Home, ctx: RuleContext): Home | null => {
   return now - swept < TRAIL_MS ? { ...home, mood: moodOf(ctx), swept } : null;
 };
 
+const slidOn = (
+  now: Look,
+  then: Look,
+  since: number,
+  ctx: RuleContext
+): boolean => {
+  const slid = [...now.parts].flatMap(([id, part]) => {
+    const past = then.parts.get(id);
+
+    return past === undefined || past.place === part.place
+      ? []
+      : [part.el.deref()];
+  });
+
+  return slid.length > 0 && ctx.swept?.(withParents(slid), since) !== true;
+};
+
 const homeOf = (el: Element, ctx: RuleContext): Home | null => {
   if (pinHolder(el) === null) {
     return null;
@@ -572,7 +589,10 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
   const led = ctx.led?.(sourcesOf(el, look, then), home.seen) ?? null;
   const kept = led ?? now - home.turned < TRAIL_MS;
 
-  const calm = kept && reacts(look, then, ctx) ? inMood(home, ctx) : null;
+  const calm =
+    kept && !slidOn(look, then, home.seen, ctx) && reacts(look, then, ctx)
+      ? inMood(home, ctx)
+      : null;
 
   return (
     calm && {

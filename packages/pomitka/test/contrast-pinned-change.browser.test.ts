@@ -20,9 +20,17 @@ const FADED = REPLAYS ? "certain" : "review";
 
 const AFTER_SCROLL_MS = 1100;
 
+const AFTER_GLIDE_MS = 300;
+
 const LONG = '<div style="height: 4000px"></div>';
 
 const BAR = "position: fixed; inset: 0 0 auto 0; height: 60px";
+
+const pause = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
 
 const words = (ink: string, css = ""): string =>
   `<span id="text" style="color: ${ink}; font: 700 16px/20px Arial; ${css}">Open an account</span>`;
@@ -334,6 +342,23 @@ describe("pinned text over a hero that a script moves on scroll", () => {
     expect(new Set(seen)).toStrictEqual(new Set(["certain"]));
   });
 
+  it("drops the verdict when a slide turns soon after a scroll", async () => {
+    document.body.innerHTML = `<header style="${BAR}; z-index: 9">${words("#222")}</header>
+      <div id="sheet" style="height: 600px; background: linear-gradient(#111 50%, #fff 50%) 0 0 / 100% 200%"></div>${LONG}`;
+
+    engine = await audit("aa", [contrast]);
+
+    const seen = [await verdict(engine)];
+
+    await scrolledTo(30);
+    seen.push(await verdict(engine));
+    await pause(AFTER_GLIDE_MS);
+    setStyle("#sheet", "background-position", "0 100%")();
+    seen.push(await verdict(engine));
+
+    expect(seen).toStrictEqual([FADED, FADED, DRAWN]);
+  });
+
   it("asks when the check starts on a scrolled page", async () => {
     document.body.innerHTML = hero("#fff", false, "#fff");
     window.addEventListener("scroll", drift);
@@ -486,12 +511,6 @@ describe("pinned text whose surroundings change while the page is scrolled", () 
     }
   );
 });
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const tiersIn = (engine: Engine): string =>
   [...engine.issues.values()].map(({ tier }) => tier).join(" ");
