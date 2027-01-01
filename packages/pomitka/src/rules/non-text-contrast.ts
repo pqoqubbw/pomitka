@@ -3871,6 +3871,11 @@ const failingPlate = (
     : null;
 };
 
+const CURVED = /(?:conic|radial)-gradient\(/u;
+
+const curved = (el: Element): boolean =>
+  CURVED.test(getComputedStyle(el).backgroundImage);
+
 const iconOverGradient = (
   {
     chain,
@@ -3917,7 +3922,7 @@ const iconOverGradient = (
     return { look: "fails", pair: best };
   }
 
-  return contrastRatio(worst.fg, worst.bg) < NEED
+  return contrastRatio(worst.fg, worst.bg) < NEED && !chain.some(curved)
     ? { look: "mixed", pair: worst }
     : null;
 };
@@ -3982,7 +3987,7 @@ const rimClears = (
   });
 
 const signClears = (
-  { colors = [], rim }: NonNullable<Paint>,
+  { colors = [], reasons, rim }: NonNullable<Paint>,
   stage: Omit<Stage, "canvas" | "floor"> & { walked: Walked },
   ctx: RuleContext
 ): boolean => {
@@ -3996,7 +4001,8 @@ const signClears = (
 
   return (
     rimClears(rim, stage, ctx) ||
-    (walked.reasons.length + walked.maybe.length === 0 &&
+    (reasons.every((reason) => reason === REASONS.colors) &&
+      walked.reasons.length + walked.maybe.length === 0 &&
       shown.length > 0 &&
       shown.every((looks) =>
         looks.every(({ bg, fg }) =>
