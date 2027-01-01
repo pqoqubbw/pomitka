@@ -1973,6 +1973,24 @@ const TARGET: readonly EdgeCase[] = [
     name: "a wider child cut by its own small button",
     why: "overflow: hidden cuts the child to the 16px button",
   },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px;line-height:24px}.x button{position:relative;width:16px;height:16px;padding:0;border:0;font:inherit;background:#048}.x span{position:absolute;left:-9999px}</style><div class="x"><button id="a"><span>Close</span></button><button id="b" aria-label="down"></button></div>',
+    name: "hidden text far outside its small button",
+    why: "the text does not touch the button, so nobody can click it there",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px;line-height:24px}.x button{position:relative;width:16px;height:16px;padding:0;border:0;font:inherit;background:#048}.x span{position:absolute;clip-path:inset(50%)}</style><div class="x"><button id="a"><span>Close</span></button><button id="b" aria-label="down"></button></div>',
+    name: "text clipped away in a small button",
+    why: "a clipped box takes no clicks",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>.x{display:flex;gap:2px;margin:40px 8px;line-height:24px}.x button{position:relative;width:16px;height:16px;padding:0;border:0;font:inherit;background:#048}.x span{position:absolute;bottom:100%;width:80px;opacity:0}</style><div class="x"><button id="a"><span>Close</span></button><button id="b" aria-label="down"></button></div>',
+    name: "a see-through tooltip above a small button",
+    why: "nobody sees where the tooltip is, and it does not cover the button",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [

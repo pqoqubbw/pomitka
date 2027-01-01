@@ -49,7 +49,7 @@ import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { mayResize, skippedIn } from "../core/skipped";
-import { cutToClips, largestPart } from "../core/tap-area";
+import { cutToClips, tapSize } from "../core/tap-area";
 import { discOf, spotsIn, tapsOn } from "../core/taps";
 import type { Spot, Taps } from "../core/taps";
 import { WIN } from "../core/win";
@@ -863,13 +863,17 @@ const readEntry = (
   const { left, top } = rect;
   const { sx, sy } = reading;
   const lines = linesOf(el, sx, sy);
-  const part = largestPart(el, TARGETS);
 
-  const sh =
-    part?.h ?? (lines ? Math.max(...lines.map((line) => line.h)) : height);
-
-  const sw =
-    part?.w ?? (lines ? lines.reduce((sum, line) => sum + line.w, 0) : width);
+  const { h: sh, w: sw } = tapSize(
+    el,
+    {
+      h: lines ? Math.max(...lines.map((line) => line.h)) : height,
+      w: lines ? lines.reduce((sum, line) => sum + line.w, 0) : width,
+      x: left,
+      y: top,
+    },
+    TARGETS
+  );
 
   const grows = mayGrow(el, sw, sh);
 

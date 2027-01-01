@@ -1,3 +1,4 @@
+import { cutAway } from "./dom";
 import { checkVisibilityOf, flatParentOf } from "./el";
 import { canClip, escapeOf, holds } from "./holds";
 
@@ -58,6 +59,22 @@ const cutToClips = (el: Element, area: DOMRect, position: string): Area => {
 
 const sideOf = ({ h, w }: Area): number => Math.min(h, w);
 
+const touches = (a: Area, b: Area): boolean =>
+  a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+
+const holdsAll = (outer: Area, inner: Area): boolean =>
+  outer.x <= inner.x + ROUND &&
+  outer.y <= inner.y + ROUND &&
+  outer.x + outer.w >= inner.x + inner.w - ROUND &&
+  outer.y + outer.h >= inner.y + inner.h - ROUND;
+
+const areaOf = ({ height, width, x, y }: DOMRect): Area => ({
+  h: height,
+  w: width,
+  x,
+  y,
+});
+
 const reachOf = (part: Element, rect: DOMRect): Area | null => {
   const style = getComputedStyle(part);
   const parent = flatParentOf(part);
@@ -65,18 +82,34 @@ const reachOf = (part: Element, rect: DOMRect): Area | null => {
   return parent === null ||
     style.pointerEvents === "none" ||
     style.zIndex.startsWith("-") ||
-    !checkVisibilityOf(part, { visibilityProperty: true })
+    !checkVisibilityOf(part, { visibilityProperty: true }) ||
+    cutAway(part)
     ? null
     : cutToClips(parent, rect, style.position);
 };
 
-const largestPart = (el: Element, nested: string): Area | null => {
-  const { height, width } = el.getBoundingClientRect();
-  let side = Math.min(height, width);
+const belongs = (part: Element, reach: Area, own: Area): boolean =>
+  checkVisibilityOf(part, { opacityProperty: true })
+    ? touches(reach, own)
+    : holdsAll(reach, own);
+
+const withPart = (own: Area, part: Area): Area => {
+  const both = {
+    ...own,
+    h: Math.max(own.h, part.h),
+    w: Math.max(own.w, part.w),
+  };
+
+  return sideOf(both) > sideOf(part) + ROUND ? part : both;
+};
+
+const tapSize = (el: Element, own: Area, nested: string): Area => {
+  const box = areaOf(el.getBoundingClientRect());
+  let side = sideOf(own);
   let best: Area | null = null;
 
   if (side >= LIMIT || el.childElementCount === 0) {
-    return null;
+    return own;
   }
 
   for (const part of [...el.querySelectorAll("*")].slice(0, MAX_PARTS)) {
@@ -91,13 +124,17 @@ const largestPart = (el: Element, nested: string): Area | null => {
 
     const reach = reachOf(part, rect);
 
-    if (reach !== null && sideOf(reach) > side + ROUND) {
+    if (
+      reach !== null &&
+      sideOf(reach) > side + ROUND &&
+      belongs(part, reach, box)
+    ) {
       best = reach;
       side = sideOf(reach);
     }
   }
 
-  return best;
+  return best === null ? own : withPart(own, best);
 };
 
-export { cutToClips, largestPart };
+export { cutToClips, tapSize };

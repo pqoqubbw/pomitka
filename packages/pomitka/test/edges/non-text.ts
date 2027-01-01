@@ -524,11 +524,22 @@ const BOXES: readonly EdgeCase[] = [
     html: swatches(
       ["#f9f0de", "#e3e3e3", "#444233"],
       "",
-      2,
+      -1,
       "border:1px solid #0000001a"
     ),
     name: "homycasa.pt pale color swatch with a faint rim",
     why: "the rim is a little darker than the fill, and the fill is still the color to pick",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: swatches(
+      ["#fff", "#f5f5f5", "#fff"],
+      "",
+      -1,
+      "border:1px solid #ddd"
+    ),
+    name: "drawn radios in two near-white fills with a faint rim",
+    why: "near-white fills are a style, not a set of colors to pick",
   },
   {
     expect: { "#t": "review" },
