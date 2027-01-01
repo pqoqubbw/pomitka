@@ -8015,10 +8015,12 @@ const statedOff = (node: Element): boolean => {
   return false;
 };
 
-const DISABLED_ATTRIBUTE = "[disabled]";
+const DISABLED_ATTRIBUTE = ':disabled, [disabled]:not([disabled="false" i])';
 
-const DISABLED_MARK =
-  '[disabled], [data-disabled]:not([data-disabled="false" i])';
+const DISABLED_MARK: string = [
+  DISABLED_ATTRIBUTE,
+  '[data-disabled]:not([data-disabled="false" i])',
+].join(", ");
 
 const DISABLED_DEPTH = 8;
 
@@ -19143,8 +19145,61 @@ const waitsPast = (el: Element, read: Finding, ctx: RuleContext): boolean => {
   );
 };
 
+const liesPast = ({ left, right }: DOMRect, sides: Sides): boolean =>
+  left >= sides.right || right <= sides.left;
+
+const brightestIn = (
+  track: Element,
+  sides: Sides,
+  ctx: RuleContext
+): number => {
+  const known = ctx.pass(
+    "contrast:brightest-slide",
+    () => new Map<Element, number>()
+  );
+  const kept = known.get(track);
+
+  if (kept !== undefined) {
+    return kept;
+  }
+
+  let most = 0;
+
+  for (const slide of track.children) {
+    if (!liesPast(rectOf(slide, ctx), sides)) {
+      most = Math.max(most, readLayer(slide, ctx).opacity);
+    }
+  }
+
+  known.set(track, most);
+
+  return most;
+};
+
+const dimmedPast = (el: Element, ctx: RuleContext): boolean => {
+  const sides = ctx.pass("contrast:page-sides", pageSides);
+
+  if (sides === null || !liesPast(rectOf(el, ctx), sides)) {
+    return false;
+  }
+
+  const chain = chainOf(el, ctx);
+
+  return (
+    !chain.some((node) => SCROLLING.has(getComputedStyle(node).overflowX)) &&
+    chain.some((slide) => {
+      const { opacity } = readLayer(slide, ctx);
+      const track = opacity < 1 ? parentOf(slide) : null;
+
+      return track !== null && brightestIn(track, sides, ctx) > opacity;
+    })
+  );
+};
+
 const staysOut = (el: Element, read: Finding, ctx: RuleContext): boolean =>
-  (read.tier === "review" && shutFor(el, ctx)) || waitsPast(el, read, ctx);
+  (read.tier === "review" && shutFor(el, ctx)) ||
+  waitsPast(el, read, ctx) ||
+  dimmedPast(el, ctx);
 
 const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   if (isUnexposed(el) && !veilsSpeech(el, ctx)) {

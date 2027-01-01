@@ -352,13 +352,11 @@ const textOf = (el: Element, max = 32): string => {
     node = walker.nextNode()
   ) {
     if (isTextNode(node)) {
-      text += node.data;
+      text = `${text}${node.data}`.replace(/\s+/gu, " ").trimStart();
     }
   }
 
-  text = text.replace(/\s+/gu, " ").trim();
-
-  return truncate(text, max);
+  return truncate(text.trim(), max);
 };
 
 const firstOwnHit = (

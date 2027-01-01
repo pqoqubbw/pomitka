@@ -4,7 +4,8 @@ import { tagOf } from "./dom";
 import { flatParentOf, isTextNode } from "./el";
 import { inertFilter } from "./fills";
 import { opaqueGradient } from "./hull";
-import { PSEUDOS } from "./keywords";
+import { PSEUDOS, SIDES } from "./keywords";
+import { contextOf, fontOf } from "./meter";
 import { leadingNumber } from "./number";
 import { MEDIA, commonOf, paintsBefore, paintsBetween } from "./order";
 
@@ -179,6 +180,93 @@ const drawnBySvg = (el: Element, rect: DOMRect): DOMRect => {
   return union([rect, ...rects], Math.max(0, ...parts.map(strokeOf)));
 };
 
+const MARK = /^["'](?<mark>[^"'\\])["']$/u;
+
+const TYPE = [
+  "font-family",
+  "font-size",
+  "font-style",
+  "font-weight",
+  "line-height",
+];
+
+const SPREAD = 1;
+
+const centersLine = (
+  host: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean =>
+  style.display === "inline" &&
+  style.verticalAlign === "baseline" &&
+  host.textAlign === "center" &&
+  host.writingMode === "horizontal-tb" &&
+  host.textIndent === "0px" &&
+  host.letterSpacing === "normal" &&
+  TYPE.every(
+    (name) => host.getPropertyValue(name) === style.getPropertyValue(name)
+  ) &&
+  SIDES.every(
+    (side) =>
+      leadingNumber(style.getPropertyValue(`padding-${side}`)) === 0 &&
+      leadingNumber(style.getPropertyValue(`margin-${side}`)) === 0
+  );
+
+const drawsOnly = ({ el, pseudo }: Drawing): boolean =>
+  el.childElementCount === 0 &&
+  (el.textContent ?? "").trim() === "" &&
+  PSEUDOS.every(
+    (other) =>
+      other === pseudo || getComputedStyle(el, other).content === "none"
+  );
+
+const inkInMiddle = (
+  drawing: Drawing,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect | null => {
+  const { el } = drawing;
+  const host = getComputedStyle(el);
+  const context = contextOf(document);
+  const mark = MARK.exec(style.content)?.groups?.mark;
+  const line = leadingNumber(host.lineHeight);
+  const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map(
+    (side) =>
+      leadingNumber(host.getPropertyValue(`padding-${side}`)) +
+      leadingNumber(host.getPropertyValue(`border-${side}-width`))
+  );
+
+  if (
+    context === null ||
+    mark === undefined ||
+    !(el instanceof HTMLElement) ||
+    !centersLine(host, style) ||
+    !drawsOnly(drawing) ||
+    Math.abs(rect.width - el.offsetWidth) > SPREAD ||
+    Math.abs(rect.height - top - bottom - line) > SPREAD
+  ) {
+    return null;
+  }
+
+  context.font = fontOf(style);
+
+  const {
+    actualBoundingBoxAscent: above,
+    actualBoundingBoxDescent: below,
+    actualBoundingBoxLeft: before,
+    actualBoundingBoxRight: after,
+    fontBoundingBoxAscent: up,
+    fontBoundingBoxDescent: down,
+    width,
+  } = context.measureText(mark);
+  const start = (rect.left + left + rect.right - right - width) / 2;
+  const base = rect.top + top + (line - up - down) / 2 + up;
+
+  return union(
+    [new DOMRect(start - before, base - above, before + after, above + below)],
+    SPREAD
+  );
+};
+
 const drawnByGlyph = (
   { el, pseudo }: Drawing,
   rect: DOMRect
@@ -195,6 +283,12 @@ const drawnByGlyph = (
     )
   ) {
     return null;
+  }
+
+  const ink = inkInMiddle({ el, pseudo }, style, rect);
+
+  if (ink !== null) {
+    return ink;
   }
 
   const size = leadingNumber(style.fontSize);

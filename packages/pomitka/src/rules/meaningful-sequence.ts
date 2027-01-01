@@ -52,7 +52,7 @@ const INLINE =
   '[style*="order" i], [style*="reverse" i], [style*="grid" i], [style*="flex-flow" i]';
 
 const INDEPENDENT =
-  'article, aside, footer, header, main, nav, section, form, [role~="article" i], [role~="banner" i], [role~="complementary" i], [role~="contentinfo" i], [role~="main" i], [role~="navigation" i], [role~="region" i], [role~="search" i]';
+  'article, aside, figure, footer, header, main, nav, section, form, [role~="article" i], [role~="banner" i], [role~="complementary" i], [role~="contentinfo" i], [role~="figure" i], [role~="main" i], [role~="navigation" i], [role~="region" i], [role~="search" i]';
 
 const UNITS = `${FOCUSABLE}, h1, h2, h3, h4, h5, h6, [role~="heading" i], ${INDEPENDENT}`;
 

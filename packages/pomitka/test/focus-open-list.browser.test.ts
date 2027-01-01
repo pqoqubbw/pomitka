@@ -33,6 +33,18 @@ const menu = (guard: string, position = "fixed"): string => `
     <ul role="menu" aria-label="Actions"><li id="animal" role="menuitem" tabindex="0">Copy</li></ul>
   </div>`;
 
+const PICKER = "position: fixed; inset: 0";
+
+const picker = (style: string, attrs = "", beside = ""): string => `
+  <div aria-hidden="true">
+    <a id="docs" href="/docs">Docs</a>
+    <button id="save">Save</button>
+  </div>
+  ${beside}
+  <div style="${style}">
+    <div role="dialog" aria-label="Pick a city" ${attrs}>Helsinki</div>
+  </div>`;
+
 describe("hidden-focus behind an open layer", () => {
   let engine: Engine | null = null;
 
@@ -128,6 +140,40 @@ describe("hidden-focus behind an open layer", () => {
       "certain save ",
     ]);
   });
+
+  it("asks once for the page that an open dialog hides before it takes the focus (biorex.fi)", async () => {
+    expect(found(await open(picker(PICKER), false))).toStrictEqual([
+      "review docs 2",
+    ]);
+  });
+
+  it.each([
+    ["that is not shown", picker(`${PICKER}; visibility: hidden`)],
+    ["that is faded out", picker(`${PICKER}; opacity: 0`)],
+    ["that lies in the page", picker("")],
+    ["hidden from screen readers too", picker(PICKER, 'aria-hidden="true"')],
+    ["that is inert", picker(PICKER, "inert")],
+    [
+      "folded to nothing",
+      picker(PICKER, 'style="height: 0; overflow: hidden"'),
+    ],
+    [
+      "moved off the page",
+      picker("position: fixed; top: 0; left: -900px; width: 300px"),
+    ],
+    [
+      "beside content that stays open",
+      picker(PICKER, "", "<main><h1>Orders</h1><p>Two open orders</p></main>"),
+    ],
+  ])(
+    "fails hidden links when the page has a dialog %s",
+    async (_name, html) => {
+      expect(found(await open(html, false))).toStrictEqual([
+        "certain docs ",
+        "certain save ",
+      ]);
+    }
+  );
 
   it("fails links hidden beside a combobox that does not hold the focus", async () => {
     expect(found(await open(page(true), false))).toStrictEqual([

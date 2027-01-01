@@ -22,6 +22,7 @@ import {
 import { attrOf, parentOf, previousSiblingOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { BORDER_SIDES, PSEUDOS } from "../core/keywords";
+import { remeasureLater } from "../core/later";
 import { leadingNumber } from "../core/number";
 import { placeholderOf } from "../core/placeholder";
 import { note } from "../core/sheet";
@@ -61,6 +62,10 @@ const WRAPPER_SLACK_X = 80;
 const WRAPPER_SLACK_Y = 24;
 
 const LABEL_MIN = 2;
+
+const HUSH_MS = 3000;
+
+const HUSH_SLACK_MS = 50;
 
 const TEXT_TYPES: ReadonlySet<string> = new Set([
   "text",
@@ -411,6 +416,40 @@ const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
 const showsPlaceholder = (el: Field): boolean =>
   el.value === "" && placeholderOf(el).trim() !== "";
 
+const HUSHED = new WeakMap<Field, number | null>();
+
+const betweenWords = (el: Field, ctx: RuleContext): boolean => {
+  const known = HUSHED.get(el);
+
+  if (known === undefined || ctx.remeasure === undefined) {
+    return false;
+  }
+
+  const now = performance.now();
+  const since = known ?? now;
+  const left = since + HUSH_MS - now;
+
+  HUSHED.set(el, since);
+
+  if (left <= 0) {
+    return false;
+  }
+
+  remeasureLater(ctx, left + HUSH_SLACK_MS, el);
+
+  return true;
+};
+
+const saysItsName = (el: Field, ctx: RuleContext): boolean => {
+  if (hasVisibleLabel(el, ctx)) {
+    HUSHED.set(el, null);
+
+    return true;
+  }
+
+  return showsPlaceholder(el) || betweenWords(el, ctx);
+};
+
 const typesUnseen = (el: Field): boolean => {
   const { caretColor, color } = getComputedStyle(el);
 
@@ -433,11 +472,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   const groups = new Map<string, { el: Field; look: Look; count: number }>();
 
   for (const el of root.querySelectorAll("input, textarea")) {
-    if (
-      !eligible(el, ctx) ||
-      hasVisibleLabel(el, ctx) ||
-      showsPlaceholder(el)
-    ) {
+    if (!eligible(el, ctx) || saysItsName(el, ctx)) {
       continue;
     }
 

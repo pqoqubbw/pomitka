@@ -6321,9 +6321,20 @@ const lifterOf =
 
       if (shown !== null) {
         waitsFor(scene, facts, shown);
+
+        return null;
       }
 
-      return null;
+      const grain = read === undefined ? null : grainAt(scene, el, read, facts);
+
+      if (grain === null) {
+        return null;
+      }
+
+      facts.unknown += 1;
+      facts.foreign += 1;
+
+      return unmeasured(layer, unknownAt(grain.alpha));
     }
 
     facts.unknown += 1;
@@ -8573,6 +8584,9 @@ const waitsFor = (
   }
 };
 
+const blendsLayers = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.backgroundBlendMode).some((mode) => mode !== "normal");
+
 const grainAt = (
   scene: Scene,
   el: Element,
@@ -8737,7 +8751,7 @@ const printsIn = (
   style: CSSStyleDeclaration,
   facts: Facts
 ): Haze[] | null => {
-  if (argsOfList(style.backgroundBlendMode).some((mode) => mode !== "normal")) {
+  if (blendsLayers(style)) {
     return null;
   }
 
@@ -8773,7 +8787,7 @@ const grainsIn = (
   style: CSSStyleDeclaration,
   facts: Facts
 ): Haze[] | null => {
-  if (argsOfList(style.backgroundBlendMode).some((mode) => mode !== "normal")) {
+  if (blendsLayers(style)) {
     return null;
   }
 
@@ -9586,9 +9600,10 @@ const canvasNode = (
   const lift = canvasLifts(node, scene, root)
     ? lifterOf(node, scene, facts)
     : null;
+  const blended = blendsLayers(style);
 
   const look = [
-    ...layersOf(node, facts, false, (layer) => {
+    ...layersOf(node, facts, blended, (layer) => {
       if (lift !== null) {
         return lift(layer);
       }
@@ -9611,7 +9626,7 @@ const canvasNode = (
   ];
 
   return (
-    fill +
+    (blended && alphaOf(style.backgroundColor) < 1 ? "" : fill) +
     tiles
       .map((tile) => tagged([...placedAt(tile, origin), ...look], ""))
       .join("")

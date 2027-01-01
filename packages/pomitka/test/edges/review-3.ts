@@ -799,6 +799,24 @@ const MEANINGFUL_SEQUENCE: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none" },
+    html: `<div id="a" style="display:grid;grid-template-columns:200px 1fr"><p style="grid-column:2;grid-row:1">Written by our correspondent in Paris</p><figure style="grid-column:1;grid-row:1;margin:0"><img alt="" width="200" height="100"><span>Photo by the news agency in Paris</span></figure></div>`,
+    name: "mediapart.fr: a figure with a credit placed beside the byline",
+    why: "html defines a figure as content that can move without changing the meaning of the page",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:grid;grid-template-columns:200px 1fr"><p style="grid-column:2;grid-row:1">Written by our correspondent in Paris</p><div role="figure" style="grid-column:1;grid-row:1;margin:0"><img alt="" width="200" height="100"><span>Photo by the news agency in Paris</span></div></div>`,
+    name: "a figure by role beside the byline",
+    why: "the role says the same as the element",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div id="a" style="display:grid;grid-template-columns:200px 1fr"><p style="grid-column:2;grid-row:1">Written by our correspondent in Paris</p><div style="grid-column:1;grid-row:1;margin:0"><img alt="" width="200" height="100"><span>Photo by the news agency in Paris</span></div></div>`,
+    name: "a photo with a credit in a plain box",
+    why: "nothing says that the box stands on its own",
+  },
+  {
+    expect: { "#a": "none" },
     html: `<button id="a" type="button" style="display:flex;flex-direction:row-reverse;gap:4px"><svg width="12" height="12" aria-hidden="true"><path d="M0 0h12v12z"/></svg><span>Next page</span></button>`,
     name: "icon after label",
     why: "an icon is not part of a reading sequence",

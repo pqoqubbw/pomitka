@@ -55,6 +55,25 @@ const halves = (top: string, low: string): string => {
   return `url(${canvas.toDataURL()})`;
 };
 
+const stripes = async (): Promise<string> => {
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d");
+
+  canvas.width = 38;
+  canvas.height = 38;
+
+  if (pen !== null) {
+    pen.globalAlpha = 0.24;
+    pen.fillRect(0, 0, 38, 4);
+  }
+
+  const file = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve);
+  });
+
+  return file === null ? "none" : `url(${URL.createObjectURL(file)})`;
+};
+
 const drawing = (shape: string): string =>
   `<svg viewBox="0 0 40 40" style="position: absolute; left: 0; top: 0; width: 40px; height: 40px; overflow: visible">${shape}</svg>`;
 
@@ -206,6 +225,32 @@ describe("layers that add up under a text", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it.each([
+    ["#888 linear-gradient(#000, #000)", "screen"],
+    ["#888 linear-gradient(#fff, #fff)", "multiply"],
+    ["rgba(0, 0, 0, 0.47) linear-gradient(#ffffff80, #ffffff80)", "multiply"],
+  ])(
+    "blends the color of the page with its own gradient (%s, %s)",
+    async (background, mode) => {
+      document.body.innerHTML = `<style>body { background: ${background}; background-blend-mode: ${mode}; font: 16px/24px Arial; }</style>
+        <p style="color: #000" ${ONLY_WEBKIT_ASKS}>Dark words</p><p style="color: #555" ${FAILS}>Gray words</p>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("reads a faint pattern that the page blends into its color (oplatisanaladitsa.sk)", async () => {
+    document.body.innerHTML = `<style>body { background: ${await stripes()} #76cfe8; background-blend-mode: overlay; font: 16px/24px Arial; }</style>
+      <p style="color: #004552" ${ONLY_WEBKIT_ASKS}>Dark words</p><p style="color: #577" ${FAILS}>Pale words</p>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it.runIf(SCROLL_TIMELINES)(
     "gives one answer for pinned text over a layer that scrolling dims",

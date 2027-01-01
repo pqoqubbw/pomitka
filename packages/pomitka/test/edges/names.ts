@@ -887,6 +887,19 @@ const NAME: EdgeCase[] = [
     { "#a": "certain" },
     "ACT 97a4e1 applicability includes disabled buttons, they stay in the accessibility tree"
   ),
+  edge(
+    "justnails.pl: a button inside the label of a search field",
+    '<label><button id="a"></button><input aria-label="Search"></label><label><button id="b"></button><input title="Search"></label><label><button id="c"></button><textarea placeholder="Note"></textarea></label><label><button id="d"></button><input value="shoes"></label><label><button id="e"></button><input></label><label><button id="f"></button><select><option value=""></option></select></label>',
+    {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "certain",
+      "#f": "certain",
+    },
+    "accname 2C and 2E: the label names the button, and a field embedded in the label gives its value, or its own name in Chrome"
+  ),
 ];
 
 const IMAGE_ALT: EdgeCase[] = [

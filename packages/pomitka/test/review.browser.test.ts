@@ -477,6 +477,26 @@ describe("review rules, batch D", () => {
     expect(first && fieldBoundary.value?.(first)).toBe("1.23:1");
   });
 
+  it("asks about a field once the hints typed over it stay away (bergzeit.it)", async () => {
+    const current = await run(
+      '<section style="background:#fff;padding:8px"><span id="hint">Jackets</span><input aria-label="Search" style="border:1px solid #eaeaea;background:#f4f4f4"></section>',
+      "aa",
+      [fieldBoundary]
+    );
+    const seen: number[] = [];
+
+    for (const words of ["", "Gloves", ""]) {
+      document.querySelector("#hint")?.replaceChildren(words);
+      // eslint-disable-next-line no-await-in-loop
+      await current.flushNow();
+      seen.push(current.issues.size);
+    }
+
+    expect(seen).toStrictEqual([0, 0, 0]);
+
+    await expect.poll(() => current.issues.size, POLL).toBe(1);
+  });
+
   it("flags same-page links whose target is still missing after 2 s", async () => {
     document.body.innerHTML = SKIP_FIXTURE;
 

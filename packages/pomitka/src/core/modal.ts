@@ -132,6 +132,8 @@ const listOf = (field: Element, ctx: RuleContext): Element | null => {
 const POPUPS =
   '[role="menu" i], [role="listbox" i], [role="dialog" i], [role="alertdialog" i], [role="tree" i], [role="grid" i]';
 
+const DIALOGS = 'dialog[open], [role="dialog" i], [role="alertdialog" i]';
+
 const GUARD_LEVELS = 3;
 
 const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
@@ -274,9 +276,35 @@ const holdsPage = (ctx: RuleContext): Element | null => {
   return focused === null ? null : layerAround(focused, ctx);
 };
 
+const isRaised = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (isLifted(at)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const shownDialog = (ctx: RuleContext): Element | null =>
+  acrossShadows(ctx, DIALOGS).find((el) => {
+    const { height, width } = el.getBoundingClientRect();
+
+    return (
+      width > 0 &&
+      height > 0 &&
+      checkVisibilityOf(el, OPAQUE_OPTIONS) &&
+      !isAriaHidden(el) &&
+      !isInert(el) &&
+      isRaised(el) &&
+      !parked(el) &&
+      hidesPage([el])
+    );
+  }) ?? null;
+
 const modalsAcross = (ctx: RuleContext): readonly Element[] =>
   ctx.pass("modal:open", () => {
-    const layer = holdsPage(ctx);
+    const layer = holdsPage(ctx) ?? shownDialog(ctx);
     const modals = acrossShadows(ctx, MODAL_CANDIDATES).filter(blocksPage);
 
     return layer === null || modals.includes(layer)
