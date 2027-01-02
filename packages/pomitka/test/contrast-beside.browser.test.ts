@@ -723,7 +723,7 @@ describe("contrast of text beside decoration that never reaches it", () => {
     });
   });
 
-  it("gives a faint shadow of a tab indicator less doubt than a dark one", async () => {
+  it("keeps the shadow of a tab indicator out of its label", async () => {
     await expect(
       verdicts(
         `.tabs { position: relative; display: inline-flex; padding: 4px; background: #eee; }
@@ -736,7 +736,7 @@ describe("contrast of text beside decoration that never reaches it", () => {
         <div class="tabs dark"><i></i><span id="dark">Summary</span></div>`
       )
     ).resolves.toStrictEqual({
-      dark: "review",
+      dark: PROVEN,
       faint: "certain",
       tab: PROVEN,
     });

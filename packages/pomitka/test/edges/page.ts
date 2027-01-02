@@ -1929,6 +1929,12 @@ const TARGET: readonly EdgeCase[] = [
     why: "rule design: a block too long to read in full may hold the text that puts the links in a sentence, so it goes to review",
   },
   {
+    expect: { "#a": "none", "#b": "certain" },
+    html: '<div style="width:300px;margin:40px 8px;font:12px/18px Arial"><p style="float:left;width:100%;margin:0">Jan Nowak, 1 January 2027</p><a id="a" href="/n/1"><span style="display:block">Romania wants eighty new trains</span></a><a id="b" href="/n/2"><span style="display:block">Cargo has a new chairman</span></a></div>',
+    name: "stacked headlines under a floated byline (rynek-kolejowy.pl)",
+    why: "the byline sits above both links, so no text shares a line with them, and the pair gets one finding",
+  },
+  {
     expect: { "#a": "review", "#b": "review" },
     html: '<div style="width:400px;margin:40px 8px;font:14px/16px sans-serif"><div><span style="float:right">12 comments</span><a id="a" href="/p/1">Fix the cache</a></div><div><span style="float:right">3 comments</span><a id="b" href="/p/2">Add the docs</a></div></div>',
     name: "forum list: comment count floated beside the title",
