@@ -132,6 +132,7 @@ import {
   besideRects,
   castBands,
   castOf,
+  collapsed,
   stripOf,
   insetRoom,
   dropReach,
@@ -12923,6 +12924,7 @@ const showsBeside = (style: CSSStyleDeclaration): boolean =>
   style.position !== "absolute" &&
   style.position !== "fixed" &&
   style.visibility === "visible" &&
+  !collapsed(style) &&
   (paintsBox(style) || (drawsContent(style) && !arriving(style)));
 
 const standsOver = (

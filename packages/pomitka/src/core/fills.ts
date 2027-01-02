@@ -5797,7 +5797,6 @@ const generated = (style: CSSStyleDeclaration): boolean =>
 
 const collapsed = (style: CSSStyleDeclaration): boolean =>
   wordless(style) &&
-  isFree(style.position) &&
   style.animationName === "none" &&
   hasSuffix(style.width, "px") &&
   hasSuffix(style.height, "px") &&
