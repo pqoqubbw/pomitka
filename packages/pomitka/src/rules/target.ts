@@ -782,7 +782,25 @@ const outside = (
   );
 };
 
-const AWAY_AT_TOP = new WeakMap<Element, boolean>();
+const hangsIn = (el: Element, frame: Element): boolean => {
+  for (
+    let node: Element | null = el;
+    node !== null && node !== frame;
+    node = parentOf(node)
+  ) {
+    if (getComputedStyle(node).position === "absolute") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const parkedIn = (el: Element, rect: DOMRect, frame: Element | null): boolean =>
+  frame !== null &&
+  getComputedStyle(frame).position === "sticky" &&
+  outOfReach(el, rect) &&
+  hangsIn(el, frame);
 
 const unreachable = (
   el: Element,
@@ -791,20 +809,13 @@ const unreachable = (
   reading: Reading
 ): boolean => {
   const reach = reachedAt(el, rect, reading);
-  const away =
-    reach === null || outside(el, reach, frame, reading) || cutAway(el);
 
-  if (frame === null || getComputedStyle(frame).position !== "sticky") {
-    return away;
-  }
-
-  if (WIN.scrollY < 1) {
-    AWAY_AT_TOP.set(el, away);
-
-    return away;
-  }
-
-  return away || (AWAY_AT_TOP.get(el) !== false && outOfReach(el, rect));
+  return (
+    reach === null ||
+    outside(el, reach, frame, reading) ||
+    cutAway(el) ||
+    parkedIn(el, rect, frame)
+  );
 };
 
 const holdsBlock = (el: Element): boolean => {
