@@ -3377,10 +3377,6 @@ const besideLarger = (t: Entry, limit: number): string | null => {
   }
 
   for (const other of parent.children) {
-    if (other === t.el) {
-      continue;
-    }
-
     if (popup && other.matches(TWIN_TARGETS) && touching(t, other, limit)) {
       return TWIN_REASON;
     }

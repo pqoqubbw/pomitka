@@ -138,6 +138,14 @@ describe("target size of stretched links", () => {
       '<style>.dot::after { content: ""; position: absolute; inset: -20px; transform: rotate(10deg) }</style><button class="dot" data-expect="target:review" aria-label="Mute" style="position: relative; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
     ],
     [
+      "asks when a stretched pseudo-element is scaled",
+      '<style>.dot::after { content: ""; position: absolute; inset: -20px; scale: 0.2 }</style><button class="dot" data-expect="target:review" aria-label="Mute" style="position: relative; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
+    ],
+    [
+      "fails a small button that opens a menu 5px above another button",
+      '<button aria-haspopup="menu" data-expect="target:certain" aria-label="More" style="display: block; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="display: block; margin-top: 5px; width: 30px; height: 30px; border: 0; padding: 0"></button>',
+    ],
+    [
       "asks about small buttons whose stretched areas cover each other",
       `<style>.grow { position: relative; display: block; width: 16px; height: 16px; margin: 0 0 4px 40px; border: 0; padding: 0 } .grow::after { content: ""; position: absolute; inset: -4px }</style>${["Bold", "Italic", "Strike"].map((label) => `<button class="grow" aria-label="${label}" ${AROUND}></button>`).join("")}`,
     ],
