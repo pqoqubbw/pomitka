@@ -3241,6 +3241,39 @@ const movedBy = (rect: DOMRect, { x, y }: Offset): DOMRect =>
     ? rect
     : new DOMRect(rect.x + x, rect.y + y, rect.width, rect.height);
 
+const KEEPS_BLANKS = /^(?:pre|break-spaces)/u;
+
+const BLANK = /^[\t\n\f\r ]*$/u;
+
+const emptyHost = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const other = getComputedStyle(
+    host,
+    pseudo === "::after" ? "::before" : "::after"
+  );
+
+  const words = host.textContent ?? "";
+
+  return (
+    host.shadowRoot === null &&
+    host.childElementCount === 0 &&
+    (words === "" ||
+      (BLANK.test(words) &&
+        !KEEPS_BLANKS.test(getComputedStyle(host).whiteSpace))) &&
+    (other.content === "none" ||
+      other.content === "normal" ||
+      other.display === "none" ||
+      !IN_FLOW.has(other.position))
+  );
+};
+
+const standsAlone = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => pseudo === "::before" || emptyHost(host, pseudo);
+
 const besideNext = (
   host: Element,
   around: Omit<Around, "near">
@@ -3253,7 +3286,9 @@ const besideNext = (
   }
 
   const alone =
-    near === "none" && !last && FLEX.test(box.display)
+    near === "none" &&
+    FLEX.test(box.display) &&
+    standsAlone(host, last ? "::after" : "::before")
       ? aloneInRow(around)
       : null;
 
@@ -3306,7 +3341,11 @@ const seatsOf = (
     width,
   };
 
-  if (leadsBlock(host, box) && !last && style.display === "block") {
+  if (
+    leadsBlock(host, box) &&
+    style.display === "block" &&
+    standsAlone(host, pseudo)
+  ) {
     return pushesOut(style) || seatedLeft(style, width)
       ? [atTop(around)]
       : null;
@@ -3502,31 +3541,6 @@ const besideRects = (
 ): DOMRect[] =>
   seatRects(host, pseudo, style, casts) ??
   strayRects(style, host.getBoundingClientRect());
-
-const KEEPS_BLANKS = /^(?:pre|break-spaces)/u;
-
-const BLANK = /^[\t\n\f\r ]*$/u;
-
-const emptyHost = (
-  host: Element,
-  pseudo: (typeof PSEUDOS)[number]
-): boolean => {
-  const other = getComputedStyle(
-    host,
-    pseudo === "::after" ? "::before" : "::after"
-  );
-
-  return (
-    host.shadowRoot === null &&
-    host.childElementCount === 0 &&
-    BLANK.test(host.textContent ?? "") &&
-    !KEEPS_BLANKS.test(getComputedStyle(host).whiteSpace) &&
-    (other.content === "none" ||
-      other.content === "normal" ||
-      other.display === "none" ||
-      !IN_FLOW.has(other.position))
-  );
-};
 
 const fitsAlone = (
   host: Element,

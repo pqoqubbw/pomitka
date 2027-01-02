@@ -2675,6 +2675,29 @@ const MEDIA: readonly EdgeCase[] = [
     why: "a filter that leaves 42% of the light bounds the picture at gray, white text clears that and gray text may not",
   })),
   {
+    expect: {
+      "#check": "none",
+      "#flex": "none",
+      "#pre": "none",
+      "#two": "review",
+      "#wide": "review",
+    },
+    html: `<style>body{background:#fff}label{display:flex;align-items:center;padding:5px 10px;width:240px;font:14px/21px Arial;color:#666}.box{appearance:none;flex:none;box-sizing:border-box;width:24px;height:18px;margin:3px 0 0}.box::after{content:"";display:block;position:relative;z-index:1;left:1px;box-sizing:border-box;width:14px;height:14px;background:#fff;box-shadow:#979797 0 0 .3px 1px}.pre{white-space:pre}.flex{display:flex}.wide::after{width:26px}.two::before{content:"";display:block;width:14px;height:2px;background:#fff}</style>${[
+      ["check", ""],
+      ["pre", "pre"],
+      ["flex", "flex"],
+      ["wide", "wide"],
+      ["two", "two"],
+    ]
+      .map(
+        ([id, kind]) =>
+          `<label><input type="radio" class="box ${kind}"><span id="${id}">Laminate panels</span></label>`
+      )
+      .join("")}`,
+    name: "podlogi-drzwi.pl labels right beside a radio whose box is a pseudo-element with a ring",
+    why: "the pseudo-element stands alone in the radio, so its place is known and the ring ends before the label",
+  },
+  {
     expect: { "#t": "certain" },
     html: '<div data-disabled="false" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
     name: "data-disabled false",
