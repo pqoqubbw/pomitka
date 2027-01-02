@@ -857,10 +857,14 @@ describe("targets", () => {
       "its larger copy shows past the plate only beside the window",
       '<div style="position: relative; height: 80px"><a href="/Alpha" style="position: absolute; inset: 0 -60px">Cards</a><span style="position: absolute; inset: 0; background: #fff">New season</span></div>',
     ],
-    [
-      "a round box cuts the corners its badge leaves open",
-      '<div style="position: relative; width: 200px; height: 200px; overflow: hidden; border-radius: 50%"><a href="/Alpha" style="position: absolute; inset: 0">Cards</a><span style="position: absolute; inset: 50px; background: #fff">New season</span></div>',
-    ],
+    ...[
+      "contain: paint",
+      "content-visibility: auto",
+      "clip-path: inset(0)",
+    ].map((crop) => [
+      `its larger copy has its center past a box with ${crop}`,
+      `<div style="position: relative; width: 300px; height: 80px; ${crop}"><a href="/Alpha" style="display: block; width: 300px; height: 240px">Cards</a><span style="position: absolute; inset: 0; background: #fff">New season</span></div>`,
+    ]),
   ])("asks about a small link when %s", async (_, card) => {
     document.body.innerHTML = `
       <style>body { margin: 0; overflow-x: hidden }</style>

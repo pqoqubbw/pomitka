@@ -1,5 +1,5 @@
 import { accessibleName, labelsOf } from "../core/accname";
-import { hasPrefix, hasSuffix } from "../core/affix";
+import { hasPrefix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import {
   besideVeils,
@@ -43,7 +43,13 @@ import {
 import { reachOfPseudo } from "../core/fills";
 import { glidesFor } from "../core/glide";
 import { pageHeight, pageLift } from "../core/held-page";
-import { canClip, escapeOf, holds, holdsAbsolute } from "../core/holds";
+import {
+  canClip,
+  CONTAINED,
+  escapeOf,
+  holds,
+  holdsAbsolute,
+} from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS, PSEUDOS } from "../core/keywords";
 import { recheckLater, remeasureLater } from "../core/later";
@@ -948,70 +954,56 @@ const clearOf = (t: Entry, ctx: RuleContext): boolean => {
   return t.clear;
 };
 
-const SPOTS: readonly (readonly [number, number])[] = [
-  [0.5, 0.5],
-  [0, 0],
-  [1, 0],
-  [0, 1],
-  [1, 1],
-];
+const cropped = (el: Element, spot: DOMRect): boolean => {
+  for (let node = flatParentOf(el); node !== null; node = flatParentOf(node)) {
+    const style = getComputedStyle(node);
 
-const roundsOff = (node: Element, spot: DOMRect): boolean => {
-  const { borderRadius } = getComputedStyle(node);
-  const box = node.getBoundingClientRect();
-  const sides = Math.max(
-    0,
-    ...borderRadius
-      .split(" ")
-      .map((part) =>
-        hasSuffix(part, "%")
-          ? (leadingNumber(part) / 100) * Math.max(box.width, box.height)
-          : leadingNumber(part)
-      )
-  );
-  const reach = Math.min(sides, Math.max(box.width, box.height) / 2);
+    if (style.clipPath !== "none") {
+      return true;
+    }
 
-  return [spot.left, spot.right].some((x) =>
-    [spot.top, spot.bottom].some((y) => {
-      const dx = reach - Math.min(x - box.left, box.right - x);
-      const dy = reach - Math.min(y - box.top, box.bottom - y);
+    if (
+      CONTAINED.test(style.contain) ||
+      (style.contentVisibility ?? "visible") !== "visible"
+    ) {
+      const box = node.getBoundingClientRect();
 
-      return dx > 0 && dy > 0 && Math.hypot(dx, dy) > reach;
-    })
-  );
+      if (
+        spot.left < box.left ||
+        spot.right > box.right ||
+        spot.top < box.top ||
+        spot.bottom > box.bottom
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 };
 
-const inSight = (t: Entry, spot: DOMRect): boolean =>
-  [
-    new DOMRect(spot.left, spot.top, 1, 1),
-    new DOMRect(spot.right - 1, spot.bottom - 1, 1, 1),
-  ].every((end) => !unreachable(t.el, end, frameIn(t), t.reading)) &&
-  !clippersOf(t.el, t.reading).some((node) => roundsOff(node, spot));
-
-const openSpot = (t: Entry, ctx: RuleContext): boolean => {
+const openCenter = (t: Entry, ctx: RuleContext): boolean => {
   if (t.lines !== undefined) {
     return false;
   }
 
   const { height, left, top, width } = t.el.getBoundingClientRect();
+  const spot = new DOMRect(
+    left + (width - AAA_SIZE) / 2,
+    top + (height - AAA_SIZE) / 2,
+    AAA_SIZE,
+    AAA_SIZE
+  );
 
   return (
     Math.min(height, width) >= AAA_SIZE &&
-    SPOTS.some(([across, down]) => {
-      const spot = new DOMRect(
-        left + (width - AAA_SIZE) * across,
-        top + (height - AAA_SIZE) * down,
-        AAA_SIZE,
-        AAA_SIZE
-      );
-
-      return inSight(t, spot) && !hiddenBy(t.el, spot, ctx);
-    })
+    !cropped(t.el, spot) &&
+    !hiddenBy(t.el, spot, ctx)
   );
 };
 
 const usable = (t: Entry, ctx: RuleContext): boolean => {
-  t.usable ??= clearOf(t, ctx) || openSpot(t, ctx);
+  t.usable ??= clearOf(t, ctx) || openCenter(t, ctx);
 
   return t.usable;
 };

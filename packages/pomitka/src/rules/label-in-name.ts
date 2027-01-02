@@ -200,9 +200,12 @@ const SHORT_CAPS = 3;
 
 const OKAY = /^ok$/iu;
 
-const SAYS_OKAY = /(?:^|[^a-z])o\.?k/u;
+const SAYS_OKAY =
+  /(?:^|[^a-zа-я])(?:ok(?:ay|ey|ej|ей)?|o[.\s]{1,2}k)(?![a-zа-я])/u;
 
-const ENDS_OKAY = /[a-z]OK(?![A-Za-z])/u;
+const ENDS_OKAY = /[a-z]O[Kk](?![A-Za-z])/u;
+
+const OKAY_SPELLED = /odnokl|oднokл|oklahoma/u;
 
 const WORDY = 5;
 
@@ -781,12 +784,10 @@ const isArticle = (words: readonly Word[], at: number): boolean => {
 };
 
 const saysOkay = (name: string): boolean => {
-  const text = clean(name).replace(/о/gu, "o").replace(/к/gu, "k");
+  const text = clean(name).replace(/[оο]/gu, "o").replace(/[кκ]/gu, "k");
 
   return (
-    SAYS_OKAY.test(text) ||
-    ENDS_OKAY.test(name) ||
-    tokens(text).some((word) => shortens("ok", word))
+    SAYS_OKAY.test(text) || OKAY_SPELLED.test(text) || ENDS_OKAY.test(name)
   );
 };
 
