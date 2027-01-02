@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { typeOf } from "../src/core/glyphs";
 import { COVERED_REASON, SPOT_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
+import { loadFonts } from "../src/ui/fonts";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 
@@ -282,6 +283,41 @@ describe("contrast right beside the letters", () => {
     expect(
       [...document.querySelectorAll("p")].map((el) => typeOf(el) !== null)
     ).toStrictEqual([true, false, true]);
+  });
+
+  it("reads letters under settings that change none of them (browserscan.net, edreams.net)", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${dot(31, 24)}${line("", "lone ease", "font-variant-numeric: tabular-nums")}`)}
+      ${card(`${dot(31, 24)}${line("", "lone ease", "font-feature-settings: 'tnum'")}`)}
+      ${card(`${dot(31, 24)}${line("", "lone ease", "font-feature-settings: 'rlig' 1, 'calt' 1")}`)}
+      ${card(`${dot(31, 24)}${line("", "lone ease", "width: 300px; overflow: hidden; text-overflow: ellipsis")}`)}
+      ${card(`${dot(31, 24)}${line("contrast:review", "lone ease", "width: 60px; overflow: hidden; text-overflow: ellipsis")}`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("draws no letters of its own when a font feature may change them", async () => {
+    await loadFonts();
+
+    const inter = "font-family: pomitka-sans; font-weight: 500";
+
+    document.body.innerHTML = [
+      line("", "Hold", "font-feature-settings: 'liga'"),
+      line("", "Hold", "font-feature-settings: 'liga'; letter-spacing: 1px"),
+      line("", "Hold", "font-feature-settings: 'kern'; letter-spacing: 1px"),
+      line("", "Hold", "font-feature-settings: 'liga' 0"),
+      line("", "Hold", `font-feature-settings: 'tnum'; ${inter}`),
+      line("", "1917", inter),
+      line("", "1917", `font-feature-settings: 'tnum'; ${inter}`),
+      line("", "1917", `font-variant-numeric: tabular-nums; ${inter}`),
+    ].join("");
+
+    expect(
+      [...document.querySelectorAll("p")].map((el) => typeOf(el) !== null)
+    ).toStrictEqual([true, false, true, false, true, true, false, false]);
   });
 
   it("asks when a layer pinned to the screen can end up under a see-through sticky bar", async () => {
