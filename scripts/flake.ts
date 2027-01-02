@@ -10,6 +10,8 @@ const ORACLE_WEIGHT = 4;
 
 const REPEATS = 4;
 
+const BROWSER_FILE = ".browser.test.ts";
+
 const NOT_PER_PR: readonly { test: RegExp; why: string }[] = [
   {
     test: /-bench\.browser\.test\.ts$/u,
@@ -86,6 +88,24 @@ const summarize = (lines: readonly string[]): void => {
   }
 };
 
+const repeat = (files: readonly string[]): number =>
+  files.length === 0
+    ? 0
+    : (spawnSync(
+        "pnpm",
+        [
+          "exec",
+          "vitest",
+          "run",
+          "--repeats",
+          String(REPEATS),
+          "--retry",
+          "0",
+          ...files,
+        ],
+        { cwd: ROOT, stdio: "inherit" }
+      ).status ?? 1);
+
 const main = (): void => {
   const [base, mode] = process.argv.slice(2);
 
@@ -130,22 +150,10 @@ const main = (): void => {
     return;
   }
 
-  const run = spawnSync(
-    "pnpm",
-    [
-      "exec",
-      "vitest",
-      "run",
-      "--repeats",
-      String(REPEATS),
-      "--retry",
-      "0",
-      ...files,
-    ],
-    { cwd: ROOT, stdio: "inherit" }
-  );
+  const inBrowser = files.filter((file) => file.endsWith(BROWSER_FILE));
+  const inNode = files.filter((file) => !file.endsWith(BROWSER_FILE));
 
-  process.exitCode = run.status ?? 1;
+  process.exitCode = Math.max(repeat(inNode), repeat(inBrowser));
 };
 
 main();

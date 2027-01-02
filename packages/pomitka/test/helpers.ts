@@ -26,11 +26,19 @@ const instant = (rules: readonly Rule[]): boolean =>
   document.body.querySelector("iframe, object, embed") === null &&
   [...document.body.querySelectorAll("img")].every((img) => img.complete);
 
+const UNFINISHED = new Set<Engine>();
+
 const audit = async (
   target: Target,
   rules: readonly Rule[] = RULES,
   throwing: ReadonlySet<string> = new Set()
 ): Promise<Engine> => {
+  for (const engine of UNFINISHED) {
+    engine.stop();
+  }
+
+  UNFINISHED.clear();
+
   const errors: unknown[] = [];
   let checked = false;
   const engine = createEngine({
@@ -53,6 +61,7 @@ const audit = async (
   });
   const done = settled(engine);
 
+  UNFINISHED.add(engine);
   engine.start();
 
   if (instant(rules)) {
@@ -61,6 +70,7 @@ const audit = async (
 
   await done;
   await replayed(engine);
+  UNFINISHED.delete(engine);
 
   if (errors.length > 0) {
     engine.stop();
