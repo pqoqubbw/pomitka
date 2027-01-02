@@ -1038,10 +1038,6 @@ const middleShows = (t: Entry, ctx: RuleContext): boolean => {
     return true;
   }
 
-  if (t.lines !== undefined) {
-    return false;
-  }
-
   const { height, left, top, width } = t.el.getBoundingClientRect();
 
   return !hiddenBy(
