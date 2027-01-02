@@ -649,7 +649,7 @@ const NAME: EdgeCase[] = [
   ),
   edge(
     "links in a section that waits at opacity 0 until it scrolls into view (popularlibros.com)",
-    '<style>section{opacity:0}.card{position:relative;width:148px;height:80px}.card a::after{content:"";position:absolute;inset:0}</style><section><div class="card">La Lista<a id="a" href="/la-lista"></a></div><button id="b" style="width:60px;height:30px;background:#fc0"></button></section><section style="position:absolute;top:0;left:0"><div class="card">La Lista<a id="c" href="/la-lista"></a></div></section><section style="float:left"><div class="card">La Lista<a id="d" href="/la-lista"></a></div></section><section><div class="card"><a id="e" href="/la-lista"></a></div></section><section><div class="card">La Lista<a id="f" href="/la-lista" style="opacity:0"></a></div></section>',
+    '<style>section{opacity:0}.card{position:relative;width:148px;height:80px}.card a::after{content:"";position:absolute;inset:0}</style><section><div class="card">La Lista<a id="a" href="/la-lista"></a></div><button id="b" style="width:60px;height:30px;background:#fc0"></button></section><section style="position:absolute;top:0;left:0"><div class="card">La Lista<a id="c" href="/la-lista"></a></div></section><section style="float:left"><div class="card">La Lista<a id="d" href="/la-lista"></a></div></section><section><div class="card"><a id="e" href="/la-lista"></a></div></section><section><div class="card">La Lista<a id="f" href="/la-lista" style="opacity:0"></a></div></section><div style="position:fixed;bottom:0;right:0;pointer-events:none"><div style="position:relative;opacity:0">In your basket<button id="g" style="width:40px;height:40px"></button></div></div>',
     {
       "#a": "certain",
       "#b": "certain",
@@ -657,8 +657,9 @@ const NAME: EdgeCase[] = [
       "#d": "review",
       "#e": "review",
       "#f": "review",
+      "#g": "review",
     },
-    "bizneo.com and kinto.co.jp too: a section in the flow keeps its own place, so it covers no visible control"
+    "bizneo.com and kinto.co.jp too: a section in the flow keeps its own place, so it covers no visible control, while a closed dialog (dille-kamille.de) lies over the page"
   ),
   edge(
     "checkbox at opacity 0 under a drawn box (skapiec.pl)",

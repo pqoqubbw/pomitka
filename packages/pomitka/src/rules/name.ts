@@ -635,13 +635,26 @@ const firstTwoIn = (panel: Element, ctx: RuleContext): Element[] => {
   return found;
 };
 
+const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const hangsOver = (el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    if (LIFTED.has(getComputedStyle(at).position)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const holdsPlace = (panel: Element): boolean => {
   const { float, position } = getComputedStyle(panel);
 
   return (
     float === "none" &&
-    (position === "static" || position === "relative") &&
-    HUMAN_TEXT.test(panel.textContent ?? "")
+    position !== "sticky" &&
+    HUMAN_TEXT.test(panel.textContent ?? "") &&
+    !hangsOver(panel)
   );
 };
 
