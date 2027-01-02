@@ -1,5 +1,5 @@
 import { accessibleName } from "../core/accname";
-import { hasPrefix, hasSuffix } from "../core/affix";
+import { hasSuffix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import { wakeOnLoad } from "../core/awaited";
 import { parseColor } from "../core/color";
@@ -199,6 +199,10 @@ const ABBREVIATION = 4;
 const SHORT_CAPS = 3;
 
 const OKAY = /^ok$/iu;
+
+const SAYS_OKAY = /(?:^|[^a-z])o\.?k/u;
+
+const ENDS_OKAY = /[a-z]OK(?![A-Za-z])/u;
 
 const WORDY = 5;
 
@@ -589,9 +593,11 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
 
 const isAbbreviation = (raw: string): boolean =>
   raw.length <= ABBREVIATION &&
-  !OKAY.test(raw) &&
   raw === raw.toUpperCase() &&
   raw !== raw.toLowerCase();
+
+const isOkay = (words: readonly Word[]): boolean =>
+  words.length === 1 && OKAY.test(words[0]?.raw ?? "");
 
 const PREFIX_MAX = 2;
 
@@ -774,16 +780,24 @@ const isArticle = (words: readonly Word[], at: number): boolean => {
   );
 };
 
-const holdsJoined = (
-  named: readonly string[],
-  words: readonly Word[]
-): boolean => {
-  const text = words.map(({ word }) => word).join("");
+const saysOkay = (name: string): boolean => {
+  const text = clean(name).replace(/о/gu, "o").replace(/к/gu, "k");
 
-  return OKAY.test(text)
-    ? named.some((word) => hasPrefix(word, text))
-    : named.join("").includes(text);
+  return (
+    SAYS_OKAY.test(text) ||
+    ENDS_OKAY.test(name) ||
+    tokens(text).some((word) => shortens("ok", word))
+  );
 };
+
+const holdsJoined = (
+  words: readonly Word[],
+  name: string,
+  named: readonly string[]
+): boolean =>
+  isOkay(words)
+    ? saysOkay(name)
+    : named.join("").includes(words.map(({ word }) => word).join(""));
 
 const roomFor = (el: Element, pieces: readonly Piece[]): number => {
   const said = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
@@ -815,7 +829,7 @@ const readsAsLabel = (
       joined || LETTERS().test(word) || isArticle(words, at)
   ) ||
     sameScript(words, named, missing)) &&
-  saysWords(missing);
+  (isOkay(words) || saysWords(missing));
 
 const flowsIn = (node: Text, el: Element): boolean => {
   for (let at = parentOf(node); at !== null && at !== el; at = parentOf(at)) {
@@ -906,7 +920,7 @@ const showsState = (el: Element, role: string): boolean =>
 const shortCaps = (words: readonly Word[], { caps }: Collect): boolean =>
   caps &&
   words.length === 1 &&
-  !OKAY.test(words[0]?.raw ?? "") &&
+  !isOkay(words) &&
   (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
 
 const withoutArrows = (text: string): string => {
@@ -1041,7 +1055,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     unsure ||
     missing.length === 0 ||
-    holdsJoined(named, words) ||
+    holdsJoined(words, name, named) ||
     tooLong(words, missing, roomFor(el, state.pieces))
   ) {
     return null;

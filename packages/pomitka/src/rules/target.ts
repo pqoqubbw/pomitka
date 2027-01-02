@@ -1,5 +1,5 @@
 import { accessibleName, labelsOf } from "../core/accname";
-import { hasPrefix } from "../core/affix";
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import {
   besideVeils,
@@ -340,7 +340,6 @@ type Reading = {
   floor: number | null;
   height: number;
   lift: number;
-  shut: Element | null;
   unlocked: boolean;
   view: { height: number; left: number; right: number };
   width: number;
@@ -586,7 +585,6 @@ const clipOf = (node: Element, reading: Reading): Clip | null => {
 
   const style = getComputedStyle(node);
   const open =
-    node === reading.shut ||
     (reading.unlocked && viewportFlow(node)) ||
     (!(CLIPPING.has(style.overflowX) || SCROLLING.has(style.overflowX)) &&
       !(CLIPPING.has(style.overflowY) || SCROLLING.has(style.overflowY)));
@@ -958,6 +956,38 @@ const SPOTS: readonly (readonly [number, number])[] = [
   [1, 1],
 ];
 
+const roundsOff = (node: Element, spot: DOMRect): boolean => {
+  const { borderRadius } = getComputedStyle(node);
+  const box = node.getBoundingClientRect();
+  const sides = Math.max(
+    0,
+    ...borderRadius
+      .split(" ")
+      .map((part) =>
+        hasSuffix(part, "%")
+          ? (leadingNumber(part) / 100) * Math.max(box.width, box.height)
+          : leadingNumber(part)
+      )
+  );
+  const reach = Math.min(sides, Math.max(box.width, box.height) / 2);
+
+  return [spot.left, spot.right].some((x) =>
+    [spot.top, spot.bottom].some((y) => {
+      const dx = reach - Math.min(x - box.left, box.right - x);
+      const dy = reach - Math.min(y - box.top, box.bottom - y);
+
+      return dx > 0 && dy > 0 && Math.hypot(dx, dy) > reach;
+    })
+  );
+};
+
+const inSight = (t: Entry, spot: DOMRect): boolean =>
+  [
+    new DOMRect(spot.left, spot.top, 1, 1),
+    new DOMRect(spot.right - 1, spot.bottom - 1, 1, 1),
+  ].every((end) => !unreachable(t.el, end, frameIn(t), t.reading)) &&
+  !clippersOf(t.el, t.reading).some((node) => roundsOff(node, spot));
+
 const openSpot = (t: Entry, ctx: RuleContext): boolean => {
   if (t.lines !== undefined) {
     return false;
@@ -967,19 +997,16 @@ const openSpot = (t: Entry, ctx: RuleContext): boolean => {
 
   return (
     Math.min(height, width) >= AAA_SIZE &&
-    SPOTS.some(
-      ([across, down]) =>
-        !hiddenBy(
-          t.el,
-          new DOMRect(
-            left + (width - AAA_SIZE) * across,
-            top + (height - AAA_SIZE) * down,
-            AAA_SIZE,
-            AAA_SIZE
-          ),
-          ctx
-        )
-    )
+    SPOTS.some(([across, down]) => {
+      const spot = new DOMRect(
+        left + (width - AAA_SIZE) * across,
+        top + (height - AAA_SIZE) * down,
+        AAA_SIZE,
+        AAA_SIZE
+      );
+
+      return inSight(t, spot) && !hiddenBy(t.el, spot, ctx);
+    })
   );
 };
 
@@ -3964,17 +3991,6 @@ const viewSize = (root: Element): Reading["view"] => {
   return VIEW.size;
 };
 
-const shutBody = (ctx: RuleContext): Element | null => {
-  const body: Element | null = DOC.body(document);
-
-  return body !== null &&
-    !viewportFlow(body) &&
-    CLIPPING.has(getComputedStyle(body).overflowY) &&
-    dialogOpen(ctx)
-    ? body
-    : null;
-};
-
 const newReading = (ctx: RuleContext): Reading => {
   const root = DOC.documentElement(document);
   const { overflowX, overflowY } = viewportStyle();
@@ -3982,7 +3998,6 @@ const newReading = (ctx: RuleContext): Reading => {
   const view = viewSize(root);
   const page = DOC.page(document);
   const unlocked = CLIPPING.has(overflowY) && dialogOpen(ctx);
-  const shut = shutBody(ctx);
 
   return {
     blocks: new Map(),
@@ -3992,12 +4007,11 @@ const newReading = (ctx: RuleContext): Reading => {
         ? Math.max(view.height, end + WIN.scrollY)
         : null,
     frames: new Map(),
-    height: Math.max(pageHeight(), shut?.scrollHeight ?? 0),
+    height: pageHeight(),
     lift: pageLift(),
     held: false,
     hits: 0,
     pairs: new Map(),
-    shut,
     sx: WIN.scrollX,
     sy: WIN.scrollY,
     unlocked,

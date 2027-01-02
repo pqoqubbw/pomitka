@@ -114,10 +114,6 @@ const LAYERS: {
     name: "a dimmer that locks the page to the height of the window",
   },
   {
-    html: `<style>html { height: 100%; overflow-x: hidden } body { overflow: hidden; height: 100% }</style><div style="${DIM}"></div>${CARD}`,
-    name: "a dimmer that cuts the page at the height of the window (deeluxe.fr)",
-  },
-  {
     html: `<div style="${DIM}"></div>${CARD}`,
     name: "a dimmer over a page held by a fixed body (bild.de)",
     open: () => lock("position: fixed; width: 100%; top: 0;"),
