@@ -8216,7 +8216,7 @@ const clearLids = (ctx: RuleContext): readonly Glaze[] =>
     pin.fixed &&
     pin.full &&
     !pin.veil &&
-    speaks(pin.el) &&
+    flatClosestOf(pin.el, DIALOGS) !== null &&
     !hidesView(pin, MAX_ROUND) &&
     closedBy(pin.el, ctx)
       ? [{ by: pin.el, el: pin.el, fore: null, low: false }]

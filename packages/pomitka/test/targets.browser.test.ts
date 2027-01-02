@@ -579,6 +579,63 @@ describe("targets", () => {
     expect([...counts, engine.issues.size]).toStrictEqual([0, 0, 0, 2]);
   });
 
+  it("keeps the answer about links in a sticky header that slides away on scroll", async () => {
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0"><div id="bar" style="padding: 20px; background: #fff">${DRAWER_LINKS}</div></header>
+      <div style="height: 3000px"></div>
+    `;
+
+    scrollTo(0, 0);
+    engine = await audit("aa", [target]);
+
+    const bar = document.querySelector<HTMLElement>("#bar");
+    const counts = [engine.issues.size];
+
+    for (const top of [800, 0]) {
+      scrollTo(0, top);
+
+      bar?.style.setProperty(
+        "transform",
+        top === 0 ? "none" : "translateY(-100%)"
+      );
+
+      // eslint-disable-next-line no-await-in-loop
+      await engine.flushNow();
+      counts.push(engine.issues.size);
+    }
+
+    expect(counts).toStrictEqual([2, 2, 2]);
+  });
+
+  it("asks about two close buttons when a layer covers the edge between them", async () => {
+    document.body.innerHTML = `
+      <style>button { width: 20px; height: 20px; padding: 0; border: 0; background: #888 }</style>
+      <div style="display: flex; gap: 3px; position: relative; margin: 20px">
+        <button data-expect="target:review" aria-label="One"></button><button data-expect="target:review" aria-label="Two"></button>
+        <i style="position: absolute; left: 16px; width: 5px; height: 20px; background: #fff"></i>
+      </div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("stays silent about links below a locked app that shows a cookie note", async () => {
+    document.body.innerHTML = `
+      <style>body { overflow: hidden; height: 100vh; margin: 0 }</style>
+      <div style="position: fixed; inset: 0">
+        <button style="width: 80px; height: 40px">Open</button>
+        <div role="dialog" aria-label="Cookies" style="position: absolute; right: 10px; bottom: 10px"><button style="width: 80px; height: 40px">Accept</button></div>
+      </div>
+      <div style="position: absolute; bottom: 0; transform: translateY(100%)">${DRAWER_LINKS}</div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("decides crowded targets below the fold and under a sticky bar the same at every scroll", async () => {
     const pair = `<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>`;
 

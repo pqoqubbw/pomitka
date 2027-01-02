@@ -544,7 +544,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A popup with a fully see-through layer around it no longer changes the answers about the page behind it, as with a dimmed one.
 - Target size no longer reports links in a menu parked above a sticky header. They used to appear once the page scrolled.
 - Target size sees a photo link as large enough when its photo sits at a negative `z-index` inside the link. A small title with the same address used to be a question.
-- Crowded small links whose boxes overlap by a pixel or two now fail target size. They used to be a question, because each one slightly covers the next. It stays a question when the middle of the link is hidden.
+- Crowded small links whose boxes overlap by a pixel or two now fail target size. They used to be a question, because each one slightly covers the next. It stays a question when the middle of the link is hidden or the covered edge could make enough room.
 
 ## 0.0.4 (2026-12-26)
 

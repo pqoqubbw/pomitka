@@ -182,6 +182,18 @@ const SEE_THROUGH: readonly EdgeCase[] = [
     why: "a dark ring two levels down shows the box, a pale or a faded one does not",
   },
   {
+    expect: {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#d": "review",
+      "#e": "review",
+    },
+    html: '<style>.pick{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}.pick+label{display:block;width:24px;height:24px;margin:8px}.in{display:block;position:relative;width:24px;height:24px}.in>*{position:absolute;inset:0}.tick{background:#111}</style><input class="pick" type="checkbox" id="a" aria-label="Option a"><label for="a"><span class="in"><span style="border:1px solid #ddd"></span><span class="tick" style="clip-path:inset(100% 0 0 0)"></span></span></label><input class="pick" type="checkbox" id="b" aria-label="Option b"><label for="b"><span class="in"><span class="tick"></span><span style="background:#f4f4f4"></span></span></label><input class="pick" type="checkbox" id="c" aria-label="Option c"><label for="c"><span class="in"><span class="tick" style="opacity:0.05"></span></span></label><input class="pick" type="checkbox" id="d" aria-label="Option d"><label for="d"><span class="in"><span class="tick" style="inset:0 18px 18px 0"></span></span></label><input class="pick" type="checkbox" id="e" aria-label="Option e"><label for="e"><span class="in" style="overflow:hidden"><span class="tick" style="inset:24px 0 -24px"></span></span></label>',
+    name: "dark part inside a wrapper that is cut, covered, faded, tiny or slid out",
+    why: "a part that does not show as it stands says nothing about the box",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton("background:#0a0a09;color:rgba(245,245,240,0.3)", COPY),
     name: "copy icon drawn in 30% white on near black",
