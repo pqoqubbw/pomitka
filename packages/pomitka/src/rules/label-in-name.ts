@@ -201,7 +201,7 @@ const SHORT_CAPS = 3;
 const OKAY = /^ok$/iu;
 
 const SAYS_OKAY =
-  /(?:^|[^a-zа-яα-ω])(?:ok(?:ay|e[iyj]?|ей)?|o[.\s-]{1,2}k)(?![a-zа-яα-ω])/u;
+  /(?:^|[^a-zа-яα-ω])(?:ok(?:ay|e[iyj]?|еи)?|o[.\s-]{1,2}k)(?![a-zа-яα-ω])/u;
 
 const JOINS_OKAY = /(?:^|[^A-Za-z]|[a-z](?=O))[Oo][Kk](?![a-z])/u;
 
