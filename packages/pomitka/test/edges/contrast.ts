@@ -2136,6 +2136,18 @@ const GRADIENTS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<style>@keyframes edge-holo{50%{background-position:100% 50%}}.holo-page::before{content:"";position:fixed;inset:0;opacity:.19;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(#000,transparent 62%)}.holo-main{position:relative;z-index:1;padding:20px;background:rgba(0,0,0,.2)}.holo-main em{display:inline-block;padding:4px 8px;font:700 10px/12px Arial;animation:edge-holo 4s linear infinite}</style><div class="holo-page" style="background:#050505"><div class="holo-main"><em id="t" style="color:#050505;background:linear-gradient(270deg,#91fff2,#9bc7ff,#d3b0ff,#ffbbea,#ffe18b,#91fff2) 0 0/800% 800%">Sale now</em></div></div>`,
+    name: "dark text on a moving opaque gradient over a masked grid passes (taggrading.com)",
+    why: "the gradient repeats, so it covers the grid below at every position",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>@keyframes edge-holo{50%{background-position:100% 50%}}.holo-page::before{content:"";position:fixed;inset:0;opacity:.19;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(#000,transparent 62%)}.holo-main{position:relative;z-index:1;padding:20px;background:rgba(0,0,0,.2)}.holo-main em{display:inline-block;padding:4px 8px;font:700 10px/12px Arial;animation:edge-holo 4s linear infinite}</style><div class="holo-page" style="background:#050505"><div class="holo-main"><em id="t" style="color:#999;background:#fff">Sale now</em></div></div>`,
+    name: "an animated background position without a picture moves nothing",
+    why: "the plate has one flat color the whole time",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<style>@keyframes edge-pan{to{background-position:100% 0}}</style>${p(
       "background:linear-gradient(90deg,#000,#222);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:edge-pan 2s linear infinite"
     )}`,

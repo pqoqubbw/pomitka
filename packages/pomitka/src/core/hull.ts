@@ -1558,6 +1558,14 @@ const mixesText = ({ backgroundClip }: CSSStyleDeclaration): boolean => {
   return clips.size > 1 && clips.has("text");
 };
 
+const WIDE_SIZE = /^(?:auto|[1-9]\d{2,}(?:\.\d+)?%)$/u;
+
+const tilesWide = (style: CSSStyleDeclaration, index: number): boolean =>
+  tiles(style, index) &&
+  wordsOf(cycled(argsOfList(style.backgroundSize), index, "auto")).every(
+    (word) => WIDE_SIZE.test(word)
+  );
+
 const opaqueGradient = (style: CSSStyleDeclaration): boolean =>
   !mixesText(style) &&
   argsOfList(style.backgroundImage).some((layer, index) => {
@@ -1567,8 +1575,9 @@ const opaqueGradient = (style: CSSStyleDeclaration): boolean =>
     return (
       stops !== null &&
       stops.every((color) => color.a >= 1) &&
-      sizedFull(style, index) &&
-      (tiles(style, index) || unmoved(style, index))
+      ((sizedFull(style, index) &&
+        (tiles(style, index) || unmoved(style, index))) ||
+        tilesWide(style, index))
     );
   });
 
