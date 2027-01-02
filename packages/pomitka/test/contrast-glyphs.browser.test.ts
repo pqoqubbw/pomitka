@@ -320,6 +320,22 @@ describe("contrast right beside the letters", () => {
     ).toStrictEqual([true, false, true, false, true, true, false, false]);
   });
 
+  it("draws no letters of its own where an ellipsis may stand over them", () => {
+    const cut = "width: 88px; overflow: hidden; text-overflow: ellipsis";
+    const badge =
+      '<i style="display: inline-block; width: 60px; height: 9px"></i>';
+
+    document.body.innerHTML = [
+      line("", "Hold", cut),
+      line("", `Hold${badge}`, cut),
+      line("", "Hold the line", cut),
+    ].join("");
+
+    expect(
+      [...document.querySelectorAll("p")].map((el) => typeOf(el) !== null)
+    ).toStrictEqual([true, false, false]);
+  });
+
   it("asks when a layer pinned to the screen can end up under a see-through sticky bar", async () => {
     document.body.innerHTML = `<div style="position: relative; background: rgb(255, 255, 255)">
       <div style="position: fixed; top: 0; left: 0; width: 100%; height: 40px; background: rgb(20, 20, 20)"></div>

@@ -210,8 +210,23 @@ const SHUT = /^(?:circle\(0(?:px|%)?[\s)]|ellipse\((?:\S+\s)?0(?:px|%)?[\s)])/u;
 
 const SHARE = /^(?<amount>-?[\d.]+)%$|^0(?:px)?$/u;
 
+const flattened = (value: string): boolean => {
+  const inner = POLYGON.exec(value)?.groups?.inner;
+  const points = (inner ?? "")
+    .replace(RULE, "")
+    .split(",")
+    .map((part) => part.trim().match(TOKEN) ?? []);
+
+  return (
+    points.every((point) => point.length === 2) &&
+    [0, 1].some(
+      (axis) => new Set(points.map((point) => point[axis])).size === 1
+    )
+  );
+};
+
 const clipsAway = (value: string): boolean => {
-  if (SHUT.test(value)) {
+  if (SHUT.test(value) || flattened(value)) {
     return true;
   }
 

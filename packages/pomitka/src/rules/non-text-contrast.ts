@@ -46,7 +46,7 @@ import { glassy } from "../core/glass";
 import { styleAt } from "../core/held-page";
 import { pageHost } from "../core/here";
 import { hoverTainted } from "../core/hover";
-import { stopTones } from "../core/hull";
+import { stopTones, tilesWide } from "../core/hull";
 import { drawsIcon, setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { argsOfList } from "../core/layers";
@@ -442,7 +442,10 @@ const spreadsGradient = (
   PLAIN_GRADIENT.test(image) &&
   !style.backgroundClip.includes("text") &&
   argsOfList(image).every((layer) => PLAIN_GRADIENT.test(layer)) &&
-  argsOfList(style.backgroundSize).every((size) => FULL_SIZE.has(size.trim()));
+  (argsOfList(style.backgroundSize).every((size) =>
+    FULL_SIZE.has(size.trim())
+  ) ||
+    argsOfList(image).every((_, index) => tilesWide(style, index)));
 
 const inspect = (
   el: Element,

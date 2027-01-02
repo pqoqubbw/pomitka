@@ -5,7 +5,7 @@ import { WIDGET_ROLES, roleOf } from "../core/aria";
 import { wakeOnLoad, wakeOnShown } from "../core/awaited";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
-import { clipsAway } from "../core/clip";
+import { clipBounds, clipsAway } from "../core/clip";
 import { shutFor } from "../core/closed";
 import {
   COLOR_TOKEN,
@@ -15326,6 +15326,44 @@ const whileShown = (
   return null;
 };
 
+const outOfClip = (
+  el: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  const words = wordsRect(el);
+
+  if (words.width === 0) {
+    return false;
+  }
+
+  for (const node of chain) {
+    const layer = readLayer(node, ctx);
+    const { style } = layer;
+
+    if (style.clipPath !== "none" && style.display !== "inline") {
+      const clip = clipBounds(style.clipPath, node.getBoundingClientRect());
+
+      if (clip !== null && !intersects(clip, words) && upright(node)) {
+        return true;
+      }
+    }
+
+    if (layer.scrolls || pinsAt(style)) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const paintsNoText = (
+  el: Element,
+  sample: Sample,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => inkless(sample) || outOfClip(el, chain, ctx);
+
 const checkSample = (
   el: Element,
   sample: Sample,
@@ -15342,7 +15380,7 @@ const checkSample = (
 
   readLayer(sample.from, ctx, sample.style);
 
-  if (inkless(sample)) {
+  if (paintsNoText(el, sample, chain, ctx)) {
     return null;
   }
 

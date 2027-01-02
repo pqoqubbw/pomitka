@@ -168,8 +168,12 @@ const uncut = (
     (leadingNumber(style.borderRightWidth) || 0) -
     (leadingNumber(style.paddingRight) || 0);
 
-  return pieces.every(
-    ({ rect, right }) => right <= end + EXACT && rect.bottom <= box.bottom + FIT
+  return (
+    el.scrollWidth <= el.clientWidth &&
+    pieces.every(
+      ({ rect, right }) =>
+        right <= end + EXACT && rect.bottom <= box.bottom + FIT
+    )
   );
 };
 

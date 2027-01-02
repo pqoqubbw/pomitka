@@ -2141,6 +2141,36 @@ const GRADIENTS: readonly EdgeCase[] = [
     why: "the gradient repeats, so it covers the grid below at every position",
   },
   {
+    expect: { "#t": "none" },
+    html: '<div style="width:400px;padding:8px;background:#fff;clip-path:polygon(0 0,0 0,0 100%,0 100%)"><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div>',
+    name: "text in a block clipped to a polygon without width",
+    why: "a reveal that has not started paints nothing",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<div style="width:400px;padding:8px;background:#fff;clip-path:polygon(0 100%,100% 100%,100% 100%,0 100%)"><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div>',
+    name: "text in a block clipped to a polygon without height",
+    why: "a reveal that has not started paints nothing",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<div style="width:400px;padding:8px;background:#fff;clip-path:inset(0 0 0 80%)"><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div>',
+    name: "text in the part an inset cuts off",
+    why: "the words end before the part that shows",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<div style="width:400px;padding:8px;background:#fff;clip-path:inset(0 20% 0 0)"><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div>',
+    name: "text in the part an inset keeps",
+    why: "the words are painted and too light",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<div style="width:400px;padding:8px;background:#fff;height:100px;clip-path:inset(0 0 60px 0)"><div style="height:40px;overflow:auto"><div style="height:60px"></div><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div></div>',
+    name: "text scrolled inside a clipped block",
+    why: "scrolling the inner box brings the words into the part that shows",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<style>@keyframes edge-holo{50%{background-position:100% 50%}}.holo-page::before{content:"";position:fixed;inset:0;opacity:.19;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(#000,transparent 62%)}.holo-main{position:relative;z-index:1;padding:20px;background:rgba(0,0,0,.2)}.holo-main em{display:inline-block;padding:4px 8px;font:700 10px/12px Arial;animation:edge-holo 4s linear infinite}</style><div class="holo-page" style="background:#050505"><div class="holo-main"><em id="t" style="color:#999;background:#fff">Sale now</em></div></div>`,
     name: "an animated background position without a picture moves nothing",

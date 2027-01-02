@@ -298,6 +298,14 @@ const BOXES: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: page(
+      `<button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ddd;background:linear-gradient(90deg,#fff,#eee) 0 0/200% 200%">${SOLID}</button>`
+    ),
+    name: "icon on a gradient larger than its button",
+    why: "the icon stays below 3:1 over every tone of the gradient",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
       `<div style="background:linear-gradient(#fff,#eee);padding:8px"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="A" style="${BOX}border:1px solid #ddd;background:transparent"></button></div>`
     ),
     name: "checkbox on a gradient",

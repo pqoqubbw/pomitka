@@ -131,7 +131,7 @@ describe("checks that look at the body", () => {
 
   it("talks about focus only where presentation sits on a focusable element (annyblatt.com)", async () => {
     document.body.innerHTML =
-      '<ul><li role="presentation">How can I pay?</li></ul><button role="presentation">Pay</button>';
+      '<ul><li role="presentation">How can I pay?</li><li role="none" tabindex="0">Where is my order?</li></ul><button role="presentation">Pay</button>';
 
     engine = await audit("aa", [roleAllowed]);
 
@@ -142,6 +142,7 @@ describe("checks that look at the body", () => {
       ])
     ).toStrictEqual([
       ["li", false],
+      ["li", true],
       ["button", true],
     ]);
   });

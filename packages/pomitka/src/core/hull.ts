@@ -1868,4 +1868,5 @@ export {
   opaqueGradient,
   stopTones,
   stripeAcross,
+  tilesWide,
 };
