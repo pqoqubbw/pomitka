@@ -18321,19 +18321,24 @@ const TILE_NAME = /^data-(?:lazy-)?(?:image|img)(?:-(?:src|url))?$/u;
 
 const FILE_URL = /^[^\s"'{}]+\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#]\S*)?$/iu;
 
-const FILE_STEM = /[^/]+(?=\.\w+(?:[?#]|$))/u;
+const EXTENSION = /\.\w+$/u;
+
+const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 const showsFile = (el: Element, url: string): boolean => {
-  const stem = FILE_STEM.exec(url)?.[0];
+  const stem = fileOf(url).replace(EXTENSION, "");
 
-  return (
-    stem !== undefined &&
-    [...el.querySelectorAll("img")].some(
-      (img) =>
-        (attrOf(img, "src") ?? "").includes(stem) &&
-        img.getClientRects().length > 0
-    )
-  );
+  return [...el.querySelectorAll("img")].some((img) => {
+    const source = img.currentSrc || (attrOf(img, "src") ?? "");
+    const file = fileOf(source);
+
+    return (
+      !hasPrefix(source, "data:") &&
+      hasPrefix(file, stem) &&
+      !WORD_CHAR.test(file.charAt(stem.length)) &&
+      img.getClientRects().length > 0
+    );
+  });
 };
 
 const namesBackground = (el: Element): boolean =>

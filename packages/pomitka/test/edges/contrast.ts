@@ -1358,6 +1358,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "lazysizes adds lazyloaded once it is done, so nothing else is coming",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div class="lazy" data-image="/p/1.jpg" style="width:300px;height:160px;background:#fff"><img alt="" width="20" height="20" src="/__pomitka/cart-1.svg"><p id="t" style="margin:0;font:16px Arial;color:#bbb">Essay</p></div>`,
+    name: "lazy tile whose short file name is part of an icon's name",
+    why: "the icon is another file, so the named picture is still to come",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div class="lazy-item" data-image="/__pomitka/no-such-picture.png?v=2" style="width:300px;background:#fff"><img alt="" src="/__pomitka/no-such-picture.png" width="300" height="100"><p id="t" style="font:16px Arial;color:#bbb">Essay</p></div>`,
     name: "lazy tile that names the picture it already shows in an img",

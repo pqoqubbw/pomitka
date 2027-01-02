@@ -11,7 +11,7 @@ import {
 import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
 import { parentOf, attrOf, matchesOf, isDocumentNode } from "./el";
-import { isImitated, sheetsInside } from "./shadow";
+import { livingRoot, sheetsInside } from "./shadow";
 
 type Condition = { kind: "media" | "supports" | "other"; text: string };
 
@@ -1123,10 +1123,13 @@ const styleRootOf = (el: Element): StyleRoot => {
     return el.ownerDocument;
   }
 
-  return isDocumentNode(root) ||
-    (root instanceof ShadowRoot && !isImitated(root))
-    ? root
-    : el.ownerDocument;
+  if (isDocumentNode(root)) {
+    return root;
+  }
+
+  const living = livingRoot(root);
+
+  return living instanceof ShadowRoot ? living : el.ownerDocument;
 };
 
 type IndexMemo = {

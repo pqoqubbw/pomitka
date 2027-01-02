@@ -139,7 +139,7 @@ const CASES: Record<string, string> = {
       font: "600 20px/20px",
     }
   ),
-  "an arrow over a label parked where no scroll reaches it": `<div style="position: absolute; left: -400px; top: 0">${pointed(PASSES)}</div>`,
+  "an arrow over a label parked where no scroll reaches it": `<div style="position: absolute; left: -400px; top: 0">${pointed(REPLAYS ? PASSES : UNSURE)}</div>`,
   "a plate in the label's color over most of its letters": pointed(UNSURE, {
     arrow: "width: 60px; height: 20px; transform: none;",
   }),

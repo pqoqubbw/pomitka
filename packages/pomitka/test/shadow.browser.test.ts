@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPomitka } from "../src";
 import type { Instance, Issue } from "../src";
+import { animates } from "../src/core/animated";
 import { uniqueTarget } from "../src/core/ids";
 import { contrast } from "../src/rules/contrast";
 import { emptyHeading } from "../src/rules/empty-heading";
@@ -85,6 +86,26 @@ describe("shadow dom", () => {
       ["contrast:certain", "contrast:review", "name:certain"],
       [],
     ]);
+  });
+
+  it("sees the animations of an imitated root whose elements live in a native one", () => {
+    const outer = host(
+      "open",
+      "<style>@keyframes pale { 50% { color: #000 } } p { animation: pale 2s infinite }</style><x-inner></x-inner><p>Pale words</p>"
+    );
+    const stand = outer
+      .querySelector("x-inner")
+      ?.attachShadow({ mode: "open" });
+    const text = outer.querySelector("p");
+
+    if (!stand || !text) {
+      throw new Error("fixture is missing its text");
+    }
+
+    imitate(stand);
+    vi.spyOn(text, "getRootNode").mockReturnValue(stand);
+
+    expect(animates(text, new Set(["color"]))).toBe(true);
   });
 
   it("checks open shadow roots, nested ones too", async () => {
