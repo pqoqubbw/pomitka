@@ -788,7 +788,13 @@ const hangsIn = (el: Element, frame: Element): boolean => {
     node !== null && node !== frame;
     node = parentOf(node)
   ) {
-    if (getComputedStyle(node).position === "absolute") {
+    const holder = parentOf(node);
+
+    if (
+      getComputedStyle(node).position === "absolute" &&
+      holder !== null &&
+      !outOfReach(holder, holder.getBoundingClientRect())
+    ) {
       return true;
     }
   }

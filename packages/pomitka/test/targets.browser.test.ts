@@ -610,6 +610,29 @@ describe("targets", () => {
     expect(counts).toStrictEqual([0, 2, 2, 2]);
   });
 
+  it("keeps the answer about links pinned to the side of a header bar that slides away on scroll", async () => {
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0"><div id="bar" style="position: relative; height: 50px; background: #fff"><div style="position: absolute; top: 8px; right: 10px">${DRAWER_LINKS}</div></div></header>
+      <div style="height: 3000px"></div>
+    `;
+
+    scrollTo(0, 0);
+    engine = await audit("aa", [target]);
+
+    const bar = document.querySelector<HTMLElement>("#bar");
+    const counts = [engine.issues.size];
+
+    for (const top of [800, 0]) {
+      scrollTo(0, top);
+      bar?.style.setProperty("transform", `translateY(${-top / 8}px)`);
+      // eslint-disable-next-line no-await-in-loop
+      await engine.flushNow();
+      counts.push(engine.issues.size);
+    }
+
+    expect(counts).toStrictEqual([2, 2, 2]);
+  });
+
   it("drops the links of a menu in a sticky header once it closes on a scrolled page", async () => {
     document.body.innerHTML = `
       <header style="position: sticky; top: 0; height: 60px; background: #fff; z-index: 5">
