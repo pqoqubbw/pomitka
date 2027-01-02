@@ -515,6 +515,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `hidden-focus` keeps its findings in repeated menus and slides the page itself hides with `aria-hidden` while a dialog is open. Before, an open dialog turned them into one question.
 - Contrast no longer asks about text whose only shadow is the 1% one that old stylesheets use to switch on font smoothing.
 - A small link passes when a large link to the same page has a badge over its corner, such as "Save $6.75" on a product photo.
+- `label-in-name` reports a button that says only "OK" when its name lacks the word, such as `aria-label="dismiss cookie message"`. It took OK for an abbreviation and stayed silent.
+- Findings stay on a page that a popup cuts at the height of the window. Some popups set `overflow: hidden` on a `body` with `height: 100%`, and on deeluxe.fr 20 small targets lost their result until the popup closed.
 
 ## 0.0.4 (2026-12-26)
 

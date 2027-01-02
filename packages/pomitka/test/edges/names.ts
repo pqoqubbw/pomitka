@@ -111,6 +111,20 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "it looks like an abbreviation, as EN does"
   ),
   edge(
+    "button that says only OK (epfl.ch)",
+    '<button id="a" aria-label="dismiss cookie message">OK</button><button id="b" style="text-transform:uppercase" aria-label="Subscribe">Ok</button><button id="c" aria-label="OK, got it">OK</button><button id="d" aria-label="Change language">EN</button><button id="e" style="display:flex" aria-label="Subscribe"><span>OK</span></button><button id="f" style="display:flex" aria-label="Change language"><span>EN</span></button><button id="g" aria-label="Okay, close">OK</button>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "none",
+      "#e": "certain",
+      "#f": "none",
+      "#g": "none",
+    },
+    "wesco.fr too: OK is a word people say, not an abbreviation"
+  ),
+  edge(
     "label with an abbreviation and other words the name lacks",
     '<button id="a" aria-label="Poll Widget">SEBI reforms</button><a id="b" href="/s" aria-label="Learn more about the offer">SHOP NOW today</a><button id="c" aria-label="Frequently asked questions page">FAQ page</button><button id="d" aria-label="New York Times">NY Times</button>',
     { "#a": "certain", "#b": "certain", "#c": "none", "#d": "none" },

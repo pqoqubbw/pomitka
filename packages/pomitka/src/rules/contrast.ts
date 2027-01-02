@@ -36,6 +36,7 @@ import {
   freed,
   freeOf,
   besideVeils,
+  bodyLocked,
   isVeil,
   veilsSpeech,
   mightBeCovered,
@@ -1287,7 +1288,11 @@ const layerOf = (
     bg: underlaid(own, column),
     blur: contents ? 0 : blurOf(painting.backdrop),
     casts: visibleShadow(style.boxShadow),
-    clips: !contents && !viewportFlow(el) && clipsAt(el, style),
+    clips:
+      !contents &&
+      !viewportFlow(el) &&
+      !bodyLocked(el, style) &&
+      clipsAt(el, style),
     contents,
     flow: flowAt(el, style),
     group: contents ? null : groupReason(el, style, ctx),

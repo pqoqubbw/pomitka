@@ -1,5 +1,5 @@
 import { accessibleName } from "../core/accname";
-import { hasSuffix } from "../core/affix";
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import { wakeOnLoad } from "../core/awaited";
 import { parseColor } from "../core/color";
@@ -197,6 +197,8 @@ const MAX_UNSPACED = 18;
 const ABBREVIATION = 4;
 
 const SHORT_CAPS = 3;
+
+const OKAY = /^ok$/iu;
 
 const WORDY = 5;
 
@@ -587,6 +589,7 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
 
 const isAbbreviation = (raw: string): boolean =>
   raw.length <= ABBREVIATION &&
+  !OKAY.test(raw) &&
   raw === raw.toUpperCase() &&
   raw !== raw.toLowerCase();
 
@@ -738,7 +741,7 @@ const loneText = (
 
   return said.length === 1 &&
     node !== undefined &&
-    (words.length > SHORT_CAPS || UNSPACED().test(words)) &&
+    (words.length > SHORT_CAPS || OKAY.test(words) || UNSPACED().test(words)) &&
     !shortens(clean(words), clean(name)) &&
     snug(el, node, wide)
     ? node
@@ -769,6 +772,17 @@ const isArticle = (words: readonly Word[], at: number): boolean => {
     raw === raw.toLowerCase() &&
     ARTICLE().test(raw)
   );
+};
+
+const holdsJoined = (
+  named: readonly string[],
+  words: readonly Word[]
+): boolean => {
+  const text = words.map(({ word }) => word).join("");
+
+  return OKAY.test(text)
+    ? named.some((word) => hasPrefix(word, text))
+    : named.join("").includes(text);
 };
 
 const roomFor = (el: Element, pieces: readonly Piece[]): number => {
@@ -890,7 +904,10 @@ const showsState = (el: Element, role: string): boolean =>
   hasAttrOf(el, "aria-haspopup");
 
 const shortCaps = (words: readonly Word[], { caps }: Collect): boolean =>
-  caps && words.length === 1 && (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
+  caps &&
+  words.length === 1 &&
+  !OKAY.test(words[0]?.raw ?? "") &&
+  (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
 
 const withoutArrows = (text: string): string => {
   const bare = text.replace(ARROWS_BEFORE, "").replace(ARROWS_AFTER, "");
@@ -1019,13 +1036,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const { name, unsure } = accessibleName(el);
   const named = tokens(name);
-  const visible = words.map((word) => word.word);
   const missing = missingFrom(words, name, named);
 
   if (
     unsure ||
     missing.length === 0 ||
-    named.join("").includes(visible.join("")) ||
+    holdsJoined(named, words) ||
     tooLong(words, missing, roomFor(el, state.pieces))
   ) {
     return null;

@@ -9995,6 +9995,7 @@ export {
   freeOf,
   homeRect,
   besideVeils,
+  bodyLocked,
   dialogOpen,
   isVeil,
   layersAt,

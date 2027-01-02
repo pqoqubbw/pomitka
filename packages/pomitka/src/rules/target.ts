@@ -340,6 +340,7 @@ type Reading = {
   floor: number | null;
   height: number;
   lift: number;
+  shut: Element | null;
   unlocked: boolean;
   view: { height: number; left: number; right: number };
   width: number;
@@ -585,6 +586,7 @@ const clipOf = (node: Element, reading: Reading): Clip | null => {
 
   const style = getComputedStyle(node);
   const open =
+    node === reading.shut ||
     (reading.unlocked && viewportFlow(node)) ||
     (!(CLIPPING.has(style.overflowX) || SCROLLING.has(style.overflowX)) &&
       !(CLIPPING.has(style.overflowY) || SCROLLING.has(style.overflowY)));
@@ -3962,6 +3964,17 @@ const viewSize = (root: Element): Reading["view"] => {
   return VIEW.size;
 };
 
+const shutBody = (ctx: RuleContext): Element | null => {
+  const body: Element | null = DOC.body(document);
+
+  return body !== null &&
+    !viewportFlow(body) &&
+    CLIPPING.has(getComputedStyle(body).overflowY) &&
+    dialogOpen(ctx)
+    ? body
+    : null;
+};
+
 const newReading = (ctx: RuleContext): Reading => {
   const root = DOC.documentElement(document);
   const { overflowX, overflowY } = viewportStyle();
@@ -3969,6 +3982,7 @@ const newReading = (ctx: RuleContext): Reading => {
   const view = viewSize(root);
   const page = DOC.page(document);
   const unlocked = CLIPPING.has(overflowY) && dialogOpen(ctx);
+  const shut = shutBody(ctx);
 
   return {
     blocks: new Map(),
@@ -3978,11 +3992,12 @@ const newReading = (ctx: RuleContext): Reading => {
         ? Math.max(view.height, end + WIN.scrollY)
         : null,
     frames: new Map(),
-    height: pageHeight(),
+    height: Math.max(pageHeight(), shut?.scrollHeight ?? 0),
     lift: pageLift(),
     held: false,
     hits: 0,
     pairs: new Map(),
+    shut,
     sx: WIN.scrollX,
     sy: WIN.scrollY,
     unlocked,
