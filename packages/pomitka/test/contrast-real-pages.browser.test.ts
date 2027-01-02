@@ -307,13 +307,13 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <div style="position: fixed; top: 0; right: 0; left: -33554428px; width: 100vw; height: 100vh; z-index: 50; background: rgba(85, 77, 86, 0.5)"></div>
-      <div style="background: rgb(255, 255, 255); padding: 8px"><a data-expect="contrast:certain" style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
+      <div style="background: rgb(255, 255, 255); padding: 8px"><a href="/" data-expect="contrast:certain" style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
     name: "zeplin.io video modal parked far off the screen is not a dimmer over the page",
   },
   {
     html: `
       <div style="position: fixed; inset: 0; z-index: 50; background: rgba(85, 77, 86, 0.5)"></div>
-      <div style="background: rgb(255, 255, 255); padding: 8px"><a data-expect="contrast:certain" style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
+      <div style="background: rgb(255, 255, 255); padding: 8px"><a href="/" data-expect="contrast:certain" style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
     name: "the same modal open over the page changes nothing for the button behind it",
   },
   {
@@ -321,7 +321,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <main style="position: relative; isolation: isolate; height: 2400px; background: rgb(235, 227, 218)">
         <section style="position: relative"><div style="position: fixed; inset: 0; z-index: -1; opacity: 0.45; background: rgb(255, 255, 255)"></div><div style="height: 300px"></div></section>
       </main>
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>`,
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a href="/" data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>`,
     name: "wheely.com see-through layer behind a tall section is not a dimmer over the footer",
   },
   {
@@ -330,30 +330,30 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div>
         <nav style="height: 60px; background: rgb(255, 255, 255)"></nav>
       </header>
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>`,
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a href="/" data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>`,
     name: "a dimmer an open menu puts behind its own header changes nothing for the page under it",
   },
   {
     html: `
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a href="/" data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
       <div style="position: relative; z-index: 10; min-height: 300vh"><div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div role="dialog" aria-modal="true" aria-label="Offer" style="background: rgb(255, 255, 255)"><p style="color: rgb(0, 0, 0)">Join us</p></div></div>`,
     name: "a dimmer behind a dialog in a full-height wrapper changes nothing for the page under it",
   },
   {
     html: `
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a href="/" data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
       <div role="dialog" aria-modal="true" aria-label="Offer" style="position: relative; z-index: 10; min-height: 300vh"><div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><p style="background: rgb(255, 255, 255); color: rgb(0, 0, 0)">Join us</p></div>`,
     name: "a dimmer inside a tall dialog changes nothing for the page under it",
   },
   {
     html: `
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a href="/" data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
       <div style="position: relative; z-index: 10; min-height: 100vh"><div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><p style="background: rgb(255, 255, 255); color: rgb(0, 0, 0)">Join us</p></div>`,
     name: "a dimmer in a popup wrapper as tall as the screen changes nothing for the page under it",
   },
   {
     html: `
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a href="/" data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
       <div style="position: absolute; inset: 0; z-index: 10; height: 2400px"><div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div style="width: 200px; margin: 100px auto; background: rgb(255, 255, 255)">Offer</div></div>`,
     name: "a dimmer behind a popup in an absolute wrapper changes nothing for the page under it",
   },

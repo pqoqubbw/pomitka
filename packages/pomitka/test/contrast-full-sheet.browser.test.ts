@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, HOME, mismatches } from "./helpers";
 import { settle } from "./settle";
 
 const FAIL = "contrast:certain";
@@ -14,6 +14,7 @@ const pale = (expects: string, text: string, more = ""): string =>
 
 const page = (behind: string): string => `
   <main style="height: 3000px; background: #fff">
+    ${HOME}
     ${pale(behind, "Tooltip")}
     <div style="position: relative; background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(64px)">${pale(behind, "delayDuration")}</div>
     ${pale(behind, "skipDelayDuration", "margin-top: 2000px")}

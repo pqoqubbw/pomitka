@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
   describe,
@@ -104,16 +105,48 @@ const passedOver = (el: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
+const MIN_ALIKE = 3;
+
+const sizeOf = (el: Element): number => el.querySelectorAll("*").length;
+
+const oneOfMany = (hider: Element): boolean =>
+  indexIn("hidden-focus:many", hider, () => {
+    const names = [...hider.classList];
+
+    if (names.length === 0) {
+      return false;
+    }
+
+    const alike = [
+      ...DOC.querySelectorAll(
+        document,
+        names.map((name) => `.${CSS.escape(name)}`).join("")
+      ),
+    ].filter(
+      (other) =>
+        other === hider ||
+        (other.localName === hider.localName &&
+          !holdsFlat(other, hider) &&
+          !holdsFlat(hider, other))
+    );
+
+    return (
+      alike.length >= MIN_ALIKE &&
+      sizeOf(hider) * 2 < sizeOf(DOC.page(document))
+    );
+  });
+
 const hiddenInside = (
   el: Element,
-  stops: (hider: Element) => boolean
+  stops: (hider: Element) => boolean,
+  counts: (hider: Element) => boolean
 ): boolean => {
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     if (stops(at)) {
       return false;
     }
 
-    if (matchesOf(at, HIDDEN)) {
+    if (matchesOf(at, HIDDEN) && counts(at)) {
       return true;
     }
   }
@@ -126,16 +159,24 @@ const byPopupOnly = (el: Element): boolean => {
 
   return (
     marked !== null &&
-    (!matchesOf(marked, HIDDEN) || !hiddenInside(el, (at) => at === marked))
+    (!matchesOf(marked, HIDDEN) ||
+      !hiddenInside(
+        el,
+        (at) => at === marked,
+        () => true
+      ))
   );
 };
 
 const byPageItself = (el: Element, modal: Element): boolean =>
   matchesOf(modal, DIALOGS) &&
-  hiddenInside(el, (at) =>
-    [flatParentOf(at), parentOf(at)].some(
-      (around) => around !== null && holdsFlat(around, modal)
-    )
+  hiddenInside(
+    el,
+    (at) =>
+      [flatParentOf(at), parentOf(at)].some(
+        (around) => around !== null && holdsFlat(around, modal)
+      ),
+    oneOfMany
   );
 
 const leaks = (el: Element, ctx: RuleContext): boolean =>

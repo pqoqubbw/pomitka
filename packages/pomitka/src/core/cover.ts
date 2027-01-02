@@ -6244,7 +6244,7 @@ const haltsFrom = (node: Element | null, free: Free): Halts =>
   node === null
     ? { first: null, free }
     : sliceIn(`cover:halts:${free}`, node, () => {
-        const s = getComputedStyle(node);
+        const s = styleAt(node);
         const up = flatParentOf(node);
 
         if (s.display === "contents") {
@@ -8129,16 +8129,6 @@ const closedBy = (layer: Element, ctx: RuleContext): boolean => {
   return closed;
 };
 
-const shutAround = (ctx: RuleContext): boolean =>
-  ctx.pass("cover:shut-around", () =>
-    indexOf(ctx).pinned.some(
-      ({ el }) =>
-        coversView(el.getBoundingClientRect()) &&
-        checkVisibilityOf(el, SHOWN) &&
-        closedBy(el, ctx)
-    )
-  );
-
 const lone = ({ el, fore }: Glaze): boolean =>
   fore === null ||
   NO_CONTENT.has(
@@ -8149,6 +8139,9 @@ const unknownFrame = (el: Element): boolean =>
   (tagOf(el) === "iframe" || framesView(el)) &&
   flatClosestOf(el, DIALOGS) === null &&
   pageHeight() < WIN.innerHeight * PAGE_VIEWS;
+
+const TAPPED =
+  'a[href], button, input, select, textarea, summary, label, [role="button" i], [role="link" i], [onclick]';
 
 const catches = ({ el, fore }: Glaze): boolean =>
   !isInert(el) &&
@@ -8162,6 +8155,21 @@ const catches = ({ el, fore }: Glaze): boolean =>
 const speaks = (layer: Element): boolean =>
   flatClosestOf(layer, DIALOGS) !== null ||
   [...layer.querySelectorAll(DIALOGS)].some(opens);
+
+const taken = (el: Element): boolean =>
+  flatClosestOf(el, TAPPED) !== null &&
+  getComputedStyle(el).pointerEvents !== "none";
+
+const blocksTaps = (veil: Glaze, ctx: RuleContext): boolean => {
+  const index = indexOf(ctx);
+  const stuck = ({ el }: { el: Element }): boolean =>
+    taken(el) && glazed(veil, el);
+
+  return (
+    (catches(veil) || closedBy(veil.el, ctx)) &&
+    (index.paints.some(stuck) || index.pinned.some(stuck))
+  );
+};
 
 const passesFor = (ctx: RuleContext): readonly Glaze[] =>
   ctx.pass("cover:passing", () => {
@@ -8183,7 +8191,7 @@ const passesFor = (ctx: RuleContext): readonly Glaze[] =>
             ))
         ) &&
         lone(veil) &&
-        (catches(veil) || speaks(veil.el) || shutAround(ctx))
+        (speaks(veil.el) || blocksTaps(veil, ctx))
     );
   });
 

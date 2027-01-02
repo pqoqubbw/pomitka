@@ -135,11 +135,15 @@ pomitka can't judge some elements until the page is ready. It checks them again 
 
 ## The page behind an open dialog
 
-The backdrop of a dialog, a cookie banner or a menu changes no finding. pomitka judges the page behind a layer that dims or blurs it as if the layer were closed, so opening and closing a dialog adds and removes only the dialog's own findings. The exception is content the dialog makes `inert` or `aria-hidden`: screen readers can't reach it, so text there isn't checked until the dialog closes.
+The backdrop of a dialog, a cookie banner or a menu changes no finding of the page. pomitka judges the page behind a layer that dims or blurs it as if the layer were closed. A layer counts as a backdrop when it holds a dialog, or when it catches the clicks meant for the links and controls behind it.
+
+The exception is content the dialog makes `inert` or `aria-hidden`. Screen readers can't reach it, so text there isn't checked until the dialog closes, and controls that Tab can still reach there get one `hidden-focus` question.
+
+A tint that blocks no control may be part of the page, like the shade over a hero photo. Text behind it gets one question.
 
 ## One finding for many elements
 
-When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that hides the page or tints it and lets clicks through, a block under a blur, a list or code block that fades at its edge, a card that looks disabled, a long section the browser has not laid out yet, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
+When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that hides the page or tints it without blocking a control, a block under a blur, a list or code block that fades at its edge, a card that looks disabled, a long section the browser has not laid out yet, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
 
 ## Settings and tiers
 

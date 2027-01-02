@@ -99,6 +99,11 @@ const FIXTURE = `
   </section>
 `;
 
+const MENUS =
+  '<li><div class="sub" aria-hidden="true"><button data-expect="hidden-focus:certain">x</button><a href="#y" data-expect="hidden-focus:certain">y</a></div></li>'.repeat(
+    3
+  );
+
 const CORE = [
   contrast,
   role,
@@ -262,6 +267,26 @@ describe("pomitka", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
 
+    it.each([
+      [
+        "a split pane whose outlet Ionic hides",
+        '<nav><a href="#inbox">Inbox</a></nav><div id="main" class="outlet hydrated" aria-hidden="true">',
+      ],
+      [
+        "an app element that react-modal was given inside a wrapper",
+        '<header class="container">Shop</header><div class="container" aria-hidden="true">',
+      ],
+    ])("asks once about %s", async (_name, open) => {
+      document.body.innerHTML = `
+        <div class="app">${open}<button data-expect="hidden-focus:review">Save</button><button>Delete</button></div></div>
+        <div style="position: fixed; inset: 0; background: rgb(0 0 0 / 60%)"><div role="dialog" aria-modal="true" aria-label="dialog"><button>ok</button></div></div>
+      `;
+
+      engine = await audit("aa", CORE);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+
     it("says nothing about focusable content behind a native modal dialog", async () => {
       document.body.innerHTML = `
         <section aria-hidden="true"><button>x</button></section>
@@ -285,7 +310,7 @@ describe("pomitka", () => {
       "fails a menu the page itself hides, also behind %s (gerlach.pl)",
       async (_name, modal, hidden) => {
         document.body.innerHTML = `
-        <section ${hidden}><nav><div aria-hidden="true"><button data-expect="hidden-focus:certain">x</button><a href="#y" data-expect="hidden-focus:certain">y</a></div></nav></section>
+        <section ${hidden}><nav><ul>${MENUS}</ul></nav></section>
         <div role="dialog" ${modal} aria-label="dialog" style="position: fixed; top: 0; left: 0"><button>ok</button></div>
       `;
 

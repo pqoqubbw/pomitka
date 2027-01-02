@@ -170,7 +170,7 @@ describe("text far from the viewport over a fixed page layer", () => {
         <div id="layer" style="position:fixed;inset:0;z-index:-1;background:#fff;opacity:.45"></div>
         <div id="offer" role="dialog" aria-modal="true" aria-label="Offer" hidden style="width:200px;height:100px;background:#fff">Join us</div>
       </main>
-      <footer style="padding:20px;background:#f8f5f1"><p id="note" style="margin:0;font:16px/24px sans-serif;color:#7b7473">Available on iOS and Android</p></footer>`;
+      <footer style="padding:20px;background:#f8f5f1"><a id="note" href="/apps" style="font:16px/24px sans-serif;color:#7b7473">Available on iOS and Android</a></footer>`;
 
     const engine = await audit("aa", [contrast]);
 

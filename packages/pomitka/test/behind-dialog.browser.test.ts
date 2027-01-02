@@ -115,6 +115,20 @@ const LAYERS: {
     name: "a dimmer over a page held by a fixed body (bild.de)",
     open: () => lock("position: fixed; width: 100%; top: 0;"),
   },
+  {
+    html: `<div style="${DIM}"></div>${CARD}`,
+    name: "a dimmer over a scrolled page held by a lifted body (body-scroll-lock)",
+    open: () => {
+      scrollTo(0, 500);
+
+      const free = lock("position: fixed; width: 100%; top: -500px;");
+
+      return () => {
+        free();
+        scrollTo(0, 500);
+      };
+    },
+  },
 ];
 
 const engines: Instance[] = [];
@@ -173,4 +187,62 @@ describe("the page behind a dialog", () => {
       expect([during, ...seen]).toStrictEqual([before, before]);
     }
   );
+
+  it("keeps the question about a film that lets clicks through while a dialog opens beside it", async () => {
+    document.body.innerHTML = `${PAGE}<div id="film" style="position: fixed; inset: 0; z-index: 8; pointer-events: none; background: rgb(0 0 40 / 30%)"></div><div id="layer"></div>`;
+
+    const pomitka = createPomitka({ rules: [contrast] });
+
+    engines.push(pomitka);
+
+    const told = (): string[] =>
+      pomitka.issues().map(({ el, tier }) => `${el.id}:${tier}`);
+
+    await pomitka.settled(SETTLE_MS);
+
+    const seen = [told()];
+
+    for (const html of [
+      `<div style="${DIM}"></div>${CARD}`,
+      `<div style="${DIM}; background: none"></div>`,
+      "",
+    ]) {
+      const layer = document.querySelector("#layer");
+
+      if (layer) {
+        layer.innerHTML = html;
+      }
+
+      await pomitka.settled(SETTLE_MS);
+      seen.push(told());
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 4 }, () => ["film:review"])
+    );
+  });
+
+  it.each([
+    [
+      "an overlay in a one-screen hero",
+      '<section style="position: relative; height: 100vh; background: #707070"><div style="position: absolute; inset: 0; background: rgb(0 0 0 / 50%)"></div><h1 style="margin: 0; font: 16px/24px Arial; color: #fff">Coming soon</h1></section>',
+    ],
+    [
+      "a fixed tint over static words",
+      '<main style="height: 3000px; background: #707070"><h1 style="margin: 0; font: 16px/24px Arial; color: #fff">Coming soon</h1></main><div style="position: fixed; inset: 0; background: rgb(0 0 0 / 50%)"></div>',
+    ],
+    [
+      "a tint drawn by body::before",
+      '<style>body::before { content: ""; position: fixed; inset: 0; background: rgb(0 0 0 / 50%) }</style><main style="height: 3000px; background: #707070"><h1 style="margin: 0; font: 16px/24px Arial; color: #fff">Coming soon</h1><a href="/tickets" style="position: relative; color: #fff; background: #000">Tickets</a></main>',
+    ],
+  ])("asks about %s that blocks no control", async (_name, html) => {
+    document.body.innerHTML = html;
+
+    const pomitka = createPomitka({ rules: [contrast] });
+
+    engines.push(pomitka);
+    await pomitka.settled(SETTLE_MS);
+
+    expect(pomitka.issues().map(({ tier }) => tier)).toStrictEqual(["review"]);
+  });
 });

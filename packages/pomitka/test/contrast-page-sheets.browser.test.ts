@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { VEIL_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, HOME } from "./helpers";
 import { settle } from "./settle";
 
 const TEXT = "margin: 0; padding: 20px; font: 16px/24px sans-serif;";
@@ -13,7 +13,7 @@ const FULL = "position: absolute; inset: 0;";
 const SHADE = `${FULL} z-index: 40; background: rgba(0, 0, 0, 0.5);`;
 
 const shell = (inside: string, more = ""): string =>
-  `<div style="${FULL} overflow: hidden; background: #fff"><main style="height: 100%; overflow: auto"><p id="near" style="${TEXT} color: #999">Orders</p>${more}</main>${inside}</div>`;
+  `<div style="${FULL} overflow: hidden; background: #fff"><main style="height: 100%; overflow: auto">${HOME}<p id="near" style="${TEXT} color: #999">Orders</p>${more}</main>${inside}</div>`;
 
 const line = (id: string, more = ""): string =>
   `<p id="${id}" style="${TEXT} color: #999; background: #fff; ${more}">Orders</p>`;
@@ -93,7 +93,7 @@ describe("absolute layers over the whole page", () => {
 
   it("avisa-hordaland.no changes nothing behind a shade that starts below the page head", async () => {
     const engine = await checked(
-      `<div style="position: relative">${line("head")}${line("bar", "position: sticky; top: 0")}<div style="height: 3000px"></div>${line("far")}<div style="height: 100px; overflow: auto">${line("inner")}<div style="height: 400px"></div></div><div id="shade" style="${SHADE} top: 64px"></div></div>`
+      `<div style="position: relative">${line("head")}${line("bar", "position: sticky; top: 0")}<div style="height: 3000px"></div>${HOME}${line("far")}<div style="height: 100px; overflow: auto">${line("inner")}<div style="height: 400px"></div></div><div id="shade" style="${SHADE} top: 64px"></div></div>`
     );
 
     expect(told(engine)).toStrictEqual([
@@ -109,7 +109,7 @@ describe("absolute layers over the whole page", () => {
       paint.fillStyle = "rgba(20, 20, 20, 0.7)";
       paint.fillRect(0, 0, 8, 8);
     });
-    const engine = await checked(pictured(dim));
+    const engine = await checked(HOME + pictured(dim));
 
     expect(told(engine)).toStrictEqual(["near:certain"]);
   });

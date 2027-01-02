@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { VEIL_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, HOME } from "./helpers";
 import { settle } from "./settle";
 
 const LINE =
   "margin: 0; padding: 20px; background: #fff; font: 16px/24px sans-serif; color: #999";
 
 const page = (frame: string, layer: string): string =>
-  `<p id="near" style="${LINE}">Orders</p><div style="height: 3000px"></div><p id="far" style="${LINE}">Archive</p><div id="consent" style="position: fixed; inset: 0; z-index: 9${layer}"><iframe title="Cookies" srcdoc="<p>We use cookies</p>" style="display: block; border: 0; ${frame}"></iframe></div>`;
+  `${HOME}<p id="near" style="${LINE}">Orders</p><div style="height: 3000px"></div><p id="far" style="${LINE}">Archive</p><div id="consent" style="position: fixed; inset: 0; z-index: 9${layer}"><iframe title="Cookies" srcdoc="<p>We use cookies</p>" style="display: block; border: 0; ${frame}"></iframe></div>`;
 
 const FULL = "width: 100%; height: 100%";
 
