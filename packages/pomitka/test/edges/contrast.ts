@@ -2683,6 +2683,18 @@ const MEDIA: readonly EdgeCase[] = [
     why: "a gradient of full size leaves no gap, half the height does",
   },
   {
+    expect: {
+      "#a": "none",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "review",
+      "#e": "review",
+    },
+    html: `<style>.go{display:block;width:220px;margin:24px 8px;font:400 20px/22px Arial;color:#24595f;background:#fff}.go::after{content:"";display:inline-block;vertical-align:middle;width:23px;height:16px;margin:-4px 0 0 10px;background:#24595f}.base::after{vertical-align:baseline;margin-top:-3px}.high::after{margin-top:-24px}.top::after{vertical-align:top}</style><a id="a" class="go" href="#x">Timetable for the bus and the tram</a><a id="b" class="go" style="color:#bbb" href="#x">Timetable for the bus and the tram</a><a id="c" class="go base" href="#x">Timetable for the bus and the tram</a><a id="d" class="go high" href="#x">Timetable for the bus and the tram</a><a id="e" class="go top" href="#x">Timetable for the bus and the tram</a>`,
+    name: "arrow after a link pulled up by a negative margin, muenchen-klinik.de",
+    why: "a small pull keeps the arrow on its own line, a larger one can reach the line above",
+  },
+  {
     expect: { "#a": "none", "#b": "certain", "#c": "review", "#d": "review" },
     html: `<style>.lock{width:220px;margin:8px;font:700 28px/37px Arial;color:#333;background:#fff}.lock::before{content:"";display:inline-block;vertical-align:top;position:relative;top:3px;width:25px;height:25px;background:#f3bf00}.low::before{top:20px}.tight{line-height:28px}</style><p id="a" class="lock">Ribeira moves house again this year</p><p id="b" class="lock" style="color:#bbb">Ribeira moves house again this year</p><p id="c" class="lock low">Ribeira moves house again this year</p><p id="d" class="lock tight">Ribeira moves house again this year</p>`,
     name: "hautanjou.fr headline after an inline lock that hangs from the top of its line",

@@ -1409,12 +1409,17 @@ const LINE_ALIGNED: ReadonlySet<string> = new Set([
   "inline-flex",
 ]);
 
-const raisedBy = (align: string, size: number, height: number): number => {
-  if (align === "middle") {
-    return size * X_HALF - height / 2;
+const headOf = (style: CSSStyleDeclaration, size: number): number => {
+  const [, height] = sizeOfPseudo(style);
+  const top = height + px(style.marginBottom);
+
+  if (style.verticalAlign === "middle") {
+    return top + size * X_HALF - (top + leadingNumber(style.marginTop)) / 2;
   }
 
-  return hasSuffix(align, "px") ? px(align) : 0;
+  return hasSuffix(style.verticalAlign, "px")
+    ? top + px(style.verticalAlign)
+    : top;
 };
 
 const RAISED = /^(?:baseline|middle|-?[\d.]+px)$/u;
@@ -1438,14 +1443,23 @@ const liftOver = (host: Element, style: CSSStyleDeclaration): number | null => {
     return 0;
   }
 
-  const [, height] = sizeOfPseudo(style);
+  return Math.max(0, size * CAP_PART - headOf(style, size));
+};
 
-  return Math.max(
-    0,
-    size * CAP_PART -
-      height -
-      px(style.marginBottom) -
-      raisedBy(style.verticalAlign, size, height)
+const UPPER_PART = 0.6;
+
+const staysOnLine = (host: Element, style: CSSStyleDeclaration): boolean => {
+  if (leadingNumber(style.marginTop) >= 0) {
+    return true;
+  }
+
+  const { fontSize, lineHeight } = getComputedStyle(host);
+  const size = leadingNumber(fontSize);
+  const line = lineHeight === "normal" ? size : leadingNumber(lineHeight);
+
+  return (
+    RAISED.test(style.verticalAlign) &&
+    headOf(style, size) <= (line + size * UPPER_PART) / 2
   );
 };
 
@@ -2190,7 +2204,7 @@ const trailsLine = (
     style.position === "sticky" ||
     style.translate !== "none" ||
     !hasSuffix(style.width, "px") ||
-    leadingNumber(style.marginTop) < 0 ||
+    !staysOnLine(host, style) ||
     leadingNumber(style.marginBottom) < -dipOf(host, style)
   ) {
     return false;

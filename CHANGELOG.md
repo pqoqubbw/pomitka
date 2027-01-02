@@ -538,6 +538,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A floated text in the same block counts toward the inline exception of `target` only when it shares a line with the link. A floated byline above a list of small links no longer makes each of them a question.
 - Text that a `clip-path` hides completely is no longer checked: in a block clipped to a polygon without width or height, or in the part an `inset()` cuts off. It used to fail although nobody sees it.
 - Icons on a gradient larger than their button (`background-size: 200% 200%`) are now checked.
+- Contrast no longer asks about a link with an arrow icon after its text when a small negative `margin-top` lifts the icon within its own line.
 
 ## 0.0.4 (2026-12-26)
 
