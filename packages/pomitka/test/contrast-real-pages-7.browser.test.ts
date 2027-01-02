@@ -217,6 +217,8 @@ const CASES: Record<string, string> = {
   "a broken page picture over a dark fill": `${pagePicture("#000 url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(UNSURE)}`,
   "a dark page picture that loads": `${pagePicture(`url("${BLACK}") 0 0 / 100% 100%`)}
+    ${inner(PASSES)}`,
+  "a dark page picture that fills half of the page": `${pagePicture(`url("${BLACK}") 0 0 / 100% 50% no-repeat`)}
     ${inner(UNSURE)}`,
   "a broken page picture under a scroller": `${pagePicture("url(/__pomitka/no-such-picture.png) no-repeat")}
     ${inner(DRAWN)}`,
