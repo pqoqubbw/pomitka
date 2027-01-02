@@ -824,6 +824,10 @@ describe("targets", () => {
       "a badge with a link lies over",
       '<a class="box" href="/sale" style="opacity: 0.9; pointer-events: none">Sale</a>',
     ],
+    [
+      "has a price badge in its corner (armaf.com)",
+      '<span style="position: absolute; top: 8px; left: 8px; width: 70px; height: 20px; background: #fff">Save $6.75</span>',
+    ],
   ])("passes a small link whose larger copy %s", async (_, over) => {
     document.body.innerHTML = `
       <style>
@@ -833,6 +837,17 @@ describe("targets", () => {
       </style>
       <div class="card"><a class="box" href="/Alpha">Cards</a>${over}</div>
       <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a small link when a plate leaves only a strip of its larger copy", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 300px; height: 80px"><a href="/Alpha" style="position: absolute; inset: 0">Cards</a><span style="position: absolute; inset: 0 30px 0 0; background: #fff">New season</span></div>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ').replace('"target:certain" href="/Alpha"', '"target:review" href="/Alpha"')}</main>
     `;
 
     engine = await audit("aa", [target]);

@@ -85,6 +85,7 @@ type Entry = {
   lines: readonly Box[] | undefined;
   frame: Element | null | undefined;
   clear: boolean | undefined;
+  usable: boolean | undefined;
   rect: DOMRect;
   reading: Reading;
   sx: number;
@@ -903,6 +904,7 @@ const readEntry = (
     sw,
     sx,
     sy,
+    usable: undefined,
     w: width,
     x: left + sx,
     y: top + sy,
@@ -944,6 +946,45 @@ const clearOf = (t: Entry, ctx: RuleContext): boolean => {
   }
 
   return t.clear;
+};
+
+const SPOTS: readonly (readonly [number, number])[] = [
+  [0.5, 0.5],
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+];
+
+const openSpot = (t: Entry, ctx: RuleContext): boolean => {
+  if (t.lines !== undefined) {
+    return false;
+  }
+
+  const { height, left, top, width } = t.el.getBoundingClientRect();
+
+  return (
+    Math.min(height, width) >= AAA_SIZE &&
+    SPOTS.some(
+      ([across, down]) =>
+        !hiddenBy(
+          t.el,
+          new DOMRect(
+            left + (width - AAA_SIZE) * across,
+            top + (height - AAA_SIZE) * down,
+            AAA_SIZE,
+            AAA_SIZE
+          ),
+          ctx
+        )
+    )
+  );
+};
+
+const usable = (t: Entry, ctx: RuleContext): boolean => {
+  t.usable ??= clearOf(t, ctx) || openSpot(t, ctx);
+
+  return t.usable;
 };
 
 const clearBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
@@ -3180,7 +3221,7 @@ const sameLink = (
       return false;
     }
 
-    if (onTrack(other, t) || !clearOf(other, ctx)) {
+    if (onTrack(other, t) || !usable(other, ctx)) {
       covered ??= other;
 
       return false;
