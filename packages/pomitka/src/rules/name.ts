@@ -33,7 +33,7 @@ import {
   insideClobbered,
 } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
-import { FIELD_TAGS } from "../core/keywords";
+import { FIELD_TAGS, HUMAN_TEXT } from "../core/keywords";
 import { indexed } from "../core/native";
 import { inPresentationalChildren } from "../core/presentational";
 import {
@@ -635,6 +635,16 @@ const firstTwoIn = (panel: Element, ctx: RuleContext): Element[] => {
   return found;
 };
 
+const holdsPlace = (panel: Element): boolean => {
+  const { float, position } = getComputedStyle(panel);
+
+  return (
+    float === "none" &&
+    (position === "static" || position === "relative") &&
+    HUMAN_TEXT.test(panel.textContent ?? "")
+  );
+};
+
 const inFadedPanel = (el: Element, ctx: RuleContext): boolean => {
   if (isClear(el)) {
     return false;
@@ -650,10 +660,10 @@ const inFadedPanel = (el: Element, ctx: RuleContext): boolean => {
     return panel !== null;
   }
 
-  return (
-    matchesOf(el, FILLED_IN) &&
-    firstTwoIn(panel, ctx).some((other) => other !== el)
-  );
+  return matchesOf(el, "a, button")
+    ? holdsPlace(panel)
+    : matchesOf(el, FILLED_IN) &&
+        firstTwoIn(panel, ctx).some((other) => other !== el);
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {

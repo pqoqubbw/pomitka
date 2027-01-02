@@ -15,6 +15,9 @@ const DRAWER_LINKS = ["Alpha", "Beta"]
   )
   .join("");
 
+const dot = (verdict: string): string =>
+  `<a href="#" data-expect="target:${verdict}" style="display: block; width: 11px; height: 11px; background: #888"></a>`;
+
 const columnOf = (room: number, list: string): string => `
   <style>aside { width: 300px } aside a { display: block; height: 75px } .stuck { position: fixed; top: 50px }</style>
   <nav>${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="" ')}</nav>
@@ -327,8 +330,8 @@ describe("targets", () => {
     ],
   ])(
     "gives one answer at every slide to a dot under a carousel that %s",
-    async (_, strip, slides, dot, expects) => {
-      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button data-expect="${expects}" aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${dot}"></button></section>`;
+    async (_, strip, slides, shift, expects) => {
+      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button data-expect="${expects}" aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${shift}"></button></section>`;
 
       const backwards = /rtl|reverse/u.test(strip) ? -1 : 1;
 
@@ -837,6 +840,21 @@ describe("targets", () => {
       </style>
       <div class="card"><a class="box" href="/Alpha">Cards</a>${over}</div>
       <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("fails a row of unnamed slider dots that all go to #, and asks about a pair (coolutils.com)", async () => {
+    const row = `display: flex; gap: 8px; margin: 0 0 60px; padding: 0; list-style: none`;
+
+    document.body.innerHTML = `
+      <p><a href="#" style="display: block; width: 300px; height: 36px">Smart auto settings</a></p>
+      <div style="${row}">${dot("certain").repeat(4)}</div>
+      <ul style="${row}">${`<li>${dot("certain")}</li>`.repeat(4)}</ul>
+      <div style="${row}">${dot("review").repeat(2)}</div>
     `;
 
     engine = await audit("aa", [target]);

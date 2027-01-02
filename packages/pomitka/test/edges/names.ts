@@ -635,6 +635,19 @@ const NAME: EdgeCase[] = [
     "a panel that fades in hides its text and controls together, while a lone clear field may lie over a visible one"
   ),
   edge(
+    "links in a section that waits at opacity 0 until it scrolls into view (popularlibros.com)",
+    '<style>section{opacity:0}.card{position:relative;width:148px;height:80px}.card a::after{content:"";position:absolute;inset:0}</style><section><div class="card">La Lista<a id="a" href="/la-lista"></a></div><button id="b" style="width:60px;height:30px;background:#fc0"></button></section><section style="position:absolute;top:0;left:0"><div class="card">La Lista<a id="c" href="/la-lista"></a></div></section><section style="float:left"><div class="card">La Lista<a id="d" href="/la-lista"></a></div></section><section><div class="card"><a id="e" href="/la-lista"></a></div></section><section><div class="card">La Lista<a id="f" href="/la-lista" style="opacity:0"></a></div></section>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "review",
+      "#d": "review",
+      "#e": "review",
+      "#f": "review",
+    },
+    "bizneo.com and kinto.co.jp too: a section in the flow keeps its own place, so it covers no visible control"
+  ),
+  edge(
     "checkbox at opacity 0 under a drawn box (skapiec.pl)",
     '<style>input{position:absolute;opacity:0}i{display:inline-block;width:20px;height:20px;border:1px solid #333}</style><div><p><input type="checkbox" id="a"><label for="a"></label><i></i></p><a href="/bosch">Bosch (3)</a></div><div><p><input type="radio" id="b"><i role="radio" tabindex="0" aria-checked="false" aria-label="Bosch"></i></p></div><div><p><input type="checkbox" id="c" tabindex="-1"><i></i></p></div><div><p><input type="checkbox" id="d"><label for="d">Bosch</label></p></div><div><p><input type="checkbox" id="e" style="pointer-events:none"><i></i></p></div><div style="opacity:0"><p><input type="checkbox" id="f"><i></i></p></div><form><p><input type="checkbox" id="g"><i></i></p><input name="querySelector" aria-label="Query"></form>',
     {

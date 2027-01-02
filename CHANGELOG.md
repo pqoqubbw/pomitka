@@ -517,6 +517,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A small link passes when a large link to the same page has a badge over its corner, such as "Save $6.75" on a product photo.
 - `label-in-name` reports a button that says only "OK" when its name lacks the word, such as `aria-label="dismiss cookie message"`. It took OK for an abbreviation and stayed silent.
 - Snow drawn on a canvas counts as snow when it has few or larger flakes, or when two flakes touch for a moment. On a phone, prnjavor.info asked about up to 128 texts while flakes passed over them, and now asks about 2.
+- A link or button without a name inside a section that waits at `opacity: 0` until it scrolls into view is now a failure. It used to switch between a question and a failure as you scrolled.
+- Slider dots that are all unnamed `#` links are now checked for size as separate targets, no longer as possible copies of each other.
 
 ## 0.0.4 (2026-12-26)
 
