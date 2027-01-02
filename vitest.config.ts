@@ -341,15 +341,36 @@ type Step =
   | readonly ["press", string]
   | readonly ["wait", number];
 
+const placeOf = async (
+  context: Parameters<BrowserCommand>[0],
+  tries = 3
+): Promise<{
+  box: { height: number; width: number; x: number; y: number } | null;
+  width: number;
+}> => {
+  try {
+    const frame = await context.frame();
+    const element = await frame.frameElement();
+
+    return {
+      box: await element.boundingBox(),
+      width: await frame.evaluate(() => innerWidth),
+    };
+  } catch (error) {
+    if (tries > 1 && String(error).includes("detached")) {
+      return await placeOf(context, tries - 1);
+    }
+
+    throw error;
+  }
+};
+
 const pointer: BrowserCommand<[readonly Step[]]> = async (context, steps) => {
   if (context.provider.name !== "playwright") {
     throw new Error("pointer needs playwright");
   }
 
-  const frame = await context.frame();
-  const element = await frame.frameElement();
-  const box = await element.boundingBox();
-  const width = await frame.evaluate(() => innerWidth);
+  const { box, width } = await placeOf(context);
   const scale = (box?.width ?? width) / width;
   const { keyboard, mouse } = context.page;
 
@@ -395,10 +416,7 @@ const touch: BrowserCommand<[readonly TouchStep[]]> = async (
     throw new Error("touch needs playwright");
   }
 
-  const frame = await context.frame();
-  const element = await frame.frameElement();
-  const box = await element.boundingBox();
-  const width = await frame.evaluate(() => innerWidth);
+  const { box, width } = await placeOf(context);
   const scale = (box?.width ?? width) / width;
   const session =
     TOUCH_SESSIONS.get(context.page) ??

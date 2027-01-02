@@ -297,14 +297,16 @@ const quiet = async (engine: Engine, round = 0): Promise<void> => {
 
 const SCROLLABLE = new Set(["auto", "scroll"]);
 
-const scrollable = (el: Element): boolean => {
-  const style = getComputedStyle(el);
+const scrollsDown = (el: Element): boolean =>
+  SCROLLABLE.has(getComputedStyle(el).overflowY) &&
+  el.scrollHeight > el.clientHeight;
 
-  return (
-    (SCROLLABLE.has(style.overflowY) && el.scrollHeight > el.clientHeight) ||
-    (SCROLLABLE.has(style.overflowX) && el.scrollWidth > el.clientWidth)
-  );
-};
+const scrollsAcross = (el: Element): boolean =>
+  SCROLLABLE.has(getComputedStyle(el).overflowX) &&
+  el.scrollWidth > el.clientWidth;
+
+const scrollable = (el: Element): boolean =>
+  scrollsDown(el) || scrollsAcross(el);
 
 const scrollersIn = (root: ParentNode): Element[] =>
   [...root.querySelectorAll("*")].flatMap((el) => [
@@ -316,8 +318,13 @@ const scrollAll = (share: number): void => {
   const page = document.scrollingElement ?? document.documentElement;
 
   for (const el of [page, ...scrollersIn(document.body)]) {
-    el.scrollTop = (el.scrollHeight - el.clientHeight) * share;
-    el.scrollLeft = (el.scrollWidth - el.clientWidth) * share;
+    if (el === page || scrollsDown(el)) {
+      el.scrollTop = (el.scrollHeight - el.clientHeight) * share;
+    }
+
+    if (el === page || scrollsAcross(el)) {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) * share;
+    }
   }
 };
 
