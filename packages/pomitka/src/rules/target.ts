@@ -954,28 +954,16 @@ const clearOf = (t: Entry, ctx: RuleContext): boolean => {
   return t.clear;
 };
 
-const cropped = (el: Element, spot: DOMRect): boolean => {
+const mayCrop = (el: Element): boolean => {
   for (let node = flatParentOf(el); node !== null; node = flatParentOf(node)) {
     const style = getComputedStyle(node);
 
-    if (style.clipPath !== "none") {
-      return true;
-    }
-
     if (
+      style.clipPath !== "none" ||
       CONTAINED.test(style.contain) ||
       (style.contentVisibility ?? "visible") !== "visible"
     ) {
-      const box = node.getBoundingClientRect();
-
-      if (
-        spot.left < box.left ||
-        spot.right > box.right ||
-        spot.top < box.top ||
-        spot.bottom > box.bottom
-      ) {
-        return true;
-      }
+      return true;
     }
   }
 
@@ -997,7 +985,7 @@ const openCenter = (t: Entry, ctx: RuleContext): boolean => {
 
   return (
     Math.min(height, width) >= AAA_SIZE &&
-    !cropped(t.el, spot) &&
+    !mayCrop(t.el) &&
     !hiddenBy(t.el, spot, ctx)
   );
 };

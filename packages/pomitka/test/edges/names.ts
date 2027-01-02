@@ -112,7 +112,7 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "button that says only OK (epfl.ch)",
-    '<button id="a" aria-label="dismiss cookie message">OK</button><button id="b" style="text-transform:uppercase" aria-label="Subscribe">Ok</button><button id="c" aria-label="OK, got it">OK</button><button id="d" aria-label="Change language">EN</button><button id="e" style="display:flex" aria-label="Subscribe"><span>OK</span></button><button id="f" style="display:flex" aria-label="Change language"><span>EN</span></button><button id="g" aria-label="Okay, close">OK</button><button id="h" aria-label="同意してOK">OK</button><button id="i" aria-label="クッキーの使用にOKする">OK</button><button id="j" aria-label="O.K., close">OK</button><button id="k" aria-label="ОК">OK</button><button id="l" aria-label="btnOK">OK</button><a id="m" href="/o" aria-label="Share on Odnoklassniki">OK</a><a id="n" href="/p" aria-label="Одноклассники">OK</a><a id="o" href="/q" aria-label="Directions to Tulsa in Oklahoma">Tulsa, OK</a><button id="p" aria-label="Look at the book">OK</button><button id="q" aria-label="btnOk">OK</button><button id="r" aria-label="O K">OK</button><button id="s" aria-label="ΟΚ">OK</button><button id="t" aria-label="Zamknij okno">OK</button>',
+    '<button id="a" aria-label="dismiss cookie message">OK</button><button id="b" style="text-transform:uppercase" aria-label="Subscribe">Ok</button><button id="c" aria-label="OK, got it">OK</button><button id="d" aria-label="Change language">EN</button><button id="e" style="display:flex" aria-label="Subscribe"><span>OK</span></button><button id="f" style="display:flex" aria-label="Change language"><span>EN</span></button><button id="g" aria-label="Okay, close">OK</button><button id="h" aria-label="同意してOK">OK</button><button id="i" aria-label="クッキーの使用にOKする">OK</button><button id="j" aria-label="O.K., close">OK</button><button id="k" aria-label="ОК">OK</button><button id="l" aria-label="btnOK">OK</button><a id="m" href="/o" aria-label="Share on Odnoklassniki">OK</a><a id="n" href="/p" aria-label="Одноклассники">OK</a><a id="o" href="/q" aria-label="Directions to Tulsa in Oklahoma">Tulsa, OK</a><button id="p" aria-label="Look at the book">OK</button><button id="q" aria-label="btnOk">OK</button><button id="r" aria-label="O K">OK</button><button id="s" aria-label="ΟΚ">OK</button><button id="t" aria-label="Zamknij okno">OK</button><button id="u" aria-label="Oké, sluiten">OK</button><button id="v" aria-label="OKButton">OK</button><button id="w" aria-label="btnOkClose">OK</button><button id="x" aria-label="BOOK NOW">OK</button>',
     {
       "#a": "certain",
       "#b": "certain",
@@ -134,6 +134,10 @@ const LABEL_IN_NAME: EdgeCase[] = [
       "#r": "none",
       "#s": "none",
       "#t": "certain",
+      "#u": "none",
+      "#v": "none",
+      "#w": "none",
+      "#x": "certain",
     },
     "wesco.fr too: OK is a word people say, not an abbreviation"
   ),

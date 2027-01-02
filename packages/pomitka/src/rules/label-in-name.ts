@@ -201,9 +201,9 @@ const SHORT_CAPS = 3;
 const OKAY = /^ok$/iu;
 
 const SAYS_OKAY =
-  /(?:^|[^a-zа-я])(?:ok(?:ay|ey|ej|ей)?|o[.\s]{1,2}k)(?![a-zа-я])/u;
+  /(?:^|[^a-zа-яα-ω])(?:ok(?:ay|e[iyj]?|ей)?|o[.\s-]{1,2}k)(?![a-zа-яα-ω])/u;
 
-const ENDS_OKAY = /[a-z]O[Kk](?![A-Za-z])/u;
+const JOINS_OKAY = /(?:^|[^A-Za-z]|[a-z](?=O))[Oo][Kk](?![a-z])/u;
 
 const OKAY_SPELLED = /odnokl|oднokл|oklahoma/u;
 
@@ -787,7 +787,7 @@ const saysOkay = (name: string): boolean => {
   const text = clean(name).replace(/[оο]/gu, "o").replace(/[кκ]/gu, "k");
 
   return (
-    SAYS_OKAY.test(text) || OKAY_SPELLED.test(text) || ENDS_OKAY.test(name)
+    SAYS_OKAY.test(text) || OKAY_SPELLED.test(text) || JOINS_OKAY.test(name)
   );
 };
 
