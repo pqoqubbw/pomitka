@@ -33,7 +33,7 @@ import {
   insideClobbered,
 } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
-import { FIELD_TAGS } from "../core/keywords";
+import { FIELD_TAGS, HUMAN_TEXT } from "../core/keywords";
 import { indexed } from "../core/native";
 import { inPresentationalChildren } from "../core/presentational";
 import {
@@ -635,6 +635,29 @@ const firstTwoIn = (panel: Element, ctx: RuleContext): Element[] => {
   return found;
 };
 
+const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const hangsOver = (el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    if (LIFTED.has(getComputedStyle(at).position)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const holdsPlace = (panel: Element): boolean => {
+  const { float, position } = getComputedStyle(panel);
+
+  return (
+    float === "none" &&
+    position !== "sticky" &&
+    HUMAN_TEXT.test(panel.textContent ?? "") &&
+    !hangsOver(panel)
+  );
+};
+
 const inFadedPanel = (el: Element, ctx: RuleContext): boolean => {
   if (isClear(el)) {
     return false;
@@ -650,10 +673,10 @@ const inFadedPanel = (el: Element, ctx: RuleContext): boolean => {
     return panel !== null;
   }
 
-  return (
-    matchesOf(el, FILLED_IN) &&
-    firstTwoIn(panel, ctx).some((other) => other !== el)
-  );
+  return matchesOf(el, "a, button")
+    ? holdsPlace(panel)
+    : matchesOf(el, FILLED_IN) &&
+        firstTwoIn(panel, ctx).some((other) => other !== el);
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {

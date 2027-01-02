@@ -15,6 +15,19 @@ const SR_ONLY =
 
 const LABEL_IN_NAME: EdgeCase[] = [
   edge(
+    "trade signs in the visible words (kimboaustralia.com)",
+    '<a id="a" href="#s" aria-label="Shop Kimbo Espresso Machines">Kimbo™ Espresso Machines</a><a id="b" href="#t" aria-label="Kimbo® pods">Kimbo pods</a><a id="c" href="#u" aria-label="Kimbo pods">Kimbo℠ pods ©</a><a id="d" href="#v" aria-label="Kimbo™ pods">Kimbo™ capsules</a><a id="e" href="#w" aria-label="Open atm list">Kimbo™ list</a><h3><a id="f" href="#x" aria-labelledby="f g" style="text-transform:uppercase">Kimbo™ Rolling Sharpener</a></h3><span id="g">Sale</span>',
+    {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "certain",
+      "#e": "certain",
+      "#f": "none",
+    },
+    "nobody says the trade sign, so it may be missing on either side, other words may not"
+  ),
+  edge(
     "name joins the visible words",
     '<button id="a" aria-label="Login">Log in</button>',
     { "#a": "none" },
@@ -633,6 +646,20 @@ const NAME: EdgeCase[] = [
     '<div style="opacity:0;max-height:0;overflow:hidden"><p><input type="checkbox" id="a"><span>Gold</span></p><p><input type="checkbox" id="b"><span>Silver</span></p></div><div style="position:relative">Choose a file<div style="position:absolute;inset:0;opacity:0"><input type="file" id="c"></div></div>',
     { "#a": "certain", "#b": "certain", "#c": "review" },
     "a panel that fades in hides its text and controls together, while a lone clear field may lie over a visible one"
+  ),
+  edge(
+    "links in a section that waits at opacity 0 until it scrolls into view (popularlibros.com)",
+    '<style>section{opacity:0}.card{position:relative;width:148px;height:80px}.card a::after{content:"";position:absolute;inset:0}</style><section><div class="card">La Lista<a id="a" href="/la-lista"></a></div><button id="b" style="width:60px;height:30px;background:#fc0"></button></section><section style="position:absolute;top:0;left:0"><div class="card">La Lista<a id="c" href="/la-lista"></a></div></section><section style="float:left"><div class="card">La Lista<a id="d" href="/la-lista"></a></div></section><section><div class="card"><a id="e" href="/la-lista"></a></div></section><section><div class="card">La Lista<a id="f" href="/la-lista" style="opacity:0"></a></div></section><div style="position:fixed;bottom:0;right:0;pointer-events:none"><div style="position:relative;opacity:0">In your basket<button id="g" style="width:40px;height:40px"></button></div></div>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "review",
+      "#d": "review",
+      "#e": "review",
+      "#f": "review",
+      "#g": "review",
+    },
+    "bizneo.com and kinto.co.jp too: a section in the flow keeps its own place, so it covers no visible control, while a closed dialog (dille-kamille.de) lies over the page"
   ),
   edge(
     "checkbox at opacity 0 under a drawn box (skapiec.pl)",

@@ -227,9 +227,12 @@ const SCRIPT_REASON =
 const VALUE_REASON =
   "the words may be a value, a status or a badge, not the label";
 
+const TRADE_SIGNS = /[™®©℠]/gu;
+
 const clean = (text: string): string =>
   text
     .replace(INVISIBLE_CHARS, "")
+    .replace(TRADE_SIGNS, " ")
     .normalize("NFKD")
     .replace(MARKS, "")
     .toLowerCase()

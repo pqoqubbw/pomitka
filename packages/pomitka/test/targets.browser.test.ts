@@ -15,6 +15,9 @@ const DRAWER_LINKS = ["Alpha", "Beta"]
   )
   .join("");
 
+const dot = (verdict: string): string =>
+  `<a href="#" data-expect="target:${verdict}" style="display: block; width: 11px; height: 11px; background: #888"></a>`;
+
 const columnOf = (room: number, list: string): string => `
   <style>aside { width: 300px } aside a { display: block; height: 75px } .stuck { position: fixed; top: 50px }</style>
   <nav>${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="" ')}</nav>
@@ -327,8 +330,8 @@ describe("targets", () => {
     ],
   ])(
     "gives one answer at every slide to a dot under a carousel that %s",
-    async (_, strip, slides, dot, expects) => {
-      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button data-expect="${expects}" aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${dot}"></button></section>`;
+    async (_, strip, slides, shift, expects) => {
+      document.body.innerHTML = `<section style="width: 320px; margin: 40px 8px"><div id="strip" style="display: flex; box-sizing: border-box; overflow: auto; scrollbar-width: none; ${strip}">${slides}</div><button data-expect="${expects}" aria-label="Slide" style="display: block; width: 5px; height: 5px; border: 0; padding: 0; background: #000; ${shift}"></button></section>`;
 
       const backwards = /rtl|reverse/u.test(strip) ? -1 : 1;
 
@@ -837,6 +840,53 @@ describe("targets", () => {
       </style>
       <div class="card"><a class="box" href="/Alpha">Cards</a>${over}</div>
       <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "in a clear header that sticks over the banner (convertiblecenter.fr)",
+      `<div style="position: sticky; top: 0; z-index: 10"><nav style="position: relative; z-index: 10"><a href="/stock" style="display: block; width: 120px; height: 30px">In stock</a></nav></div>`,
+    ],
+    [
+      "that itself sticks over the banner",
+      `<a href="/stock" style="display: block; position: sticky; top: 0; z-index: 10; width: 120px; height: 30px">In stock</a>`,
+    ],
+  ])(
+    "gives one answer at every scroll to a small link with a large copy %s",
+    async (_, copy) => {
+      document.body.innerHTML = `
+        <style>body { margin: 0 }</style>
+        <div style="height: 40px">Free delivery</div>
+        ${copy}
+        <section style="position: relative; height: 300px; margin-top: -30px; background: #eee"></section>
+        <div style="height: 2000px"></div>
+        <footer><a href="/stock" style="display: block; width: 60px; height: 14px">In stock</a><a href="/about" data-expect="target:certain" style="display: block; width: 60px; height: 14px">About</a></footer>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      for (const top of [0, 20, 600, 2400, 0]) {
+        window.scrollTo({ behavior: "instant", top });
+        await engine.flushNow();
+
+        expect.soft(mismatches(engine, "aa")).toStrictEqual([]);
+      }
+    }
+  );
+
+  it("fails a row of unnamed slider dots that all go to #, and asks about a pair (coolutils.com)", async () => {
+    const row = `display: flex; gap: 8px; margin: 0 0 60px; padding: 0; list-style: none`;
+
+    document.body.innerHTML = `
+      <p><a href="#" style="display: block; width: 300px; height: 36px">Smart auto settings</a></p>
+      <div style="${row}">${dot("certain").repeat(4)}</div>
+      <ul style="${row}">${`<li>${dot("certain")}</li>`.repeat(4)}</ul>
+      <div style="${row}">${dot("review").repeat(2)}</div>
     `;
 
     engine = await audit("aa", [target]);

@@ -580,16 +580,17 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
 
   if (
     look.ink === then.ink &&
-    look.turning === then.turning &&
+    (then.turning || !look.turning) &&
     changedParts(look, then, PLACES).length === 0
   ) {
     const calm = home.led ? inMood(home, ctx) : home;
 
-    return calm && { ...calm, seen: tick() };
+    return calm && { ...calm, look, seen: tick() };
   }
 
   const led = ctx.led?.(sourcesOf(el, look, then), home.seen) ?? null;
-  const kept = led ?? now - home.turned < TRAIL_MS;
+  const kept =
+    led ?? ((home.led && then.turning) || now - home.turned < TRAIL_MS);
 
   const calm =
     kept && !slidOn(look, then, home.seen, ctx) && reacts(look, then, ctx)

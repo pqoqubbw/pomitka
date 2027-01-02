@@ -10,6 +10,7 @@ import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 import { replayed } from "./replayed";
+import { settle } from "./settle";
 
 const PHOTO =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e8e8e8'/%3E%3C/svg%3E";
@@ -287,7 +288,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("carries a blurred layer under the text into the copy, and leaves the text for review when the blur holds a photo, holds words, is wider than the copy carries or blurs the text itself", async () => {
+  it("carries a blurred layer under the text into the copy, and leaves the text for review when the blur holds words, is wider than the copy carries or blurs the text itself", async () => {
     const night = "overflow: hidden; background: rgb(17, 24, 39)";
     const dark = painted((paint) => {
       paint.fillStyle = "rgb(20, 20, 20)";
@@ -297,7 +298,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     document.body.innerHTML = `<section>
       ${card(`${glow("filter: blur(24px)")}${text("glow", WHITE, "")}`, night)}
       ${card(`${glow("filter: blur(24px)")}${text("faint", "rgb(90, 95, 105)", "contrast:certain")}`, night)}
-      ${card(`${glow("filter: blur(8px); background: none", `<img alt="" src="${dark}" style="${FILL}">`)}${text("photo", WHITE, "contrast:review")}`, night)}
+      ${card(`${glow("filter: blur(8px); background: none", `<img alt="" src="${dark}" style="${FILL}">`)}${text("photo", WHITE, "")}`, night)}
       ${card(`<div data-expect="contrast:review" style="position: absolute; left: 24px; top: 52px; color: rgb(255, 255, 255); font: 16px/24px sans-serif; filter: blur(8px)">Glow</div>${text("words", WHITE, "contrast:review")}`, night)}
       ${card(`${glow("filter: blur(200px)")}${text("wide", WHITE, "contrast:review")}`, night)}
       ${card(`${veil("linear-gradient(90deg, rgb(20, 20, 20), rgb(60, 60, 60))")}${text("blurred", WHITE, "contrast:review")}`, "filter: blur(1px)")}
@@ -355,7 +356,37 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("copies an absolute pseudo-element past a clip that does not hold it and one turned around its center, and leaves a corner turn, a shift and a see-through bar above for review", async () => {
+  it("asks about text over a fixed picture when the filter that darkens it brightens in an animation", async () => {
+    const snow = painted((paint) => {
+      paint.fillStyle = "rgb(250, 250, 250)";
+      paint.fillRect(0, 0, 440, 120);
+    });
+
+    document.body.innerHTML = `
+      <style>
+        body { background: rgb(10, 10, 10); }
+        @keyframes lit { to { filter: brightness(1); } }
+        .glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+        .glow div { position: absolute; inset: -60px; background: url("${snow}") 0 0 / cover fixed; filter: brightness(0.42); }
+        .lit div { animation: lit 60s linear infinite; }
+      </style>
+      <div class="glow"><div></div></div>
+      <p id="now" style="margin: 20px; color: ${WHITE}; font: 16px/24px sans-serif">Trending now</p>`;
+
+    const seen: string[] = [];
+
+    for (const moving of [false, true]) {
+      document.querySelector(".glow")?.classList.toggle("lit", moving);
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+      seen.push([...engine.issues.values()].map(({ tier }) => tier).join(","));
+      engine.stop();
+    }
+
+    expect(seen).toStrictEqual(["", "review"]);
+  });
+
+  it("copies an absolute pseudo-element past a clip that does not hold it and one turned around its center, shifted or not, and leaves a corner turn and a see-through bar above for review", async () => {
     const fails = `data-expect="contrast:certain" ${UNPLAYED}`;
     const asks = 'data-expect="contrast:review"';
     const top = "position: absolute; left: 208px; top: 20px; margin: 0";
@@ -375,7 +406,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       <div class="ps-slide"><div class="ps-clip"><div class="ps-fill"></div></div><p id="escape" class="ps-line" ${UNPLAYED}>Text on a fill that escapes</p></div>
       <div class="ps-band"><p id="bar" ${fails} style="${top}">24</p><p id="beside" ${UNPLAYED} style="${side}">Beside the bar</p></div>
       <div class="ps-band ps-hinge"><p id="hinge" ${asks} style="${top}">24</p></div>
-      <div class="ps-band ps-slid"><p id="slid" ${asks} style="${top}">24</p></div>
+      <div class="ps-band ps-slid"><p id="slid" ${UNPLAYED} style="${top}">24</p><p id="under" ${fails} style="${top}; left: 308px">24</p></div>
       <div class="ps-band ps-lid"><p id="lid" ${asks} style="${top}">24</p></div>
     </section>`;
 

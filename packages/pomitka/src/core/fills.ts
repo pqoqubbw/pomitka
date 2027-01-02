@@ -1425,13 +1425,17 @@ const liftOver = (host: Element, style: CSSStyleDeclaration): number | null => {
 
   if (
     !LINE_ALIGNED.has(style.display) ||
-    !RAISED.test(style.verticalAlign) ||
+    !(style.verticalAlign === "top" || RAISED.test(style.verticalAlign)) ||
     FLEX.test(display) ||
     GRID.test(display) ||
     writingMode !== "horizontal-tb" ||
     (lineHeight !== "normal" && leadingNumber(lineHeight) < size)
   ) {
     return null;
+  }
+
+  if (style.verticalAlign === "top") {
+    return 0;
   }
 
   const [, height] = sizeOfPseudo(style);
@@ -2144,9 +2148,28 @@ const dipOf = (host: Element, style: CSSStyleDeclaration): number =>
     ? leadingNumber(getComputedStyle(host).fontSize) * DESCENT
     : 0;
 
+const ROOMY = 1.2;
+
+const spareUnder = (host: Element, style: CSSStyleDeclaration): number => {
+  const { fontSize, lineHeight } = getComputedStyle(host);
+  const line = hasSuffix(lineHeight, "px") ? leadingNumber(lineHeight) : 0;
+
+  return style.verticalAlign === "top" &&
+    line >= leadingNumber(fontSize) * ROOMY
+    ? Math.max(
+        0,
+        line -
+          sizeOfPseudo(style)[1] -
+          Math.max(0, leadingNumber(style.marginTop))
+      )
+    : 0;
+};
+
 const sinkOf = (host: Element, style: CSSStyleDeclaration): number =>
   style.content === '""' && style.display === "inline-block"
-    ? dipOf(host, style) + Math.min(0, leadingNumber(style.marginBottom))
+    ? dipOf(host, style) +
+      spareUnder(host, style) +
+      Math.min(0, leadingNumber(style.marginBottom))
     : 0;
 
 const trailsLine = (
@@ -7874,6 +7897,7 @@ export type {
   View,
 };
 export {
+  offsetIn,
   cornersOf,
   clearOfCorner,
   topRims,

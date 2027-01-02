@@ -119,6 +119,38 @@ const times4 = (verdict: string): string[] =>
 
 const SHY = "background: rgb(20, 20, 20)";
 
+const SLOW_MS = 1200;
+
+const ECHO_MS = 1050;
+
+const stuckBand = (style: string): string =>
+  `<div style="${style}"><div style="position: sticky; top: 0; width: 300px; height: 100px; background: rgb(51, 51, 51)"></div></div>`;
+
+const stuckRow = (expected: string): string =>
+  `<div style="position: sticky; top: 0; width: 300px; overflow: hidden"><div style="width: 600px; height: 80px"><p ${expected} style="margin: 10px; color: rgb(51, 51, 51); font: 16px/24px Arial">New in</p></div></div>`;
+
+const darkenOnScroll = (more?: (bar: HTMLElement) => void): void => {
+  window.addEventListener(
+    "scroll",
+    () => {
+      for (const bar of document.querySelectorAll("header")) {
+        bar.style.setProperty("color", "rgb(34, 34, 34)");
+        more?.(bar);
+      }
+    },
+    { once: true }
+  );
+};
+
+const CLEAR_BAR = `
+  <div style="background: rgb(255, 255, 255)">
+    <header style="position: fixed; inset: 0 0 auto 0; z-index: 9; height: 60px; color: rgb(170, 170, 170)"><p id="nav" style="margin: 20px; font: 16px/20px Arial">Stock</p></header>
+    <div id="cart" style="display: none; position: fixed; inset: 0; z-index: 2; visibility: hidden; background: rgb(0, 0, 0, 0.5)"></div>
+    <div style="height: 1000px"></div>
+    <div style="height: 900px; background: rgb(34, 34, 34)"></div>
+    <div style="height: 3000px"></div>
+  </div>`;
+
 const wallIn = (overflow: string): string => `
   <style>
     @keyframes wall { from { transform: translateY(-1800px); } to { transform: translateY(-1790px); } }
@@ -730,5 +762,67 @@ describe("pinned layers and moving cards on real sites", () => {
       ["day:certain", "day:certain"],
       ["day:review", "day:review"],
     ]);
+  });
+
+  it("compares a card in a sticky row that never travels only with what stands at its height, when the page scrolls in the body and is too wide (lefoficial.com.br)", async () => {
+    document.body.innerHTML = `
+      <style>html, body { margin: 0; overflow: hidden auto; } body { background: rgb(255, 255, 255); }</style>
+      <div style="width: 2000px; height: 10px"></div>
+      ${stuckBand("padding: 20px")}
+      <div style="padding: 20px">${stuckRow("")}</div>
+      <div style="padding: 20px; margin-top: 20px">${stuckBand("height: 0")}${stuckRow('data-expect="contrast:review"')}</div>
+      <div style="height: 2000px"></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a bar again when a class on the body recolors it long after the scroll", async () => {
+    document.body.innerHTML = `
+      <style>.faint header { color: rgb(200, 200, 200) !important; }</style>
+      <header style="position: fixed; inset: 0 0 auto 0; height: 60px; color: rgb(85, 85, 85)"><p id="nav" style="margin: 20px; font: 16px/20px Arial">Stock</p></header>
+      <main style="height: 4000px; background: rgb(255, 255, 255)"></main>`;
+
+    darkenOnScroll();
+    engine = await audit("aa", [contrast]);
+
+    const seen = await verdictsAt(engine, [0, 500]);
+
+    await Promise.all(
+      [...document.querySelectorAll("main")].map(
+        async (page) => await page.animate([], ECHO_MS).finished
+      )
+    );
+
+    document.body.classList.add("faint");
+    seen.push(...(await verdictsAt(engine, [500])));
+    document.body.classList.remove("faint");
+
+    expect(seen).toStrictEqual(["", "", "nav:certain"]);
+  });
+
+  it("keeps the verdict of a clear bar after a slow transition that the scroll started has ended and when a cart drawer that stays hidden joins the page (convertiblecenter.fr)", async () => {
+    document.body.innerHTML = CLEAR_BAR;
+    engine = await audit("aa", [contrast]);
+
+    const seen = await verdictsAt(engine, [0]);
+    const slow: Animation[] = [];
+
+    darkenOnScroll((bar) => {
+      slow.push(bar.animate([{ top: "0px" }, { top: "0px" }], SLOW_MS));
+    });
+
+    seen.push(...(await verdictsAt(engine, [1050])));
+    await Promise.all(slow.map(async ({ finished }) => await finished));
+    seen.push(...(await verdictsAt(engine, [1050])));
+
+    document
+      .querySelector<HTMLElement>("#cart")
+      ?.style.setProperty("display", "block");
+
+    seen.push(...(await verdictsAt(engine, [1050])));
+
+    expect(seen).toStrictEqual(times4("nav:certain"));
   });
 });

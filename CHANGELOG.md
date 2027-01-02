@@ -516,6 +516,19 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Contrast no longer asks about text whose only shadow is the 1% one that old stylesheets use to switch on font smoothing.
 - A small link passes when a large link to the same page has a badge over its corner, such as "Save $6.75" on a product photo.
 - `label-in-name` reports a button that says only "OK" when its name lacks the word, such as `aria-label="dismiss cookie message"`. It took OK for an abbreviation and stayed silent.
+- Snow drawn on a canvas counts as snow when it has few or larger flakes, or when two flakes touch for a moment. On a phone, prnjavor.info asked about up to 128 texts while flakes passed over them, and now asks about 2.
+- A link or button without a name inside a section that waits at `opacity: 0` until it scrolls into view is now a failure. It used to switch between a question and a failure as you scrolled.
+- Slider dots that are all unnamed `#` links are now checked for size as separate targets, no longer as possible copies of each other.
+- Text over a page background made of fixed gradients sized `100% 100%` is now judged by the colors of those gradients. On tripozo.com this settles all 45 questions.
+- Contrast reads a photo behind a blur together with the part around the text that the blur mixes in. Text over a blurred photo used to be a question. On beatstorapon.com 198 questions became 5.
+- A picture fixed behind the page and darkened with `filter: brightness()` has a known lightest color, so white text over it can pass. The same text over a brighter filter stays a question.
+- A strip of tape or a ribbon drawn with `::before` or `::after` that is both shifted and turned no longer makes the text beside it a question.
+- Text beside an inline icon that hangs from the top of its line (`vertical-align: top`) is no longer asked about.
+- Labels in a slider that scrolls only sideways are compared with the arrow over it at their own height only.
+- On a page that scrolls inside `body` and is wider than the window, a text in a sticky block is compared only with what can reach it. lefoficial.com.br went from 90 questions to 7.
+- A header that a script restyles on scroll keeps the verdict from the top of the page when a slow transition ends and when a hidden cart drawer joins the page.
+- A small link in a clear sticky header gets the same answer at every scroll position when a large link to the same page exists.
+- `label-in-name` no longer fails a label with ™, ®, © or ℠ in uppercase text, such as "KIMBO™ ROLLING SHARPENER".
 
 ## 0.0.4 (2026-12-26)
 

@@ -20,6 +20,7 @@ import {
 } from "./cover";
 import { derived, flatSheet, sheetsFor } from "./css-rules";
 import type { FlatItem, FlatSheet } from "./css-rules";
+import { tokensOf } from "./depth";
 import { DOC } from "./doc";
 import { clippedAway, probeControl, tagOf } from "./dom";
 import {
@@ -52,6 +53,7 @@ import {
   haloBounds,
   outOfFlow,
   pseudoHalos,
+  offsetIn,
   pseudoBox,
   blinks,
   pulsesIn,
@@ -225,6 +227,7 @@ type Facts = {
   sampling: boolean;
   pictures: Picture[];
   even: number;
+  narrow: number;
   hazes: Bound[];
   blended: boolean;
   wide: boolean;
@@ -3633,7 +3636,28 @@ const tiltOf = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
   };
 };
 
-const UNMOVED = /^(?:none|matrix\([^()]+, 0, 0\))$/u;
+const LIFTED = /^(?:none|-?[\d.e-]+(?:px|%)(?: -?[\d.e-]+(?:px|%))?)$/u;
+
+const STILL_MATRIX = /^(?:none|matrix\([^()]+, 0, 0\))$/u;
+
+const foreStep = (style: CSSStyleDeclaration, box: DOMRect): Point | null => {
+  const list = MATRIX.exec(planeOf(style.transform))?.groups?.list ?? "";
+  const [x = 0, y = 0] = list.split(",").map(Number).slice(4);
+
+  if (
+    !LIFTED.test(style.translate) ||
+    (!STILL_MATRIX.test(style.transform) &&
+      (style.rotate !== "none" || style.scale !== "none"))
+  ) {
+    return null;
+  }
+
+  const [left = 0, top = 0] = tokensOf(style, "translate").map((part, at) =>
+    offsetIn(part, at === 0 ? box.width : box.height)
+  );
+
+  return { x: x + left, y: y + top };
+};
 
 const foreTilt = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
   const whole = wholeOf(style);
@@ -3643,8 +3667,7 @@ const foreTilt = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
 
   if (
     whole === null ||
-    style.translate !== "none" ||
-    !UNMOVED.test(style.transform) ||
+    foreStep(style, rect) === null ||
     !(Math.abs(x - rect.width / 2) <= TILT_SLACK) ||
     !(Math.abs(y - rect.height / 2) <= TILT_SLACK) ||
     Math.abs(whole[0] * whole[3] - whole[1] * whole[2]) < MIN_AREA
@@ -3662,6 +3685,13 @@ const foreTilt = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
     ],
     stretch: Math.sqrt(Math.max(a * a + b * b, c * c + d * d)),
   };
+};
+
+const steppedBox = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+  const box = pseudoBox(block, style);
+  const { x, y } = foreStep(style, box) ?? { x: 0, y: 0 };
+
+  return new DOMRect(box.x + x, box.y + y, box.width, box.height);
 };
 
 const EMPTY: ReadonlySet<string> = new Set(["none", "normal"]);
@@ -4983,7 +5013,7 @@ const veilIn = (
   const block = blockOf(el, "absolute");
   const box = slid(style)
     ? sweptPseudo(block, style, el)
-    : pseudoBox(block, style);
+    : steppedBox(block, style);
   const rect = flatRect(box, scene.frame, slipFor(scene, el));
 
   if (over && frostedOver(scene, el, style)) {
@@ -6029,6 +6059,44 @@ const wakeOf = ({ ctx, el }: Scene): (() => void) => {
   };
 };
 
+const spillFrom = (from: Element, scene: Scene): number => {
+  let spill = 0;
+
+  for (
+    let at: Element | null = from;
+    at !== null && !scene.inChain.has(at);
+    at = flatParentOf(at)
+  ) {
+    for (const radius of blursOf(styleAt(at).filter)) {
+      spill += radius * BLUR_REACH;
+    }
+  }
+
+  return spill;
+};
+
+type Reading = { narrow: number; reach: Box };
+
+const readingFor = (from: Element, box: Box, scene: Scene): Reading | null => {
+  const spill = scene.raw || scene.frame !== null ? 0 : spillFrom(from, scene);
+
+  if (spill === 0) {
+    return { narrow: 1, reach: scene.reach };
+  }
+
+  const wide = grown(scene.reach, Math.ceil(spill));
+  const width =
+    Math.min(wide.left + wide.width, box.left + box.width) -
+    Math.max(wide.left, box.left);
+  const height =
+    Math.min(wide.top + wide.height, box.top + box.height) -
+    Math.max(wide.top, box.top);
+
+  return width > 0 && height > 0 && width * height > MAX_WHOLE
+    ? null
+    : { narrow: 0, reach: wide };
+};
+
 const UNDERLAY =
   '<div style="position:absolute;left:0;top:0;right:0;bottom:0;visibility:visible;background:var(--w)"></div>';
 
@@ -6117,10 +6185,9 @@ const growsFlat = ({ el, fore, style }: Node): boolean =>
   radiiOf(style).length === 0 &&
   edgesOfBox(style).every((edge) => edge === 0);
 
-const shownIn = (
-  node: Node,
-  scene: Scene
-): Picture | Drawn | Whole | "blank" | "loading" | "sampling" | null => {
+type Shown = Picture | Drawn | Whole | "blank" | "loading" | "sampling" | null;
+
+const shownIn = (node: Node, scene: Scene, reach: Box): Shown => {
   const { el, rect, style } = node;
   const padded = SIDES.some(
     (side) => style.getPropertyValue(`padding-${side}`) !== "0px"
@@ -6142,25 +6209,15 @@ const shownIn = (
   }
 
   if (el instanceof HTMLCanvasElement) {
-    return framesIn(
-      el,
-      { box, reach: scene.reach, style },
-      scene.el,
-      wakeOf(scene)
-    );
+    return framesIn(el, { box, reach, style }, scene.el, wakeOf(scene));
   }
 
   if (el instanceof HTMLVideoElement) {
-    return reelIn(
-      el,
-      { box, reach: scene.reach, style },
-      scene.el,
-      wakeOf(scene)
-    );
+    return reelIn(el, { box, reach, style }, scene.el, wakeOf(scene));
   }
 
   return tagOf(el) === "img"
-    ? pictureIn(el, box, style, scene.reach, wakeOf(scene))
+    ? pictureIn(el, box, style, reach, wakeOf(scene))
     : null;
 };
 
@@ -6193,7 +6250,8 @@ const contentOf = (
   node: Node,
   scene: Scene,
   facts: Facts,
-  picture: Picture | null
+  picture: Picture | null,
+  { narrow, reach }: Reading
 ): string => {
   const { el, rect, style } = node;
   const vector = el.namespaceURI === SVG_NS ? vectorOf(node, scene) : null;
@@ -6216,9 +6274,10 @@ const contentOf = (
   const inside = innerOf(rect, style);
 
   facts.sheer ||= picture.open === true;
+  facts.narrow += narrow;
   facts.pictures.push(picture);
 
-  return `${picture.sheer ? "" : UNDERLAY}<div style="position:absolute;left:${picture.box.left + scene.reach.left - inside.x}px;top:${picture.box.top + scene.reach.top - inside.y}px;width:${picture.box.width}px;height:${picture.box.height}px;overflow:hidden"><div style="position:absolute;left:${picture.left - picture.box.left}px;top:${picture.top - picture.box.top}px;width:${picture.width}px;height:${picture.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div></div>`;
+  return `${picture.sheer ? "" : UNDERLAY}<div style="position:absolute;left:${picture.box.left + reach.left - inside.x}px;top:${picture.box.top + reach.top - inside.y}px;width:${picture.box.width}px;height:${picture.box.height}px;overflow:hidden"><div style="position:absolute;left:${picture.left - picture.box.left}px;top:${picture.top - picture.box.top}px;width:${picture.width}px;height:${picture.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div></div>`;
 };
 
 const smear = (
@@ -6293,7 +6352,10 @@ const mediaOf = (
   facts: Facts,
   decl: string[]
 ): string => {
-  const shown = shownIn(node, scene);
+  const own = { narrow: 1, reach: scene.reach };
+  const reading =
+    tagOf(node.el) === "img" ? readingFor(node.el, node.rect, scene) : own;
+  const shown = reading && shownIn(node, scene, reading.reach);
 
   rove(facts, roversOver(node.el, scene.el));
 
@@ -6328,7 +6390,7 @@ const mediaOf = (
     decl.push("overflow:hidden");
   }
 
-  return contentOf(node, scene, facts, picture);
+  return contentOf(node, scene, facts, picture, reading ?? own);
 };
 
 const POLL_MS = 250;
@@ -6361,7 +6423,10 @@ const lifterOf =
   (node: Node, scene: Scene, facts: Facts, drawn: DOMRect) =>
   (layer: Layer): Layer | null => {
     const { el, rect, style } = node;
-    const reach = scene.raw ? viewOf() : scene.reach;
+    const reading = scene.raw
+      ? { narrow: 1, reach: viewOf() }
+      : readingFor(el, drawn, scene);
+    const { narrow, reach } = reading ?? { narrow: 1, reach: scene.reach };
     const url = soleUrl(layer.image);
     const read = layer.attachment === "scroll" ? url : undefined;
 
@@ -6381,12 +6446,14 @@ const lifterOf =
       return { ...layer, image: `url("${vector.data}")` };
     }
 
-    const shown = backdropIn(
-      el,
-      layer,
-      { reach, rect, spread: drawn !== rect, style },
-      wakeOf(scene)
-    );
+    const shown =
+      reading &&
+      backdropIn(
+        el,
+        layer,
+        { reach, rect, spread: drawn !== rect, style },
+        wakeOf(scene)
+      );
 
     if (shown === "absent") {
       return { ...layer, image: "none" };
@@ -6416,6 +6483,7 @@ const lifterOf =
     }
 
     facts.unknown += 1;
+    facts.narrow += narrow;
     facts.sheer ||= shown.open === true;
     facts.pictures.push(shown);
 
@@ -6639,7 +6707,7 @@ const smudge = (
     );
 
     facts.blur =
-      facts.unknown - facts.even > known
+      facts.narrow > known
         ? Number.POSITIVE_INFINITY
         : Math.max(facts.blur, ...blurs.map((radius) => radius * stretch));
   }
@@ -7370,6 +7438,7 @@ const turnedPaint = (
     return UNKNOWN;
   }
 
+  facts.narrow += 1;
   facts.pictures.push(shown);
 
   return `<div style="position:absolute;left:${local.box.left - widthOf(node.style, "left")}px;top:${local.box.top - widthOf(node.style, "top")}px;width:${local.box.width}px;height:${local.box.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
@@ -7421,6 +7490,7 @@ const turnedRange = (
 
 const pictured = (shown: Picture, facts: Facts): string => {
   facts.unknown += 1;
+  facts.narrow += 1;
   facts.pictures.push(shown);
 
   return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
@@ -7574,11 +7644,32 @@ const thinned = (node: Node, scene: Scene, facts: Facts): string | null => {
     : null;
 };
 
+const dimmed = (node: Node, scene: Scene, facts: Facts): string | null => {
+  const tones = dimBound(node.el, node.style, scene.ctx);
+
+  return tones && hazed(node, { alpha: 1, tones }, scene, facts);
+};
+
+const murked = (
+  node: Node,
+  over: boolean,
+  scene: Scene,
+  facts: Facts
+): string | null => {
+  const haze = murkOf(scene, node.el, node.style, over);
+
+  return haze.tones === ANY_TONE ? null : hazed(node, haze, scene, facts);
+};
+
 const printed = (node: Node, scene: Scene, facts: Facts): string | null => {
   const { el, kids, style } = node;
 
-  if (!isShell(node, scene)) {
-    return null;
+  if (node.fore !== null) {
+    return murked(node, node.fore.over, scene, facts);
+  }
+
+  if (!isShell(node.group ? { ...node, veils: [] } : node, scene)) {
+    return dimmed(node, scene, facts);
   }
 
   const grains =
@@ -7728,6 +7819,61 @@ const squeezedBy = (filter: string): Bound | null => {
     : [
         [low, low, low],
         [high, high, high],
+      ];
+};
+
+const filterSteps = (
+  el: Element,
+  { filter: now }: CSSStyleDeclaration,
+  ctx: RuleContext
+): readonly string[] => [
+  now,
+  ...stirsOf(el, ctx).flatMap(({ effect }) =>
+    effect instanceof KeyframeEffect
+      ? effect
+          .getKeyframes()
+          .flatMap(({ composite, filter }) =>
+            filter === undefined
+              ? []
+              : [composite === "add" ? "none" : String(filter)]
+          )
+      : ["none"]
+  ),
+];
+
+const reachBy = (
+  pick: (...levels: number[]) => number,
+  tones: readonly (readonly number[])[]
+): readonly number[] =>
+  CHANNELS.map((at) => pick(...tones.map((tone) => tone[at] ?? 0)));
+
+const dimBound = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): Bound | null => {
+  if (
+    inertFilter(style.filter) ||
+    style.mixBlendMode !== "normal" ||
+    backdropOf(style) !== "none"
+  ) {
+    return null;
+  }
+
+  const found = filterSteps(el, style, ctx).map(squeezedBy);
+  const bounds = found.filter((bound) => bound !== null);
+
+  return bounds.length < found.length
+    ? null
+    : [
+        reachBy(
+          Math.min,
+          bounds.map(([low]) => low)
+        ),
+        reachBy(
+          Math.max,
+          bounds.map(([, high]) => high)
+        ),
       ];
 };
 
@@ -7900,7 +8046,7 @@ const drawnWhole = (
   holder: Node | null
 ): string => {
   const { el, rect, style } = node;
-  const known = facts.unknown - facts.even;
+  const known = facts.narrow;
   const hazes = facts.hazes.length;
   let at = origin;
   let open = "";
@@ -8544,6 +8690,60 @@ const wallpaperIn = (
   return true;
 };
 
+const dimHost = (
+  { ctx, scope }: Scene,
+  node: Element
+): { el: Element; tones: Bound } | null => {
+  const hosts = strayHosts(node, scope);
+  let found: { el: Element; tones: Bound } | null = null;
+
+  for (const el of hosts) {
+    const style = getComputedStyle(el);
+    const tones = dimBound(el, style, ctx);
+
+    if (tones !== null) {
+      found = { el, tones };
+    } else if (style.mixBlendMode !== "normal" || !inertFilter(style.filter)) {
+      found = null;
+    }
+  }
+
+  return found;
+};
+
+const dimmedIn = (heap: Heap, scene: Scene, node: Element): boolean => {
+  const dim = dimHost(scene, node);
+
+  if (dim === null) {
+    return false;
+  }
+
+  heap.hazes.push({ el: dim.el, haze: { alpha: 1, tones: dim.tones } });
+
+  return true;
+};
+
+const foredIn = (heap: Heap, scene: Scene, node: Element): boolean => {
+  const style = getComputedStyle(node);
+  const own =
+    node.namespaceURI === SVG_NS ||
+    !strayHosts(node, scene.scope).every(plainHost)
+      ? null
+      : boxTones(node, style);
+  const hazes = PSEUDOS.map((pseudo) => getComputedStyle(node, pseudo))
+    .filter(({ content }) => !EMPTY.has(content))
+    .map((skin) => murkOf(scene, node, skin, false));
+
+  if (own === null || hazes.some(({ tones }) => tones === ANY_TONE)) {
+    return false;
+  }
+
+  heap.tones.push(...own);
+  heap.hazes.push(...hazes.map((haze) => ({ el: node, haze })));
+
+  return true;
+};
+
 const harmlessIn =
   (dig: Dig, scene: Scene, el: Element, inner: boolean) =>
   (node: Element): boolean => {
@@ -8567,6 +8767,10 @@ const harmlessIn =
 
     const heap = heapFor(dig, el, node);
 
+    if (dimmedIn(heap, scene, node)) {
+      return true;
+    }
+
     if (tagOf(node) === "img") {
       return picturedIn(dig, heap, scene, node);
     }
@@ -8577,9 +8781,13 @@ const harmlessIn =
 
     const own = tonesIn(node, ctx);
 
-    heap.tones.push(...(own ?? []));
+    if (own === null) {
+      return foredIn(heap, scene, node);
+    }
 
-    return own !== null;
+    heap.tones.push(...own);
+
+    return true;
   };
 
 const underIn = (
@@ -8688,6 +8896,11 @@ const driftTones = (dig: Dig, scene: Scene, el: Element): boolean => {
       }
 
       const style = getComputedStyle(node);
+
+      if (dimmedIn(dig, scene, node)) {
+        continue;
+      }
+
       const own = paintsAny(node, style, ctx) ? tonesIn(node, ctx) : [];
 
       if (own === null) {
@@ -9399,6 +9612,7 @@ const newFacts = (): Facts => ({
   loading: false,
   masks: 0,
   mixed: false,
+  narrow: 0,
   pictures: [],
   roves: [],
   sampling: false,

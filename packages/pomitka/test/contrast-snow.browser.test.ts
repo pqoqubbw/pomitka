@@ -31,11 +31,32 @@ const flakes =
     }
   };
 
+const stars: Draw = (pen, now) => {
+  pen.fillStyle = "rgba(255, 255, 255, 0.8)";
+
+  for (const [x, y] of [
+    [20, 10],
+    [44, 20],
+    [120, 60],
+    [190, 30],
+    [240, 120],
+    [280, 100],
+  ] as const) {
+    pen.fillRect(x, (y + (now * 60) / 1000) % TALL, 22, 22);
+  }
+};
+
+const gust: Draw = (pen, now) => {
+  flakes(now > 900 && now < 1250 ? 70 : 5, 60)(pen, now);
+};
+
 const SCENES: Readonly<Record<string, { draw: Draw; expect: string }>> = {
   ball: { draw: flakes(70, 60), expect: "contrast:review" },
   dim: { draw: flakes(5, 60), expect: "contrast:certain" },
   falling: { draw: flakes(5, 60), expect: "" },
+  gust: { draw: gust, expect: "" },
   hanging: { draw: flakes(5, 0), expect: "contrast:review" },
+  stars: { draw: stars, expect: "" },
 };
 
 const PULSE = `<style>
@@ -58,6 +79,8 @@ describe("contrast under snow drawn on a canvas", () => {
       names.map((name) => [name, SCENES[name]?.draw ?? flakes(5, 60)])
     );
 
+    const start = Number(document.timeline.currentTime);
+
     const paint = (now: number): void => {
       for (const [name, draw] of draws) {
         const pen = document
@@ -66,14 +89,14 @@ describe("contrast under snow drawn on a canvas", () => {
 
         if (pen) {
           pen.clearRect(0, 0, WIDE, TALL);
-          draw(pen, now);
+          draw(pen, now - start);
         }
       }
 
       frame = requestAnimationFrame(paint);
     };
 
-    paint(0);
+    paint(Number(document.timeline.currentTime));
 
     return draws;
   };

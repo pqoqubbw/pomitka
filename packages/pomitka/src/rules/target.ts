@@ -1243,6 +1243,27 @@ const nameOf = (el: Element): string => {
   return own.unsure ? "" : own.name.trim().toLowerCase();
 };
 
+const ROW_LINKS = 3;
+
+const inBlankRow = (el: Element): boolean => {
+  const own = parentOf(el);
+  const row = own?.childElementCount === 1 ? parentOf(own) : own;
+
+  return (
+    row !== null &&
+    row.childElementCount >= ROW_LINKS &&
+    [...row.children].every((item) => {
+      const link = item.childElementCount === 1 ? item.children[0] : item;
+
+      return (
+        link !== undefined &&
+        hrefOf(link) === PLACEHOLDER &&
+        nameOf(link) === ""
+      );
+    })
+  );
+};
+
 const sameDestination = (t: Entry, other: Entry): boolean => {
   const href = hrefOf(t.el);
 
@@ -1256,7 +1277,7 @@ const sameDestination = (t: Entry, other: Entry): boolean => {
 
   const names = [nameOf(t.el), nameOf(other.el)];
 
-  return names.includes("") || names[0] === names[1];
+  return names.includes("") ? !inBlankRow(t.el) : names[0] === names[1];
 };
 
 const POINTED = new WeakMap<Element, boolean>();
@@ -2942,6 +2963,10 @@ const equivalentTo = (
   const own = accessibleName(t.el);
   const name = own.unsure ? "" : own.name.toLowerCase();
 
+  if (name === "" && href === PLACEHOLDER && inBlankRow(t.el)) {
+    return null;
+  }
+
   const linked = twins?.find(
     (other) =>
       apart(t, other) &&
@@ -3352,10 +3377,6 @@ const besideLarger = (t: Entry, limit: number): string | null => {
   }
 
   for (const other of parent.children) {
-    if (other === t.el) {
-      continue;
-    }
-
     if (popup && other.matches(TWIN_TARGETS) && touching(t, other, limit)) {
       return TWIN_REASON;
     }
