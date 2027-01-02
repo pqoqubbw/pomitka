@@ -131,11 +131,19 @@ pomitka can't judge some elements until the page is ready. It checks them again 
 
 - A picture under the text hasn't loaded. The text is review, or has no finding yet, until the picture arrives.
 - Text in almost the color of its background hasn't scrolled into view. It is review until it has been on screen for 1.5 seconds, because pages often load a picture once such a section scrolls into view. Text in exactly the color of the plain fill it lies on stays review, because pages also hide words this way on purpose.
-- A layer dims the page or fills the whole window, such as the backdrop of a dialog, a cookie banner or a frame. Text, icons, placeholders and small targets behind it are checked after it closes. In `check` nobody closes it, so see [Pages with a cookie banner](/docs/check-and-verify#pages-with-a-cookie-banner).
+- An opaque layer fills the whole window, such as a full-screen menu or a welcome screen. Text, icons, placeholders and small targets behind it are checked after it closes. In `check` nobody closes it, so see [Pages with a cookie banner](/docs/check-and-verify#pages-with-a-cookie-banner).
+
+## The page behind an open dialog
+
+The backdrop of a dialog, a cookie banner or a menu changes no finding of the page. pomitka judges the page behind a layer that dims or blurs it as if the layer were closed. A layer counts as a backdrop when it holds a dialog, or when it catches the clicks meant for the links and controls behind it.
+
+The exception is content the dialog makes `inert` or `aria-hidden`. Screen readers can't reach it, so text there isn't checked until the dialog closes, and controls that Tab can still reach there get one `hidden-focus` question.
+
+A tint that blocks no control may be part of the page, like the shade over a hero photo. Text behind it gets one question.
 
 ## One finding for many elements
 
-When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that dims, blurs or covers the page, a block under a blur, a list or code block that fades at its edge, a card that looks disabled, a long section the browser has not laid out yet, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
+When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that hides the page or tints it without blocking a control, a block under a blur, a list or code block that fades at its edge, a card that looks disabled, a long section the browser has not laid out yet, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
 
 ## Settings and tiers
 

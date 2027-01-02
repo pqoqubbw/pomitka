@@ -4,6 +4,7 @@ import { DOC } from "./doc";
 import { TOP_LAYER, tagOf } from "./dom";
 import { boxParentOf, flatParentOf, matchesOf, slotOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
+import { styleAt } from "./held-page";
 import { CONTAINED } from "./holds";
 
 type Rank = {
@@ -208,9 +209,9 @@ const stepOf = (at: Element): Step =>
       return BOXLESS;
     }
 
-    const step = stepFrom(getComputedStyle(at), isItem(at), flowsInline(at));
+    const step = stepFrom(styleAt(at), isItem(at), flowsInline(at));
 
-    if (OUT.has(getComputedStyle(at).position) && matchesOf(at, TOP_LAYER)) {
+    if (OUT.has(styleAt(at).position) && matchesOf(at, TOP_LAYER)) {
       return { ...step, stacks: true, top: true };
     }
 
@@ -313,7 +314,7 @@ const readRank = (
 
   return {
     last: edge,
-    layer: own(node, fore?.style ?? getComputedStyle(node), text),
+    layer: own(node, fore?.style ?? styleAt(node), text),
     node,
     order,
     z: 0,

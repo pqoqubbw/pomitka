@@ -96,6 +96,7 @@ import type { Snap, Tiles } from "./frames";
 import { rootsBackdrop, sheeted, underRoot } from "./glass";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
+import { styleAt } from "./held-page";
 import { gradientHull, opaqueGradient, stripeAcross } from "./hull";
 import { initialOf } from "./initial";
 import { inkRects, inksMeet, lettersMeet } from "./ink";
@@ -1806,7 +1807,7 @@ const slipOf = (chain: readonly Element[]): Point => {
       slip.x += spare(el.scrollLeft);
       slip.y += spare(el.scrollTop);
 
-      if (pinsAt(getComputedStyle(el))) {
+      if (pinsAt(styleAt(el))) {
         return slip;
       }
     }
@@ -1902,7 +1903,7 @@ const lifted = (scene: Pick<Scene, "pin">, el: Element): boolean => {
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     if (
       at === scene.pin ||
-      (getComputedStyle(at).position === "fixed" && viewFixed(at))
+      (styleAt(at).position === "fixed" && viewFixed(at))
     ) {
       return false;
     }
@@ -3968,7 +3969,7 @@ const copied = (
   repeatable(node, style, scene);
 
 const rests = ({ pin }: Scene): boolean =>
-  pin !== null && getComputedStyle(pin).position === "fixed" && viewFixed(pin);
+  pin !== null && styleAt(pin).position === "fixed" && viewFixed(pin);
 
 const papered = (
   node: Node,
@@ -4042,7 +4043,7 @@ const floorIn = (chain: readonly Element[], area: DOMRect): Element | null => {
   let floor: Element | null = null;
 
   for (const el of chain) {
-    const style = getComputedStyle(el);
+    const style = styleAt(el);
 
     if (
       (grouped(style) && !casts(style)) ||
@@ -4129,7 +4130,7 @@ const flatlyUnder = (scene: Scene, el: Element): DOMRect | null => {
     at !== null && !scene.inChain.has(at);
     at = flatParentOf(at)
   ) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (pinsAt(style) || tilted(style) || !inertFilter(style.filter)) {
       return null;
@@ -5297,7 +5298,7 @@ const heldToView = (scene: Scene, el: Element): boolean => {
     at && !scene.inChain.has(at);
     at = flatParentOf(at)
   ) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (style.position === "fixed") {
       return viewFixed(at) && !raised(at) && !scrolls(at, style);
@@ -8777,7 +8778,7 @@ const settledIn = (el: Element): boolean => {
     at && at !== DOC.documentElement(document);
     at = flatParentOf(at)
   ) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (
       style.position === "fixed" ||
@@ -8801,7 +8802,7 @@ const downOf = (scene: Scene): { bottom: number; top: number } | null => {
     at && at !== DOC.documentElement(document);
     at = flatParentOf(at)
   ) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (style.position === "fixed" || style.position === "sticky") {
       return null;
@@ -9918,7 +9919,7 @@ const scopeOf = (chain: readonly Element[]): number => {
   for (let at = chain.length - 1; at > 0; at -= 1) {
     const el = chain[at];
 
-    if (el !== undefined && drifts(el, getComputedStyle(el))) {
+    if (el !== undefined && drifts(el, styleAt(el))) {
       return at;
     }
   }
@@ -10098,7 +10099,7 @@ const steadyBy = (
       : parent;
   const from = holder === null ? -1 : chain.indexOf(holder);
   const to = chain.indexOf(scope);
-  const scoped = getComputedStyle(scope);
+  const scoped = styleAt(scope);
 
   return (
     parent !== null &&
@@ -10374,7 +10375,7 @@ const climbed = (
     at.parentElement !== null &&
     at.parentElement !== shell
   ) {
-    const { position } = getComputedStyle(at);
+    const { position } = styleAt(at);
 
     if (position === "fixed") {
       return null;
@@ -10404,7 +10405,7 @@ const climbed = (
 };
 
 const lastBar = (scene: Scene): Element | null => {
-  const bar = scene.chain.find((el) => pinsAt(getComputedStyle(el)));
+  const bar = scene.chain.find((el) => pinsAt(styleAt(el)));
 
   return bar !== undefined && restsLast(scene, bar) ? bar : null;
 };
@@ -10944,7 +10945,7 @@ const pinsWith = (scene: Scene, layer: Element): boolean => {
       return true;
     }
 
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (pinsAt(style) && !(held && style.position === "fixed")) {
       return false;
@@ -10971,7 +10972,7 @@ const roomAbove = (scene: Scene, layer: Element): number | null => {
     at && !portal(at);
     at = flatParentOf(at)
   ) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
     const { overflowX, overflowY, position } = style;
 
     if (
@@ -11283,7 +11284,7 @@ const pinOf = (
     return null;
   }
 
-  const style = getComputedStyle(el);
+  const style = styleAt(el);
 
   if (
     !(

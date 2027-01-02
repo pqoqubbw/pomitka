@@ -5,6 +5,7 @@ import { cssIndexOf, keyframesIn } from "./css-index";
 import type { Keyframes } from "./css-index";
 import { DOC } from "./doc";
 import { parentOf } from "./el";
+import { styleAt } from "./held-page";
 import { PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { argsOfList, cycled } from "./layers";
 import { indexed, times } from "./native";
@@ -427,7 +428,7 @@ const flowsIn = (el: Element, source: Element): boolean => {
   let node: Element | null = el;
 
   while (node !== null && node !== source) {
-    if (pinsAt(getComputedStyle(node))) {
+    if (pinsAt(styleAt(node))) {
       return false;
     }
 

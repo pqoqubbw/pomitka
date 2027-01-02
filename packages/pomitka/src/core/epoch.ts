@@ -51,6 +51,22 @@ const epochMemo = <T>(key: string, create: () => T): T => {
   return value;
 };
 
+let lane = "";
+
+const laneNow = (): string => lane;
+
+const inLane = <T>(name: string, run: () => T): T => {
+  const before = lane;
+
+  lane = name;
+
+  try {
+    return run();
+  } finally {
+    lane = before;
+  }
+};
+
 const indexIn = <V>(key: string, owner: object, build: () => V): V => {
   const map = epochMemo(key, () => new Map<object, V>());
   const known = map.get(owner);
@@ -66,7 +82,7 @@ const indexIn = <V>(key: string, owner: object, build: () => V): V => {
   return value;
 };
 
-const sliceIn = <V>(key: string, owner: object, build: () => V): V => {
+const sliceIn = <V>(name: string, owner: object, build: () => V): V => {
   if (!inEpoch()) {
     return build();
   }
@@ -77,6 +93,7 @@ const sliceIn = <V>(key: string, owner: object, build: () => V): V => {
     });
   }
 
+  const key = lane + name;
   const map = state.slice.get(key) ?? new Map<object, unknown>();
 
   state.slice.set(key, map);
@@ -96,6 +113,8 @@ const sliceIn = <V>(key: string, owner: object, build: () => V): V => {
 
 export {
   dropEpoch,
+  inLane,
+  laneNow,
   epochMemo,
   holdEpoch,
   inEpoch,

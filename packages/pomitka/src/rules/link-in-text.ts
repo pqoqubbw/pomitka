@@ -10,7 +10,7 @@ import {
   WHITE,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered, paintedPseudos } from "../core/cover";
+import { besideVeils, mightBeCovered, paintedPseudos } from "../core/cover";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -821,11 +821,14 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const checkBare = (el: Element, ctx: RuleContext): Finding | null => {
   const found = scan(el, ctx);
 
   return found === null || isUnexposed(el) || shutFor(el, ctx) ? null : found;
 };
+
+const check = (el: Element, ctx: RuleContext): Finding | null =>
+  besideVeils(el, ctx, () => checkBare(el, ctx));
 
 const headline = (issue: Issue): string =>
   `link marked by color alone, ${issue.data?.ratio}`;

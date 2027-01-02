@@ -7,7 +7,7 @@ import {
   hexOf,
 } from "../core/color";
 import type { ParsedColor } from "../core/color";
-import { veiled } from "../core/cover";
+import { besideVeils, veiled } from "../core/cover";
 import {
   isDisabled,
   isInvisible,
@@ -432,7 +432,7 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   return finding && marked(el, finding, { style, words: textRect }, ctx);
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null =>
+const checkBare = (el: Element, ctx: RuleContext): Finding | null =>
   !applies(el) || barelyThere(el) || veiled(el, ctx)
     ? null
     : throughFaint(
@@ -444,6 +444,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null =>
         },
         ctx
       );
+
+const check = (el: Element, ctx: RuleContext): Finding | null =>
+  besideVeils(el, ctx, () => checkBare(el, ctx));
 
 const confirm = (): string => MATCHED_REASON;
 

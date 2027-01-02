@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { target } from "../src/rules/target";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
 
 const DOTS = ["Pink", "Navy"]
   .map(
@@ -43,27 +44,27 @@ describe("small targets behind a scrim", () => {
       `<style>.scrim::before { content: ""; ${SCRIM} }</style><div class="scrim"></div>`,
     ],
   ])(
-    "waits for the page behind a consent scrim painted by %s (oefb.at)",
+    "fails small buttons behind a consent scrim painted by %s, open and closed (oefb.at)",
     async (_name, scrim) => {
       document.body.innerHTML = `${PAGE}${scrim}<div role="dialog" aria-label="Cookies" class="ask" style="position: fixed; top: 200px; left: 40px; display: flex; gap: 2px; background: #fff">${DOTS}</div>`;
       expectAll(".ask", "target:certain");
+      expectAll(".dots", "target:certain");
       engine = await audit("aa", [target]);
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
 
       document.querySelector(".scrim")?.remove();
-      expectAll(".dots", "target:certain");
+      await settle(engine);
 
-      await expect
-        .poll(() => (engine === null ? null : mismatches(engine, "aa")))
-        .toStrictEqual([]);
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
 
-  it("waits for the page behind a consent dialog that lists hundreds of vendors, as on bazos.cz", async () => {
+  it("fails small buttons behind a consent dialog that lists hundreds of vendors, as on bazos.cz", async () => {
     const vendors = "<li><label>Vendor <input type='checkbox'></label></li>";
 
     document.body.innerHTML = `${PAGE}<div style="position: fixed; inset: 0; z-index: 9; overflow: auto"><div style="${SCRIM}; z-index: -1"></div><div role="dialog" aria-label="Cookies" style="background: #fff"><p>We ask for your consent</p><ul hidden>${vendors.repeat(VENDORS)}</ul></div></div>`;
+    expectAll(".dots", "target:certain");
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -81,8 +82,8 @@ describe("small targets behind a scrim", () => {
       `<div inert><div style="${SCRIM}"></div></div>`,
     ],
     [
-      "asks about small buttons in the hole of a shade",
-      "review",
+      "fails small buttons in the hole of a shade",
+      "certain",
       `<div style="${SCRIM}; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 30px, 0 100px, 200px 100px, 200px 30px, 0 30px)"></div>`,
     ],
   ])("%s", async (_name, verdict, shade) => {
@@ -160,16 +161,17 @@ describe("small targets behind a scrim", () => {
       "in an app shell with soft corners",
       `<main style="position: fixed; inset: 0; overflow: hidden; border-radius: 12px; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></main>`,
     ],
-  ])("waits behind a shade %s", async (_name, shade) => {
+  ])("fails small buttons behind a shade %s", async (_name, shade) => {
     document.body.innerHTML = `${PAGE}${shade}`;
-
+    expectAll(".dots", "target:certain");
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("waits behind a shade inside a wrapper that lets clicks through", async () => {
+  it("fails small buttons behind a shade inside a wrapper that lets clicks through", async () => {
     document.body.innerHTML = `${PAGE}<div style="position: fixed; inset: 0; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></div>`;
+    expectAll(".dots", "target:certain");
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, HOME, mismatches } from "./helpers";
 import { settle } from "./settle";
 
 const FAR = "polygon(200px 4000px, 300px 4000px, 320px 4010px, 180px 4010px)";
@@ -11,6 +11,7 @@ const NEAR = "polygon(0px 0px, 100% 0px, 100% 100%, 1px 100%)";
 
 const page = (clip: string, wrap: string, veil: string): string => `
   <main style="height: 3000px; background: #fff">
+    ${HOME}
     <p style="margin: 0; padding: 20px; font: 16px/24px Arial; color: #595959" data-expect="">Installation</p>
     <div style="${wrap}"><div id="shape" data-expect="${veil}" style="position: fixed; inset: 0; z-index: 9; background: #ff6347; opacity: 0.5; clip-path: ${clip}"></div></div>
   </main>`;
@@ -49,8 +50,8 @@ describe("text under a fixed layer that a clip path cuts", () => {
       name: "passes it inside a size container too (webawesome.com)",
     },
     {
-      html: page(NEAR, "", "contrast:review"),
-      name: "asks once about a shape that covers the screen",
+      html: page(NEAR, "", ""),
+      name: "changes nothing under a see-through shape that covers the screen",
     },
     {
       html: chat(CORNER, "contrast:certain"),
@@ -72,14 +73,18 @@ describe("text under a fixed layer that a clip path cuts", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("asks once the shape opens over the screen", async () => {
-    document.body.innerHTML = page(FAR, "", "contrast:review");
+  it("asks once an opaque shape opens over the screen", async () => {
+    document.body.innerHTML = page(FAR, "", "contrast:review").replace(
+      "opacity: 0.5; ",
+      ""
+    );
+
     engine = await audit("aa", [contrast]);
     await settle(engine);
 
     document
       .querySelector<HTMLElement>("#shape")
-      ?.style.setProperty("clip-path", NEAR);
+      ?.style.setProperty("clip-path", "none");
 
     await expect
       .poll(() => (engine === null ? null : mismatches(engine, "aa")), {

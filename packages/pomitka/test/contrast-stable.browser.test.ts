@@ -11,7 +11,7 @@ import { nonTextContrast } from "../src/rules/non-text-contrast";
 import { placeholderContrast } from "../src/rules/placeholder";
 import { target as targetSize } from "../src/rules/target";
 import type { Engine } from "../src/watch/engine";
-import { audit, REPLAYS } from "./helpers";
+import { audit, HOME, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const TEXT = "margin:0;font:16px/24px sans-serif;background:#fff;";
@@ -67,6 +67,13 @@ const snapshot = (engine: Engine): string[] =>
 const SCROLL_TIMELINES = CSS.supports("animation-timeline: scroll()");
 
 const SURE = "gray:contrast:certain:";
+
+const JUDGED = [
+  "gray:contrast:certain:",
+  "link:target:certain:",
+  "next:target:certain:",
+  "pale:contrast:certain:",
+];
 
 const ASKED = `gray:contrast:review:${COVERED_REASON}`;
 
@@ -172,8 +179,8 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
-  it("skips text under a OneTrust dimmer and judges it once the dimmer goes", async () => {
-    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Pricing for every team</p><div id="onetrust-consent-sdk"><div id="filter" class="onetrust-pc-dark-filter ot-fade-in" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:2147483645"></div><div id="onetrust-banner-sdk" style="position:fixed;top:90px;left:14px;width:650px;padding:20px;background:rgb(36,34,62);z-index:2147483645"><h2 id="title" style="margin:0;font:16px/24px sans-serif;color:#fff">Your privacy is important to us</h2></div></div>`;
+  it("judges text under a OneTrust dimmer as if the dimmer were gone", async () => {
+    document.body.innerHTML = `${HOME}<p id="dimmed" style="${TEXT}color:#999">Pricing for every team</p><div id="onetrust-consent-sdk"><div id="filter" class="onetrust-pc-dark-filter ot-fade-in" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:2147483645"></div><div id="onetrust-banner-sdk" style="position:fixed;top:90px;left:14px;width:650px;padding:20px;background:rgb(36,34,62);z-index:2147483645"><h2 id="title" style="margin:0;font:16px/24px sans-serif;color:#fff">Your privacy is important to us</h2></div></div>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -185,13 +192,12 @@ describe("contrast decided without the viewport", () => {
     document.querySelector("#filter")?.remove();
     await settle(engine);
 
-    expect([open, snapshot(engine)]).toStrictEqual([
-      [`filter:contrast:review:${VEIL_REASON}`],
-      ["dimmed:contrast:certain:"],
-    ]);
+    expect([open, snapshot(engine)]).toStrictEqual(
+      Array.from({ length: 2 }, () => ["dimmed:contrast:certain:"])
+    );
   });
 
-  it("skips text under a popup that locks the page with a fixed root (yespo.io)", async () => {
+  it("judges text under a popup that locks the page with a fixed root as if it were closed (yespo.io)", async () => {
     document.body.innerHTML = `<style>html { position: fixed; width: 100%; overflow: hidden scroll }</style><p id="dimmed" style="${TEXT}color:#999">Coming soon</p><div id="popup" role="dialog" style="position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.7)"></div>`;
 
     const engine = await audit("aa", [contrast]);
@@ -204,14 +210,13 @@ describe("contrast decided without the viewport", () => {
     document.querySelector("#popup")?.remove();
     await settle(engine);
 
-    expect([open, snapshot(engine)]).toStrictEqual([
-      [`popup:contrast:review:${VEIL_REASON}`],
-      ["dimmed:contrast:certain:"],
-    ]);
+    expect([open, snapshot(engine)]).toStrictEqual(
+      Array.from({ length: 2 }, () => ["dimmed:contrast:certain:"])
+    );
   });
 
-  it("skips text under an Axeptio banner that dims the page with a gradient (gladia.io)", async () => {
-    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Speech to text for every team</p><div id="axeptio" style="position:relative;z-index:9999"></div>`;
+  it("judges text under an Axeptio banner that dims the page with a gradient (gladia.io)", async () => {
+    document.body.innerHTML = `${HOME}<p id="dimmed" style="${TEXT}color:#999">Speech to text for every team</p><div id="axeptio" style="position:relative;z-index:9999"></div>`;
 
     const shadow = document
       .querySelector("#axeptio")
@@ -228,16 +233,14 @@ describe("contrast decided without the viewport", () => {
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `overlay:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual(["dimmed:contrast:certain:"]);
   });
 
   it.each([
-    ["skips text under a consent layer whose gradient ends opaque", 0.9, true],
-    ["checks text over a pinned gradient that starts clear", 0.1, false],
-  ])("%s (superexpress.es)", async (_, alpha, dims) => {
-    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Speech to text for every team</p><div id="consent" style="position:fixed;inset:0;z-index:9;background:linear-gradient(rgb(44 189 175/${alpha}) 25%,rgb(44 189 175))"></div>`;
+    ["under a consent layer whose gradient ends opaque", 0.9],
+    ["under a pinned gradient that starts clear", 0.1],
+  ])("judges text %s (superexpress.es)", async (_, alpha) => {
+    document.body.innerHTML = `${HOME}<p id="dimmed" style="${TEXT}color:#999">Speech to text for every team</p><div id="consent" style="position:fixed;inset:0;z-index:9;background:linear-gradient(rgb(44 189 175/${alpha}) 25%,rgb(44 189 175))"></div>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -245,7 +248,7 @@ describe("contrast decided without the viewport", () => {
     await settle(engine);
 
     expect(snapshot(engine).map((line) => line.split(":")[0])).toStrictEqual([
-      dims ? "consent" : "dimmed",
+      "dimmed",
     ]);
   });
 
@@ -299,17 +302,15 @@ describe("contrast decided without the viewport", () => {
         "background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) 0 0/100% 100%",
       ],
       ["a content box without padding", "background:rgb(0 0 0/.5) content-box"],
-    ])("keeps the page dimmed with %s", async (__, style) => {
-      document.body.innerHTML = `<p id="faint" style="${TEXT}color:#737373">Latest topics</p>${layer(style)}`;
+    ])("judges the page as if it weren't dimmed with %s", async (__, style) => {
+      document.body.innerHTML = `${HOME}<p id="faint" style="${TEXT}color:#999">Latest topics</p>${layer(style)}`;
 
       const engine = await audit("aa", [contrast]);
 
       engines.push(engine);
       await settle(engine);
 
-      expect(snapshot(engine)).toStrictEqual([
-        `layer:contrast:review:${VEIL_REASON}`,
-      ]);
+      expect(snapshot(engine)).toStrictEqual(["faint:contrast:certain:"]);
     });
 
     it.each([
@@ -365,17 +366,15 @@ describe("contrast decided without the viewport", () => {
     expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
   });
 
-  it("names the layer as the cause when it blurs itself and the page (lenouvelliste.ch)", async () => {
-    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">The media group</p><div id="layer" style="position:fixed;inset:0;z-index:9;background:rgba(207,207,207,.5);filter:blur(5px);backdrop-filter:blur(5px)"></div>`;
+  it("judges text under a layer that blurs itself and the page (lenouvelliste.ch)", async () => {
+    document.body.innerHTML = `${HOME}<p id="dimmed" style="${TEXT}color:#999">The media group</p><div id="layer" style="position:fixed;inset:0;z-index:9;background:rgba(207,207,207,.5);filter:blur(5px);backdrop-filter:blur(5px)"></div>`;
 
     const engine = await audit("aa", [contrast]);
 
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `layer:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual(["dimmed:contrast:certain:"]);
   });
 
   it("skips text under an iubenda banner that dims the page with a pseudo-element and judges it once the banner goes", async () => {
@@ -492,8 +491,8 @@ describe("contrast decided without the viewport", () => {
     expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
   });
 
-  it("checks the page while a closed drawer waits beside the screen (myshell.ai)", async () => {
-    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Portrait maker</p><div id="drawer" style="position:fixed;top:0;bottom:0;left:-100vw;width:100vw;z-index:90"><div style="position:absolute;inset:0;background:rgba(250,249,248,.5)"></div></div>`;
+  it("gives the page one answer while a drawer waits beside the screen and once it opens (myshell.ai)", async () => {
+    document.body.innerHTML = `${HOME}<p id="faint" style="${TEXT}color:#999">Portrait maker</p><div id="drawer" style="position:fixed;top:0;bottom:0;left:-100vw;width:100vw;z-index:90"><div style="position:absolute;inset:0;background:rgba(250,249,248,.5)"></div></div>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -508,10 +507,9 @@ describe("contrast decided without the viewport", () => {
 
     await settle(engine);
 
-    expect([closed, snapshot(engine)]).toStrictEqual([
-      ["faint:contrast:certain:"],
-      [`drawer:contrast:review:${VEIL_REASON}`],
-    ]);
+    expect([closed, snapshot(engine)]).toStrictEqual(
+      Array.from({ length: 2 }, () => ["faint:contrast:certain:"])
+    );
   });
 
   it.each([
@@ -544,9 +542,9 @@ describe("contrast decided without the viewport", () => {
     ["absolute", 200],
     ["fixed", 200],
   ])(
-    "keeps the page dimmed by an %s backdrop in a dialog scrolled to %i",
+    "judges the page behind an %s backdrop in a dialog scrolled to %i",
     async (position, top) => {
-      document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><div id="dialog" style="position:fixed;inset:0;overflow-y:auto"><div style="position:${position};inset:0;background:rgba(0,0,0,.5)"></div><div style="position:relative;margin:80px auto;width:300px;height:3000px;background:#fff"></div></div>`;
+      document.body.innerHTML = `${HOME}<p id="faint" style="${TEXT}color:#999">Page text</p><div id="dialog" style="position:fixed;inset:0;overflow-y:auto"><div style="position:${position};inset:0;background:rgba(0,0,0,.5)"></div><div style="position:relative;margin:80px auto;width:300px;height:3000px;background:#fff"></div></div>`;
       document.querySelector("#dialog")?.scrollTo(0, top);
 
       const engine = await audit("aa", [contrast]);
@@ -554,9 +552,7 @@ describe("contrast decided without the viewport", () => {
       engines.push(engine);
       await settle(engine);
 
-      expect(snapshot(engine)).toStrictEqual([
-        `dialog:contrast:review:${VEIL_REASON}`,
-      ]);
+      expect(snapshot(engine)).toStrictEqual(["faint:contrast:certain:"]);
     }
   );
 
@@ -574,7 +570,7 @@ describe("contrast decided without the viewport", () => {
       '<div id="dialog" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div><div role="dialog" aria-modal="true" style="display:contents"><div style="position:absolute;left:300px;top:200px;width:300px;height:80px;background:#fff"></div></div></div>',
     ],
   ])(
-    "keeps the page dimmed when a dialog alone in a tall wrapper %s",
+    "judges the page when a dialog alone in a tall wrapper %s",
     async (_, modal) => {
       document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><main style="min-height:200vh">${modal}</main>`;
 
@@ -583,14 +579,12 @@ describe("contrast decided without the viewport", () => {
       engines.push(engine);
       await settle(engine);
 
-      expect(snapshot(engine)).toStrictEqual([
-        `dialog:contrast:review:${VEIL_REASON}`,
-      ]);
+      expect(snapshot(engine)).toStrictEqual(["faint:contrast:certain:"]);
     }
   );
 
-  it("keeps the page dimmed by a dialog that hides its overflow and was scrolled by focus", async () => {
-    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><div id="dialog" style="position:fixed;inset:0;overflow:hidden"><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div><div style="height:3000px"></div></div>`;
+  it("judges the page behind a dialog that hides its overflow and was scrolled by focus", async () => {
+    document.body.innerHTML = `${HOME}<p id="faint" style="${TEXT}color:#999">Page text</p><div id="dialog" style="position:fixed;inset:0;overflow:hidden"><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div><div style="height:3000px"></div></div>`;
     document.querySelector("#dialog")?.scrollTo(0, 60);
 
     const engine = await audit("aa", [contrast]);
@@ -598,9 +592,7 @@ describe("contrast decided without the viewport", () => {
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `dialog:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual(["faint:contrast:certain:"]);
   });
 
   it.each([0, 170])(
@@ -642,8 +634,8 @@ describe("contrast decided without the viewport", () => {
     );
   });
 
-  it("asks about a loading veil once text appears under it", async () => {
-    document.body.innerHTML = `<div id="app" style="display:none"><p id="dimmed" style="${TEXT}color:#999">Latest topics</p></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(255,255,255,.7)"></div><p style="${TEXT}position:fixed;top:200px;z-index:10;color:#222">Loading</p>`;
+  it("judges text that appears under a loading veil", async () => {
+    document.body.innerHTML = `${HOME}<div id="app" style="display:none"><p id="dimmed" style="${TEXT}color:#999">Latest topics</p></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(255,255,255,.7)"></div><p style="${TEXT}position:fixed;top:200px;z-index:10;color:#222">Loading</p>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -657,14 +649,12 @@ describe("contrast decided without the viewport", () => {
     }
 
     await vi.waitFor(() => {
-      expect(snapshot(engine)).toStrictEqual([
-        `veil:contrast:review:${VEIL_REASON}`,
-      ]);
+      expect(snapshot(engine)).toStrictEqual(["dimmed:contrast:certain:"]);
     });
   });
 
-  it("asks once about a veil over text in a shadow root", async () => {
-    document.body.innerHTML = `<div id="host"></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div>`;
+  it("judges text in a shadow root under a veil", async () => {
+    document.body.innerHTML = `${HOME}<div id="host"></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div>`;
 
     const root = document
       .querySelector("#host")
@@ -679,49 +669,47 @@ describe("contrast decided without the viewport", () => {
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `veil:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual(
+      Array.from({ length: 2 }, () => ":contrast:certain:")
+    );
   });
 
-  it("finds the dimmed text behind a dialog with a long table", async () => {
+  it("judges the text behind a dialog with a long table", async () => {
     const rows = Array.from(
       { length: 1500 },
       (_, at) => `<li><span>Row ${at}</span></li>`
     ).join("\n");
 
-    document.body.innerHTML = `<div role="dialog" style="position:fixed;z-index:10;top:100px;left:300px;width:200px;height:200px;overflow:auto;background:#fff"><ul style="${TEXT}color:#222">${rows}</ul></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div><p style="${TEXT}color:#999">Latest topics</p>`;
+    document.body.innerHTML = `${HOME}<div role="dialog" style="position:fixed;z-index:10;top:100px;left:300px;width:200px;height:200px;overflow:auto;background:#fff"><ul style="${TEXT}color:#222">${rows}</ul></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div><p style="${TEXT}color:#999">Latest topics</p>`;
 
     const engine = await audit("aa", [contrast]);
 
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `veil:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual([":contrast:certain:"]);
   });
 
-  it("finds the dimmed text behind a dialog with thousands of table rows", async () => {
+  it("judges the text behind a dialog with thousands of table rows", async () => {
     const rows = Array.from(
       { length: 2500 },
       (_, at) => `<tr><td><span>Row ${at}</span></td></tr>`
     ).join("");
 
-    document.body.innerHTML = `<div role="dialog" style="position:fixed;z-index:10;top:100px;left:300px;width:200px;height:200px;overflow:auto;background:#fff"><table style="${TEXT}color:#222"><tbody>${rows}</tbody></table></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div><p style="${TEXT}color:#999">Latest topics</p><p style="${TEXT}color:#999">Older topics</p>`;
+    document.body.innerHTML = `${HOME}<div role="dialog" style="position:fixed;z-index:10;top:100px;left:300px;width:200px;height:200px;overflow:auto;background:#fff"><table style="${TEXT}color:#222"><tbody>${rows}</tbody></table></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div><p style="${TEXT}color:#999">Latest topics</p><p style="${TEXT}color:#999">Older topics</p>`;
 
     const engine = await audit("aa", [contrast]);
 
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `veil:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual(
+      Array.from({ length: 2 }, () => ":contrast:certain:")
+    );
   });
 
-  it("finds a veil over the middle of a page whose ends are raised above it", async () => {
-    document.body.innerHTML = `<main><section style="transform:translateX(1px)"><p style="${TEXT}color:#222">First</p></section><section><p id="mid" style="${TEXT}color:#999">Latest topics</p></section><section style="transform:translateX(1px)"><p style="${TEXT}color:#222">Last</p></section></main>`;
+  it("judges the middle of a page under a veil that its ends are raised above", async () => {
+    document.body.innerHTML = `${HOME}<main><section style="transform:translateX(1px)"><p style="${TEXT}color:#222">First</p></section><section><p id="mid" style="${TEXT}color:#999">Latest topics</p></section><section style="transform:translateX(1px)"><p style="${TEXT}color:#222">Last</p></section></main>`;
 
     document
       .querySelector("main")
@@ -735,13 +723,11 @@ describe("contrast decided without the viewport", () => {
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `veil:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual(["mid:contrast:certain:"]);
   });
 
-  it("keeps a veil while the only text under it fades forever", async () => {
-    document.body.innerHTML = `<p id="only" style="${TEXT}color:#999">Latest topics</p><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div>`;
+  it("follows the only text under a veil while it fades forever", async () => {
+    document.body.innerHTML = `${HOME}<p id="only" style="${TEXT}color:#999">Latest topics</p><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div>`;
 
     const fade = document
       .querySelector("#only")
@@ -771,16 +757,18 @@ describe("contrast decided without the viewport", () => {
       seen.push(snapshot(engine));
     }
 
-    expect(seen).toStrictEqual(
-      Array.from({ length: 3 }, () => [`veil:contrast:review:${VEIL_REASON}`])
-    );
+    expect(seen).toStrictEqual([
+      ["only:contrast:certain:"],
+      [],
+      ["only:contrast:certain:"],
+    ]);
   });
 
   it.each([
     ["a dimming layer (bits-ui.com)", ""],
     ["a dimming layer that screen readers skip", 'aria-hidden="true"'],
   ])(
-    "leaves icons and placeholders to one question about %s, and judges them once it closes",
+    "judges icons and placeholders under %s as if it were closed",
     async (_name, attrs) => {
       document.body.innerHTML = `<main style="height:2000px;background:#fff"><p>Read the docs</p><button id="copy" aria-label="Copy" style="border:0;background:none;color:#ccc"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M2 2h16v16H2z"/></svg></button><input id="find" type="text" aria-label="Find" placeholder="Search" style="font:16px/24px sans-serif;border:1px solid #555;background:#fff"><style>#find::placeholder{color:#aaa;opacity:1}</style></main><div id="veil" ${attrs} style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.8)"></div>`;
 
@@ -798,13 +786,12 @@ describe("contrast decided without the viewport", () => {
       document.querySelector("#veil")?.remove();
       await settle(engine);
 
-      expect([open, snapshot(engine)]).toStrictEqual([
-        [`veil:contrast:review:${VEIL_REASON}`],
-        [
+      expect([open, snapshot(engine)]).toStrictEqual(
+        Array.from({ length: 2 }, () => [
           "copy:non-text-contrast:certain:",
           "find:placeholder-contrast:certain:",
-        ],
-      ]);
+        ])
+      );
     }
   );
 
@@ -819,7 +806,7 @@ describe("contrast decided without the viewport", () => {
     expect(snapshot(engine)).toStrictEqual(["note:contrast:certain:"]);
   });
 
-  it("skips raised text under a modal dialog that dims the page (bugbug.io)", async () => {
+  it("asks about raised text over a picture under a modal dialog that dims the page (bugbug.io)", async () => {
     document.body.innerHTML = `<dialog id="consent" style="position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none"><div style="position:fixed;left:300px;top:100px;width:200px;z-index:2;background:#fff"><p id="faint" style="${TEXT}color:#aaa">Cookies</p></div><div style="position:fixed;inset:0;z-index:1;background:#000;opacity:.75"></div></dialog><section style="background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7)"><p id="raised" style="${TEXT}position:relative;color:#999;background:none">Trusted by teams</p></section>`;
 
     document.querySelector("dialog")?.showModal();
@@ -830,8 +817,8 @@ describe("contrast decided without the viewport", () => {
     await settle(engine);
 
     expect(snapshot(engine)).toStrictEqual([
-      `consent:contrast:review:${VEIL_REASON}`,
       "faint:contrast:certain:",
+      "raised:contrast:review:the background is an image or gradient",
     ]);
   });
 
@@ -1100,8 +1087,8 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
-  it("asks once about a popup that dims a page whose body is fixed to stop scrolling (chatplace.io)", async () => {
-    document.body.innerHTML = `<header style="position:fixed;left:0;top:0;width:100%"><p id="nav" style="${TEXT}color:#999">Pricing</p></header><p id="text" style="${TEXT}margin-top:60px;color:#999">Latest topics</p><div id="popup" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(13,13,13,.6);backdrop-filter:blur(4px)"></div><p id="offer" style="${TEXT}position:relative;width:200px;color:#999">A month as a gift</p></div>`;
+  it("judges a page whose body is fixed to stop scrolling behind a popup that dims it (chatplace.io)", async () => {
+    document.body.innerHTML = `${HOME}<header style="position:fixed;left:0;top:0;width:100%"><p id="nav" style="${TEXT}color:#999">Pricing</p></header><p id="text" style="${TEXT}margin-top:60px;color:#999">Latest topics</p><div id="popup" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(13,13,13,.6);backdrop-filter:blur(4px)"></div><p id="offer" style="${TEXT}position:relative;width:200px;color:#999">A month as a gift</p></div>`;
 
     document.body.style.cssText =
       "position:fixed;inset:0;width:100%;height:100%;overflow:visible";
@@ -1113,10 +1100,11 @@ describe("contrast decided without the viewport", () => {
       await settle(engine);
 
       expect(snapshot(engine)).toStrictEqual([
+        "nav:contrast:certain:",
         REPLAYS
           ? "offer:contrast:certain:"
           : `offer:contrast:review:${COVERED_REASON}`,
-        `popup:contrast:review:${VEIL_REASON}`,
+        "text:contrast:certain:",
       ]);
     } finally {
       document.body.removeAttribute("style");
@@ -1126,15 +1114,17 @@ describe("contrast decided without the viewport", () => {
   it.each([
     [
       "dims the page with a pseudo-element of an inner layer (listafirme.ro)",
+      JUDGED,
       '<style>.wrap::before{content:"";position:fixed;inset:0;background:rgba(17,17,17,.5);pointer-events:none}</style><div id="consent" role="dialog" style="position:fixed;inset:0;z-index:9;pointer-events:none"><div class="wrap" style="position:fixed;inset:0;pointer-events:auto"><div style="position:fixed;left:5px;right:5px;bottom:5px;height:40px;background:#fff"></div></div></div>',
     ],
     [
       "fills a phone screen (voyages.carrefour.fr)",
+      [`consent:contrast:review:${VEIL_REASON}`],
       '<div id="consent" role="dialog" style="position:fixed;inset:0;z-index:9;background:#fff;border-radius:8px 8px 0 0"></div>',
     ],
   ])(
-    "asks once about a cookie dialog that %s and judges the page when it closes",
-    async (_, consent) => {
+    "judges the page behind a cookie dialog that %s and once it closes",
+    async (_, behind, consent) => {
       document.body.innerHTML = `<main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p><p id="pale" style="${TEXT}color:#aaa">Weekend trips</p><a id="link" href="#trips" style="display:block;width:31px;height:14px;font:12px/14px Arial;color:#333">Trips</a><a id="next" href="#hotels" style="display:block;width:31px;height:14px;font:12px/14px Arial;color:#333">Hotels</a></main>${consent}`;
 
       const engine = await audit("aa", [contrast, targetSize]);
@@ -1147,15 +1137,7 @@ describe("contrast decided without the viewport", () => {
       document.querySelector("#consent")?.remove();
       await settle(engine);
 
-      expect([open, snapshot(engine)]).toStrictEqual([
-        [`consent:contrast:review:${VEIL_REASON}`],
-        [
-          "gray:contrast:certain:",
-          "link:target:certain:",
-          "next:target:certain:",
-          "pale:contrast:certain:",
-        ],
-      ]);
+      expect([open, snapshot(engine)]).toStrictEqual([behind, JUDGED]);
     }
   );
 
@@ -1192,7 +1174,7 @@ describe("contrast decided without the viewport", () => {
   });
 
   it("asks once about an opaque layer that dims its own content", async () => {
-    document.body.innerHTML = `<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p></main><div id="sheet" style="position:fixed;inset:0;z-index:9;background:#fff"><div id="dim" class="w" style="position:fixed;inset:0"></div></div>`;
+    document.body.innerHTML = `${HOME}<style>.w::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><main style="height:3000px"><p id="gray" style="${TEXT}color:#999">Flights and hotels</p></main><div id="sheet" style="position:fixed;inset:0;z-index:9;background:#fff"><div id="dim" class="w" style="position:fixed;inset:0"></div></div>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -1200,7 +1182,7 @@ describe("contrast decided without the viewport", () => {
     await settle(engine);
 
     expect(snapshot(engine)).toStrictEqual([
-      `dim:contrast:review:${VEIL_REASON}`,
+      `sheet:contrast:review:${VEIL_REASON}`,
     ]);
   });
 
@@ -1260,8 +1242,8 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
-  it("asks once about a page that a pseudo-element dims behind a cookie bar (intentiq.com)", async () => {
-    document.body.innerHTML = `<style>.waits::after{content:"";position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.67)}</style><div id="page" class="waits"><main><p id="text" style="${TEXT}color:#282832;background:#e0f2fc">Backed by patents</p><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p></main><aside style="position:fixed;left:16px;bottom:16px;z-index:9900;width:300px;background:#202020"><p id="bar" style="${TEXT}color:#555;background:none">We use cookies</p></aside></div>`;
+  it("judges a page that a pseudo-element dims behind a cookie bar (intentiq.com)", async () => {
+    document.body.innerHTML = `${HOME}<style>.waits::after{content:"";position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.67)}</style><div id="page" class="waits"><main><p id="text" style="${TEXT}color:#282832;background:#e0f2fc">Backed by patents</p><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p></main><aside style="position:fixed;left:16px;bottom:16px;z-index:9900;width:300px;background:#202020"><p id="bar" style="${TEXT}color:#555;background:none">We use cookies</p></aside></div>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -1270,7 +1252,7 @@ describe("contrast decided without the viewport", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "bar:contrast:certain:",
-      `page:contrast:review:${VEIL_REASON}`,
+      "gray:contrast:certain:",
     ]);
 
     document.querySelector("#page")?.classList.remove("waits");
@@ -1332,27 +1314,23 @@ describe("contrast decided without the viewport", () => {
   it.each([
     {
       host: "html",
-      html: `<style>html::before{WASH}</style>`,
-      told: ["body"],
+      html: `<style>html::before{WASH}</style>${HOME}`,
     },
     {
       host: "a hidden box",
-      html: `<style>#wash::before{WASH}</style><div id="card"><i id="wash" aria-hidden="true"></i></div>`,
-      told: ["card"],
+      html: `<style>#wash::before{WASH}</style><div id="card"><i id="wash" aria-hidden="true"></i></div>${HOME}`,
     },
     {
       host: "a box that is not seen",
-      html: `<style>#wash::before{WASH}</style><i id="wash" style="opacity:.01"></i>`,
-      told: ["gray"],
+      html: `<style>#wash::before{WASH}</style><i id="wash" style="opacity:.01"></i>${HOME}`,
     },
     {
       host: "a box that is ignored",
       html: `<style>#wash::before{WASH}</style><i id="wash" data-pomitka-ignore></i>`,
-      told: ["gray"],
     },
   ])(
     "never drops the text that a pseudo-element of $host dims",
-    async ({ html, told }) => {
+    async ({ html }) => {
       document.body.id = "body";
       document.body.innerHTML = `${html.replace("WASH", 'content:"";position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.5)')}<p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p>`;
 
@@ -1365,12 +1343,12 @@ describe("contrast decided without the viewport", () => {
 
       document.body.removeAttribute("id");
 
-      expect(found).toStrictEqual(told);
+      expect(found).toStrictEqual(["gray"]);
     }
   );
 
   it("brings back the text that a pseudo-element dims once its box is ignored", async () => {
-    document.body.innerHTML = `<style>#wash::before{content:"";position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.5)}</style><i id="wash"></i><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p>`;
+    document.body.innerHTML = `${HOME}<style>#wash::before{content:"";position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.5)}</style><i id="wash"></i><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p>`;
 
     const engine = await audit("aa", [contrast]);
     const found = () => snapshot(engine).map((line) => line.split(":")[0]);
@@ -1378,7 +1356,7 @@ describe("contrast decided without the viewport", () => {
     engines.push(engine);
     await settle(engine);
 
-    expect(found()).toStrictEqual(["wash"]);
+    expect(found()).toStrictEqual(["gray"]);
 
     const wash = document.querySelector<HTMLElement>("#wash");
 
@@ -1402,7 +1380,7 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
-  it("skips text under a backdrop below its own dialog", async () => {
+  it("judges text under a backdrop below its own dialog", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Latest topics</p><div role="dialog" style="position:relative;z-index:50"><div id="backdrop" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,.5)"></div><div style="position:fixed;left:300px;top:100px;width:200px;background:#fff"><p style="${TEXT}color:#222">Your cart</p></div></div>`;
 
     const engine = await audit("aa", [contrast]);
@@ -1410,9 +1388,7 @@ describe("contrast decided without the viewport", () => {
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `backdrop:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual(["dimmed:contrast:certain:"]);
   });
 
   it("gives text in an app shell one answer at every inner scroll position", async () => {
@@ -1437,20 +1413,18 @@ describe("contrast decided without the viewport", () => {
     );
   });
 
-  it("skips text under a TrustArc overlay that dims with opacity", async () => {
-    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Terms of service</p><div id="overlay" class="truste_overlay" style="position:fixed;inset:0;background:#000;opacity:.4;z-index:1002000"></div><div class="truste_cm_outerdiv" style="position:fixed;inset:0;z-index:2002000"><div class="truste_box_overlay" style="position:absolute;top:0;left:390px;width:660px;height:400px;background:#fff"><p id="choice" style="${TEXT}color:#222">Your choices regarding cookies</p></div></div>`;
+  it("judges text under a TrustArc overlay that dims with opacity", async () => {
+    document.body.innerHTML = `${HOME}<p id="dimmed" style="${TEXT}color:#999">Terms of service</p><div id="overlay" class="truste_overlay" style="position:fixed;inset:0;background:#000;opacity:.4;z-index:1002000"></div><div class="truste_cm_outerdiv" style="position:fixed;inset:0;z-index:2002000"><div class="truste_box_overlay" style="position:absolute;top:0;left:390px;width:660px;height:400px;background:#fff"><p id="choice" style="${TEXT}color:#222">Your choices regarding cookies</p></div></div>`;
 
     const engine = await audit("aa", [contrast]);
 
     engines.push(engine);
     await settle(engine);
 
-    expect(snapshot(engine)).toStrictEqual([
-      `overlay:contrast:review:${VEIL_REASON}`,
-    ]);
+    expect(snapshot(engine)).toStrictEqual(["dimmed:contrast:certain:"]);
   });
 
-  it("skips text under the airtable cookie dialog and keeps judging the dialog text", async () => {
+  it("judges the text under the airtable cookie dialog and the text in it", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Query and edit your data</p><style>.overlay{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;display:flex;align-items:flex-end;background:rgba(28,28,30,.5);pointer-events:none;overflow:hidden}.overlay:not([open]){display:none}.banner{pointer-events:auto;width:100%;padding:20px;background:#fff}</style><dialog id="veil" class="overlay" aria-modal="true" open style="z-index:2147483647"><div class="banner"><p id="faint" style="${TEXT}color:#aaa">Cookie Preferences</p></div></dialog>`;
 
     const engine = await audit("aa", [contrast]);
@@ -1464,7 +1438,7 @@ describe("contrast decided without the viewport", () => {
     await settle(engine);
 
     expect([open, snapshot(engine)]).toStrictEqual([
-      ["faint:contrast:certain:", `veil:contrast:review:${VEIL_REASON}`],
+      ["dimmed:contrast:certain:", "faint:contrast:certain:"],
       ["dimmed:contrast:certain:"],
     ]);
   });

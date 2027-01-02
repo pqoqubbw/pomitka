@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { VEIL_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, HOME } from "./helpers";
 import { settle } from "./settle";
 
 const TEXT = "margin: 0; padding: 20px; font: 16px/24px sans-serif;";
@@ -70,15 +70,19 @@ describe("absolute layers over the whole page", () => {
     document.body.innerHTML = "";
   });
 
-  it("gluestack.io asks once about the shade of an open dialog and brings the page back after it", async () => {
+  it("gluestack.io gives the page behind the shade of an open dialog the verdicts it has after it", async () => {
     const engine = await checked(
       shell(
         `<div id="shade" style="${SHADE}"></div><div role="dialog" aria-label="Delete" style="position: absolute; z-index: 50; left: 300px; top: 200px; background: #fff"><p id="ask" style="${TEXT} color: #999">Delete this post?</p></div>`,
-        `<div style="height: 3000px"></div><p id="far" style="${TEXT} color: #999">Archive</p>`
+        `<div style="height: 3000px"></div><p id="far" style="${TEXT} color: #999">Archive</p>${HOME}`
       )
     );
 
-    expect(told(engine)).toStrictEqual(["ask:certain", "shade:review:veil"]);
+    expect(told(engine)).toStrictEqual([
+      "ask:certain",
+      "far:certain",
+      "near:certain",
+    ]);
 
     document.querySelector("#shade")?.remove();
 
@@ -87,26 +91,27 @@ describe("absolute layers over the whole page", () => {
       .toStrictEqual(["ask:certain", "far:certain", "near:certain"]);
   });
 
-  it("avisa-hordaland.no asks once about a shade that starts below the page head", async () => {
+  it("avisa-hordaland.no changes nothing behind a shade that starts below the page head", async () => {
     const engine = await checked(
-      `<div style="position: relative">${line("head")}${line("bar", "position: sticky; top: 0")}<div style="height: 3000px"></div>${line("far")}<div style="height: 100px; overflow: auto">${line("inner")}<div style="height: 400px"></div></div><div id="shade" style="${SHADE} top: 64px"></div></div>`
+      `<div style="position: relative">${line("head")}${line("bar", "position: sticky; top: 0")}<div style="height: 3000px"></div>${HOME}${line("far")}<div style="height: 100px; overflow: auto">${line("inner")}<div style="height: 400px"></div></div><div id="shade" style="${SHADE} top: 64px"></div></div>`
     );
 
     expect(told(engine)).toStrictEqual([
       "bar:certain",
+      "far:certain",
       "head:certain",
-      "shade:review:veil",
+      "inner:certain",
     ]);
   });
 
-  it("topmidianews.com.br asks once about a shade drawn with a see-through picture", async () => {
+  it("topmidianews.com.br changes nothing behind a shade drawn with a see-through picture", async () => {
     const dim = tile((paint) => {
       paint.fillStyle = "rgba(20, 20, 20, 0.7)";
       paint.fillRect(0, 0, 8, 8);
     });
-    const engine = await checked(pictured(dim));
+    const engine = await checked(HOME + pictured(dim));
 
-    expect(told(engine)).toStrictEqual(["shade:review:veil"]);
+    expect(told(engine)).toStrictEqual(["near:certain"]);
   });
 
   it("keeps checking the text when the picture over the page has holes", async () => {

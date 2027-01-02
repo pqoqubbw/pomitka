@@ -848,7 +848,7 @@ describe("contrast under a fixed sheet as tall as the window", () => {
   });
 
   it("reads the page under a consent sheet lowered to the bottom edge (iene.mediaset.it)", async () => {
-    document.body.innerHTML = `${row("").repeat(6)}${sheet("transform: translateY(40%)")}`;
+    document.body.innerHTML = `${row("").repeat(6)}${sheet("transform: translateY(40%); background: #fff")}`;
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -872,7 +872,7 @@ describe("contrast under a fixed sheet as tall as the window", () => {
       ?.attachShadow({ mode: "open" });
 
     root?.setHTMLUnsafe(
-      `<style>#sheet { transform: translateY(100%); transition: transform 0.2s } #sheet.open { transform: none }</style>${sheet("")}`
+      `<style>#sheet { transform: translateY(100%); transition: transform 0.2s } #sheet.open { transform: none }</style>${sheet("background: #fff")}`
     );
 
     engine = await audit("aa", [contrast]);

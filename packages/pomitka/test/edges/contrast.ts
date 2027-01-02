@@ -2603,6 +2603,16 @@ const MEDIA: readonly EdgeCase[] = [
     why: "nothing outside the table can cover a cell that only shows inside it",
   },
   {
+    expect: {
+      "#a": "none",
+      "#b": "certain",
+      "#c": "review",
+    },
+    html: `<style>.page{width:300px;font:16px/24px Arial}.page::after{content:"";display:block;width:0;height:0;overflow:hidden;background:url(${MEDIA_PNG}) 0 0/cover fixed}.page.tall::after{width:200px;height:200px;margin-top:-200px}.foot{padding:20px;background:#464343;color:#fff}.row{display:flex;margin:-8px}.row p{margin:8px}</style><div class="page"><div class="foot"><div class="row"><p id="a">Payroll</p><p id="b" style="color:#777">Payroll</p></div></div><noscript>x</noscript></div><div class="page tall"><div class="foot"><div class="row"><p id="c">Payroll</p></div></div><noscript>x</noscript></div>`,
+    name: "freee.co.jp footer of a page that loads a tracking picture in an empty ::after",
+    why: "a box without width or height shows none of its picture",
+  },
+  {
     expect: { "#t": "certain" },
     html: '<div data-disabled="false" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
     name: "data-disabled false",

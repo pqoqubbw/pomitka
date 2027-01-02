@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
   describe,
@@ -14,7 +15,9 @@ import {
   flatClosestOf,
   flatParentOf,
   hasAttrOf,
+  holdsFlat,
   matchesOf,
+  parentOf,
 } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
@@ -42,6 +45,11 @@ const HELP = "keyboard users reach it, but screen readers announce nothing";
 
 const HIDDEN_BY_POPUP =
   "[data-base-ui-inert], [data-floating-ui-inert], [data-aria-hidden]";
+
+const HIDDEN = '[aria-hidden="true" i]';
+
+const DIALOGS =
+  'dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]';
 
 const MODAL_REASON =
   "an aria-modal dialog is open and usually keeps focus out of the page behind it";
@@ -97,11 +105,85 @@ const passedOver = (el: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
+const MIN_ALIKE = 3;
+
+const sizeOf = (el: Element): number => el.querySelectorAll("*").length;
+
+const oneOfMany = (hider: Element): boolean =>
+  indexIn("hidden-focus:many", hider, () => {
+    const names = [...hider.classList];
+
+    if (names.length === 0) {
+      return false;
+    }
+
+    const alike = [
+      ...DOC.querySelectorAll(
+        document,
+        names.map((name) => `.${CSS.escape(name)}`).join("")
+      ),
+    ].filter(
+      (other) =>
+        other === hider ||
+        (other.localName === hider.localName &&
+          !holdsFlat(other, hider) &&
+          !holdsFlat(hider, other))
+    );
+
+    return (
+      alike.length >= MIN_ALIKE &&
+      sizeOf(hider) * 2 < sizeOf(DOC.page(document))
+    );
+  });
+
+const hiddenInside = (
+  el: Element,
+  stops: (hider: Element) => boolean,
+  counts: (hider: Element) => boolean
+): boolean => {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (stops(at)) {
+      return false;
+    }
+
+    if (matchesOf(at, HIDDEN) && counts(at)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const byPopupOnly = (el: Element): boolean => {
+  const marked = flatClosestOf(el, HIDDEN_BY_POPUP);
+
+  return (
+    marked !== null &&
+    (!matchesOf(marked, HIDDEN) ||
+      !hiddenInside(
+        el,
+        (at) => at === marked,
+        () => true
+      ))
+  );
+};
+
+const byPageItself = (el: Element, modal: Element): boolean =>
+  matchesOf(modal, DIALOGS) &&
+  hiddenInside(
+    el,
+    (at) =>
+      [flatParentOf(at), parentOf(at)].some(
+        (around) => around !== null && holdsFlat(around, modal)
+      ),
+    oneOfMany
+  );
+
 const leaks = (el: Element, ctx: RuleContext): boolean =>
   isAriaHidden(el) &&
   takesFocus(el) &&
   !isInert(el) &&
-  flatClosestOf(el, HIDDEN_BY_POPUP) === null &&
+  !byPopupOnly(el) &&
   !handsFocusOn(el) &&
   !passedOver(el, ctx);
 
@@ -113,6 +195,7 @@ const hiddenBehind = (modal: Element, ctx: RuleContext): readonly Element[] =>
         ctx.audits?.(el) !== false &&
         leaks(el, ctx) &&
         modalOver(el, ctx) === modal &&
+        !byPageItself(el, modal) &&
         isRendered(el)
     )
   );
@@ -149,7 +232,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const modal = modalOver(el, ctx);
 
-  if (modal !== null) {
+  if (modal !== null && !byPageItself(el, modal)) {
     return modalFinding(el, modal, ctx);
   }
 

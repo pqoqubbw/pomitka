@@ -53,6 +53,12 @@ const audit = async (
   });
   const done = settled(engine);
 
+  onTestFinished(() => {
+    if (!checked) {
+      engine.stop();
+    }
+  });
+
   engine.start();
 
   if (instant(rules)) {
@@ -208,9 +214,13 @@ const tallWindow = async (height: number): Promise<void> => {
   await page.viewport(WINDOW.width, height);
 };
 
+const HOME =
+  '<a href="/" style="display: block; width: 60px; font: 16px/24px Arial; color: #222; background: #fff">Home</a>';
+
 export {
   audit,
   heard,
+  HOME,
   isOwn,
   mismatches,
   parkPointer,

@@ -27,6 +27,7 @@ import {
 } from "./el";
 import { indexIn } from "./epoch";
 import { focusRing } from "./focus-ring";
+import { styleAt } from "./held-page";
 import { canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientSamples } from "./hull";
 import { isInitial } from "./initial";
@@ -4645,7 +4646,7 @@ const ridesPage = (host: Element): boolean => {
   let node: Element | null = host;
 
   while (node !== null && node !== root) {
-    const style = getComputedStyle(node);
+    const style = styleAt(node);
 
     if (
       style.position === "fixed" ||
@@ -5797,7 +5798,6 @@ const generated = (style: CSSStyleDeclaration): boolean =>
 
 const collapsed = (style: CSSStyleDeclaration): boolean =>
   wordless(style) &&
-  isFree(style.position) &&
   style.animationName === "none" &&
   hasSuffix(style.width, "px") &&
   hasSuffix(style.height, "px") &&

@@ -14,7 +14,7 @@ import {
   rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered, outOfReach, veiled } from "../core/cover";
+import { besideVeils, mightBeCovered, outOfReach, veiled } from "../core/cover";
 import type { Harmless } from "../core/cover";
 import { rulesMatching } from "../core/css-index";
 import type { Matched } from "../core/css-index";
@@ -43,6 +43,7 @@ import {
 } from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
 import { glassy } from "../core/glass";
+import { styleAt } from "../core/held-page";
 import { pageHost } from "../core/here";
 import { hoverTainted } from "../core/hover";
 import { stopTones } from "../core/hull";
@@ -3363,7 +3364,7 @@ const shownIn = (
   let state: "mixed" | "whole" = "whole";
 
   for (let at: Element | null = node; at && at !== control;) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
     const box = at.getBoundingClientRect();
 
     if (at !== node && clipsBox(style) && !covers(box, rect)) {
@@ -5529,7 +5530,7 @@ const drawnFor = (el: Element): Element =>
     ? (standInOf(el) ?? el)
     : el;
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const checkBare = (el: Element, ctx: RuleContext): Finding | null => {
   if (skipped(el, ctx)) {
     return null;
   }
@@ -5557,6 +5558,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
         ctx
       );
 };
+
+const check = (el: Element, ctx: RuleContext): Finding | null =>
+  besideVeils(el, ctx, () => checkBare(el, ctx));
 
 const PARTS: Record<string, string> = {
   box: "control",

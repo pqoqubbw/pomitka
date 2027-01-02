@@ -133,7 +133,7 @@ http://localhost:3000/pricing
 
 ## Pages with a cookie banner
 
-`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. When its backdrop dims the page, or it fills the whole window, pomitka can't measure the text, icons, placeholders and small targets behind it. The page can still exit 0 with failures left behind the banner, so the output warns you:
+`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. A backdrop that dims the page changes nothing: pomitka checks the page behind it as if the banner were closed. When an opaque layer fills the whole window, pomitka can't measure the text, icons, placeholders and small targets behind it. The page can still exit 0 with failures left behind that layer, so the output warns you:
 
 ```text title="Output"
 http://localhost:3000/  0 certain
@@ -148,7 +148,7 @@ An open dialog can also make the rest of the page `inert` or `aria-hidden`. pomi
   ! an open dialog, such as a cookie banner, makes the rest of this page inert or aria-hidden, so it was not checked. check it again with that dialog closed
 ```
 
-`verify` warns the same way. A finding behind a banner that wasn't there in the last `check` may show up under fixed, because nothing could be measured there.
+`verify` warns the same way. A finding behind such a layer that wasn't there in the last `check` may show up under fixed, because nothing could be measured there.
 
 To check the whole page, keep the banner closed. Turn it off in development, or pass a session where it was already answered with [`--storage-state`](/docs/pages-behind-a-sign-in). You can also close it in your own tab and run [`pomitka now`](/docs/the-tab-you-have-open).
 

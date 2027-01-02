@@ -1,4 +1,5 @@
 import { hasPrefix, hasSuffix } from "../core/affix";
+import { dialogOpen } from "../core/cover";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -800,6 +801,10 @@ const reachable = (
   );
 };
 
+const lockedPage = (el: Element, ctx: RuleContext): boolean =>
+  (el === DOC.documentElement(document) || el === DOC.body(document)) &&
+  dialogOpen(ctx);
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (SKIPPED.has(el.localName) || !(el instanceof HTMLElement)) {
     return null;
@@ -820,6 +825,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const text = textOf(el, TEXT_LENGTH);
 
   if (
+    lockedPage(el, ctx) ||
     letters(text) < MIN_LETTERS ||
     isUnexposed(el) ||
     closestOf(el, PICTURE) !== null ||

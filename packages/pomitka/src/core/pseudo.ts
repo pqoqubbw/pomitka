@@ -391,8 +391,24 @@ const hostedBy = (
   );
 };
 
+let spent: ReadonlySet<Element> = new Set();
+
+const sparing = <T>(hosts: ReadonlySet<Element>, run: () => T): T => {
+  const before = spent;
+
+  spent = hosts;
+
+  try {
+    return run();
+  } finally {
+    spent = before;
+  }
+};
+
+const isSpared = (el: Element): boolean => spent.has(el);
+
 const mayHavePseudos = (el: Element, ctx: RuleContext): boolean =>
-  hostedBy(el, ctx, "pseudo:hosts", generates);
+  !isSpared(el) && hostedBy(el, ctx, "pseudo:hosts", generates);
 
 const mayPlacePseudos = (el: Element, ctx: RuleContext): boolean =>
   hostedBy(el, ctx, "pseudo:placed", places) && mayHavePseudos(el, ctx);
@@ -400,4 +416,10 @@ const mayPlacePseudos = (el: Element, ctx: RuleContext): boolean =>
 const mayPicturePseudos = (el: Element, ctx: RuleContext): boolean =>
   hostedBy(el, ctx, "pseudo:pictured", pictures) && mayHavePseudos(el, ctx);
 
-export { mayHavePseudos, mayPicturePseudos, mayPlacePseudos };
+export {
+  isSpared,
+  mayHavePseudos,
+  mayPicturePseudos,
+  mayPlacePseudos,
+  sparing,
+};

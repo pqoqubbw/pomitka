@@ -53,6 +53,11 @@ const SKIPS: Readonly<Record<string, Skip>> = {
       skip: ["classes"],
       why: "an opacity from a class is not one a script set, so the icon is not expected to get darker",
     },
+  "contrast contrast: lazy tile that names the picture it already shows in an img":
+    {
+      skip: ["split"],
+      why: "the picture sits in a shadow root of the tile, where the check does not look for it, so it stays a question",
+    },
   "contrast contrast: two lines of which a mask hides the first": {
     skip: ["slots"],
     why: "the pixel replay does not copy words that reach a masked host through a slot, so they stay a question",

@@ -164,13 +164,13 @@ describe("text far from the viewport over a fixed page layer", () => {
     ]);
   });
 
-  it("checks the text under a page layer again once a dialog in front of it closes", async () => {
+  it("gives the text behind a dialog the same verdict while the dialog is open", async () => {
     document.body.innerHTML = `
       <main style="position:relative;isolation:isolate;height:300vh;background:#ebe3da">
         <div id="layer" style="position:fixed;inset:0;z-index:-1;background:#fff;opacity:.45"></div>
         <div id="offer" role="dialog" aria-modal="true" aria-label="Offer" hidden style="width:200px;height:100px;background:#fff">Join us</div>
       </main>
-      <footer style="padding:20px;background:#f8f5f1"><p id="note" style="margin:0;font:16px/24px sans-serif;color:#7b7473">Available on iOS and Android</p></footer>`;
+      <footer style="padding:20px;background:#f8f5f1"><a id="note" href="/apps" style="font:16px/24px sans-serif;color:#7b7473">Available on iOS and Android</a></footer>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -184,6 +184,6 @@ describe("text far from the viewport over a fixed page layer", () => {
       seen.push([...engine.issues.values()].map(({ el }) => el.id));
     }
 
-    expect(seen).toStrictEqual([["note"], ["layer"], ["note"]]);
+    expect(seen).toStrictEqual([["note"], ["note"], ["note"]]);
   });
 });

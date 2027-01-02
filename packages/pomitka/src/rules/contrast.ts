@@ -35,6 +35,7 @@ import {
   drawnBox,
   freed,
   freeOf,
+  besideVeils,
   isVeil,
   veilsSpeech,
   mightBeCovered,
@@ -132,6 +133,7 @@ import {
   besideRects,
   castBands,
   castOf,
+  collapsed,
   stripOf,
   insetRoom,
   dropReach,
@@ -185,6 +187,7 @@ import {
   underRoot,
 } from "../core/glass";
 import { glowBeside } from "../core/glow";
+import { pageHeight, styleAt } from "../core/held-page";
 import {
   canClip,
   escapeOf,
@@ -299,7 +302,7 @@ import type { Home } from "../core/pin-look";
 import { pinsAt } from "../core/pinned";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
-import { mayHavePseudos } from "../core/pseudo";
+import { isSpared, mayHavePseudos } from "../core/pseudo";
 import { animatesForever, keysIn, peaksOf, pulsesOf } from "../core/pulse";
 import type { Drop } from "../core/pulse";
 import {
@@ -1258,7 +1261,7 @@ const layerOf = (
   given: CSSStyleDeclaration | undefined
 ): Layer => {
   const held = HELD.get(el);
-  const style = given ?? getComputedStyle(el);
+  const style = given ?? styleAt(el);
   const inked = el === INK.at || textClipped(style);
   const contents = style.display === "contents";
   const bare = unpainted(el, style, ctx);
@@ -5618,7 +5621,7 @@ const scrollFrameOf = (el: Element): Element | null => {
       return null;
     }
 
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (
       pinsAt(style) ||
@@ -9255,7 +9258,7 @@ const plainPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
 
 const anchorOf = (node: Element): Element | null => {
   for (let at: Element | null = node; at; at = flatParentOf(at)) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (
       pinsAt(style) ||
@@ -10508,7 +10511,7 @@ const solidPaint = (style: CSSStyleDeclaration): boolean =>
 const pinnedChain = (el: Element): boolean =>
   indexIn("contrast:pinned-chain", el, () => {
     for (let at: Element | null = el; at; at = flatParentOf(at)) {
-      if (pinsAt(getComputedStyle(at))) {
+      if (pinsAt(styleAt(at))) {
         return true;
       }
     }
@@ -10569,6 +10572,7 @@ const PLAIN_LINES: ReadonlySet<string> = new Set([
 type Reach = { alpha: number; isolated: boolean; pinned: boolean };
 
 const pseudoFree = (node: Element): boolean =>
+  isSpared(node) ||
   indexIn("contrast:pseudo-free", node, () =>
     ["::before", "::after"].every((pseudo) =>
       NO_CONTENT.has(getComputedStyle(node, pseudo).content)
@@ -10731,7 +10735,7 @@ const reachOf = (
   let at: Element | null = node;
 
   for (; at !== null && !holdsFlat(at, el); at = flatParentOf(at)) {
-    const step = at === node ? style : getComputedStyle(at);
+    const step = at === node ? style : styleAt(at);
 
     if (
       at !== node &&
@@ -11789,7 +11793,7 @@ const pinnedOver = (floor: Element | null, node: Element): boolean => {
     at !== null && !holdsFlat(at, node);
     at = flatParentOf(at)
   ) {
-    const { position } = getComputedStyle(at);
+    const { position } = styleAt(at);
 
     if (position === "fixed" || position === "sticky") {
       return true;
@@ -12136,7 +12140,7 @@ const leftBehind = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
     at !== null && !holdsFlat(at, judge.el);
     at = flatParentOf(at)
   ) {
-    if (pinsAt(getComputedStyle(at))) {
+    if (pinsAt(styleAt(at))) {
       return false;
     }
   }
@@ -12923,6 +12927,7 @@ const showsBeside = (style: CSSStyleDeclaration): boolean =>
   style.position !== "absolute" &&
   style.position !== "fixed" &&
   style.visibility === "visible" &&
+  !collapsed(style) &&
   (paintsBox(style) || (drawsContent(style) && !arriving(style)));
 
 const standsOver = (
@@ -13694,7 +13699,7 @@ const steadyTo = (from: Element, a: Element, b: Element): boolean => {
     at !== null && !(holdsFlat(at, a) && holdsFlat(at, b));
     at = flatParentOf(at)
   ) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (
       pinsAt(style) ||
@@ -16066,7 +16071,7 @@ const slidesPast = (el: Element, free: string, host: Element): Slides => {
   let y = x;
 
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    const { overflowX, overflowY, position } = getComputedStyle(at);
+    const { overflowX, overflowY, position } = styleAt(at);
 
     if (position === "fixed") {
       return { x: x && free !== "fixed", y: y && free !== "fixed" };
@@ -16482,7 +16487,7 @@ const laneOver = (
     at !== null && !holdsFlat(at, ground);
     at = flatParentOf(at)
   ) {
-    const style = getComputedStyle(at);
+    const style = styleAt(at);
 
     if (style.position === "absolute" || style.position === "fixed") {
       return null;
@@ -17867,7 +17872,7 @@ const sleptIn = (node: Element, ctx: RuleContext): DOMRect => {
 const viewportHeld = (el: Element): boolean =>
   indexIn("contrast:viewport-held", el, () => {
     for (let at: Element | null = el; at; at = flatParentOf(at)) {
-      if (getComputedStyle(at).position === "fixed") {
+      if (styleAt(at).position === "fixed") {
         return true;
       }
     }
@@ -17880,9 +17885,8 @@ const closedMenu = (node: Element, ctx: RuleContext): boolean =>
   flatInside(node, ctx).some((part) => matchesOf(part, FOCUSABLE));
 
 const passesOver = (rect: DOMRect, text: DOMRect): boolean => {
-  const { scrollHeight } = DOC.page(document);
   const top = text.top + WIN.scrollY;
-  const past = top - Math.max(0, scrollHeight - WIN.innerHeight);
+  const past = top - Math.max(0, pageHeight() - WIN.innerHeight);
 
   return (
     rect.left <= text.left &&
@@ -18004,7 +18008,7 @@ const ridesAlone = (from: Element, top: Element): boolean => {
       return true;
     }
 
-    const { overflowX, overflowY, position } = getComputedStyle(at);
+    const { overflowX, overflowY, position } = styleAt(at);
 
     if (
       position === "fixed" ||
@@ -19815,7 +19819,7 @@ const steadyUnder = (
     ) &&
     spans(
       box,
-      getComputedStyle(node).position === "fixed"
+      styleAt(node).position === "fixed"
         ? new DOMRect(0, 0, WIN.innerWidth, WIN.innerHeight)
         : shared.getBoundingClientRect()
     )
@@ -20892,7 +20896,7 @@ const namedRatio = (
     : found;
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const checkBare = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
   watchGrounds(el, ctx);
@@ -20934,6 +20938,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   return namedRatio(el, said, ctx);
 };
+
+const check = (el: Element, ctx: RuleContext): Finding | null =>
+  besideVeils(el, ctx, () => checkBare(el, ctx));
 
 const measured = (issue: Issue): boolean =>
   issue.data?.ratio !== "?" &&

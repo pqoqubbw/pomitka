@@ -2766,7 +2766,7 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     why: "neither the box nor the check reaches 3:1",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: flowBox("width:0;height:0;background:#3e63dd", CHECK),
     name: "a white check beside a pseudo-element without a size",
     why: "nothing covers the white page under the white check",

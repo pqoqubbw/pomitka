@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { VEIL_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, HOME } from "./helpers";
 import { settle } from "./settle";
 
 const LINE =
   "margin: 0; padding: 20px; background: #fff; font: 16px/24px sans-serif; color: #999";
 
 const page = (frame: string, layer: string): string =>
-  `<p id="near" style="${LINE}">Orders</p><div style="height: 3000px"></div><p id="far" style="${LINE}">Archive</p><div id="consent" style="position: fixed; inset: 0; z-index: 9${layer}"><iframe title="Cookies" srcdoc="<p>We use cookies</p>" style="display: block; border: 0; ${frame}"></iframe></div>`;
+  `${HOME}<p id="near" style="${LINE}">Orders</p><div style="height: 3000px"></div><p id="far" style="${LINE}">Archive</p><div id="consent" style="position: fixed; inset: 0; z-index: 9${layer}"><iframe title="Cookies" srcdoc="<p>We use cookies</p>" style="display: block; border: 0; ${frame}"></iframe></div>`;
 
 const FULL = "width: 100%; height: 100%";
 
@@ -38,20 +38,20 @@ describe("a frame over the whole window", () => {
     document.body.replaceChildren();
   });
 
-  it("bergfex.fr asks once about the consent frame and brings the page back after it", async () => {
+  it("bergfex.fr gives the page behind the consent frame the verdicts it has after it", async () => {
     await checked(FULL);
 
-    expect(told()).toStrictEqual(["consent:review:veil"]);
+    expect(told()).toStrictEqual(["far:certain", "near:certain"]);
 
     document.querySelector("#consent")?.remove();
 
     await expect.poll(told).toStrictEqual(["far:certain", "near:certain"]);
   });
 
-  it("still covers the window as an inline frame with a sliver of line under it", async () => {
+  it("changes nothing behind an inline frame with a sliver of line under it", async () => {
     await checked(`${FULL}; display: inline`, "; overflow: auto");
 
-    expect(told()).toStrictEqual(["consent:review:veil"]);
+    expect(told()).toStrictEqual(["far:certain", "near:certain"]);
   });
 
   it("never takes a frame that scrolls inside its layer for a cover of the window, wherever the layer stands", async () => {
