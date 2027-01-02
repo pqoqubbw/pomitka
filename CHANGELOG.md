@@ -529,6 +529,12 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A header that a script restyles on scroll keeps the verdict from the top of the page when a slow transition ends and when a hidden cart drawer joins the page.
 - A small link in a clear sticky header gets the same answer at every scroll position when a large link to the same page exists.
 - `label-in-name` no longer fails a label with ™, ®, © or ℠ in uppercase text, such as "KIMBO™ ROLLING SHARPENER".
+- Text that a paused animation holds at almost zero opacity is no longer asked about.
+- A label beside a radio or checkbox drawn with `::before` or `::after` on an empty element is read on its own background. Such labels used to be a question.
+- `role="presentation"` on a list item, label or table cell gives the right reason when the element itself cannot take focus.
+- The close look at the letters now also reads text with tabular figures, with font features that are on by default, and with `text-overflow: ellipsis` when nothing is cut.
+- Text on a gradient larger than its box (`background-size: 800% 800%`) that repeats is judged by that gradient alone. What lies under it no longer makes it a question.
+- An animated `background-position` on an element with no background image no longer counts as motion behind the text.
 
 ## 0.0.4 (2026-12-26)
 
