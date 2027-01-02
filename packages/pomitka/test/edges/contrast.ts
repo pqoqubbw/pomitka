@@ -144,6 +144,28 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the card scales by 2, so its untransformed client box ends at 200px while the label sits near 240px inside the visible card; the halo is on screen and the text needs review, never a verdict that drops the shadow",
   },
   {
+    expect: { "#t": "none" },
+    html: p(
+      "color:#767676;background:#fff;text-shadow:rgba(0,0,0,.01) 0 0 1.4px"
+    ),
+    name: "gray text with the font smoothing shadow (vseplus.com)",
+    why: "a shadow at 1% strength is an old way to switch on font smoothing, nobody can see it, and #767676 on #fff is 4.54:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#999;background:#fff;text-shadow:rgba(0,0,0,.01) 0 0 1.4px"),
+    name: "faint gray text with the font smoothing shadow",
+    why: "the shadow changes nothing one can see, so #999 on #fff fails at 2.85:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "color:#767676;background:#fff;text-shadow:rgba(0,0,0,.05) 0 0 1.4px"
+    ),
+    name: "gray text with a shadow at 5% strength",
+    why: "4.54:1 leaves no room for a background this shadow darkens",
+  },
+  {
     expect: { "#t": "certain" },
     html: p("color:#999;background:#fff"),
     name: "faint grey on white",

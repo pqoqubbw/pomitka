@@ -2039,11 +2039,30 @@ const thickens = (parts: readonly string[], ink: Rgba): Set<string> => {
   return Math.hypot(across, down) < THICKEN_REACH / 10 ? found : new Set();
 };
 
+const SMOOTHING = 0.0101;
+
+const alphaOf = (shadow: string): number =>
+  parseColor(shadow.match(COLOR_TOKEN)?.[0] ?? "")?.rgba.a ?? 1;
+
+const smoothsOnly = (textShadow: string): boolean => {
+  let alpha = 0;
+
+  for (const part of textShadow.split(SHADOW_SPLIT)) {
+    alpha += alphaOf(part);
+  }
+
+  return alpha <= SMOOTHING;
+};
+
 const castBy = (style: CSSStyleDeclaration): string => {
   const { textShadow } = style;
 
   if (textShadow === "none" || stroked(style)) {
     return textShadow;
+  }
+
+  if (smoothsOnly(textShadow)) {
+    return "none";
   }
 
   const ink = parseColor(style.webkitTextFillColor || style.color);

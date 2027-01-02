@@ -198,6 +198,15 @@ const ABBREVIATION = 4;
 
 const SHORT_CAPS = 3;
 
+const OKAY = /^ok$/iu;
+
+const SAYS_OKAY =
+  /(?:^|[^a-zа-яα-ω])(?:ok(?:ay|e[iyj]?|еи)?|o[.\s-]{1,2}k)(?![a-zа-яα-ω])/u;
+
+const JOINS_OKAY = /(?:^|[^A-Za-z]|[a-z](?=O))[Oo][Kk](?![a-z])/u;
+
+const OKAY_SPELLED = /odnokl|oднokл|oklahoma/u;
+
 const WORDY = 5;
 
 const SNUG = 4;
@@ -590,6 +599,9 @@ const isAbbreviation = (raw: string): boolean =>
   raw === raw.toUpperCase() &&
   raw !== raw.toLowerCase();
 
+const isOkay = (words: readonly Word[]): boolean =>
+  words.length === 1 && OKAY.test(words[0]?.raw ?? "");
+
 const PREFIX_MAX = 2;
 
 const prefixed = (one: string, other: string): boolean => {
@@ -738,7 +750,7 @@ const loneText = (
 
   return said.length === 1 &&
     node !== undefined &&
-    (words.length > SHORT_CAPS || UNSPACED().test(words)) &&
+    (words.length > SHORT_CAPS || OKAY.test(words) || UNSPACED().test(words)) &&
     !shortens(clean(words), clean(name)) &&
     snug(el, node, wide)
     ? node
@@ -771,6 +783,23 @@ const isArticle = (words: readonly Word[], at: number): boolean => {
   );
 };
 
+const saysOkay = (name: string): boolean => {
+  const text = clean(name).replace(/[оο]/gu, "o").replace(/[кκ]/gu, "k");
+
+  return (
+    SAYS_OKAY.test(text) || OKAY_SPELLED.test(text) || JOINS_OKAY.test(name)
+  );
+};
+
+const holdsJoined = (
+  words: readonly Word[],
+  name: string,
+  named: readonly string[]
+): boolean =>
+  isOkay(words)
+    ? saysOkay(name)
+    : named.join("").includes(words.map(({ word }) => word).join(""));
+
 const roomFor = (el: Element, pieces: readonly Piece[]): number => {
   const said = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
 
@@ -801,7 +830,7 @@ const readsAsLabel = (
       joined || LETTERS().test(word) || isArticle(words, at)
   ) ||
     sameScript(words, named, missing)) &&
-  saysWords(missing);
+  (isOkay(words) || saysWords(missing));
 
 const flowsIn = (node: Text, el: Element): boolean => {
   for (let at = parentOf(node); at !== null && at !== el; at = parentOf(at)) {
@@ -890,7 +919,10 @@ const showsState = (el: Element, role: string): boolean =>
   hasAttrOf(el, "aria-haspopup");
 
 const shortCaps = (words: readonly Word[], { caps }: Collect): boolean =>
-  caps && words.length === 1 && (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
+  caps &&
+  words.length === 1 &&
+  !isOkay(words) &&
+  (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
 
 const withoutArrows = (text: string): string => {
   const bare = text.replace(ARROWS_BEFORE, "").replace(ARROWS_AFTER, "");
@@ -1019,13 +1051,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const { name, unsure } = accessibleName(el);
   const named = tokens(name);
-  const visible = words.map((word) => word.word);
   const missing = missingFrom(words, name, named);
 
   if (
     unsure ||
     missing.length === 0 ||
-    named.join("").includes(visible.join("")) ||
+    holdsJoined(words, name, named) ||
     tooLong(words, missing, roomFor(el, state.pieces))
   ) {
     return null;

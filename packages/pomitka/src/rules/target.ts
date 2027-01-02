@@ -43,7 +43,13 @@ import {
 import { reachOfPseudo } from "../core/fills";
 import { glidesFor } from "../core/glide";
 import { pageHeight, pageLift } from "../core/held-page";
-import { canClip, escapeOf, holds, holdsAbsolute } from "../core/holds";
+import {
+  canClip,
+  CONTAINED,
+  escapeOf,
+  holds,
+  holdsAbsolute,
+} from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS, PSEUDOS } from "../core/keywords";
 import { recheckLater, remeasureLater } from "../core/later";
@@ -85,6 +91,7 @@ type Entry = {
   lines: readonly Box[] | undefined;
   frame: Element | null | undefined;
   clear: boolean | undefined;
+  usable: boolean | undefined;
   rect: DOMRect;
   reading: Reading;
   sx: number;
@@ -903,6 +910,7 @@ const readEntry = (
     sw,
     sx,
     sy,
+    usable: undefined,
     w: width,
     x: left + sx,
     y: top + sy,
@@ -944,6 +952,48 @@ const clearOf = (t: Entry, ctx: RuleContext): boolean => {
   }
 
   return t.clear;
+};
+
+const mayCrop = (el: Element): boolean => {
+  for (let node = flatParentOf(el); node !== null; node = flatParentOf(node)) {
+    const style = getComputedStyle(node);
+
+    if (
+      style.clipPath !== "none" ||
+      CONTAINED.test(style.contain) ||
+      (style.contentVisibility ?? "visible") !== "visible"
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const openCenter = (t: Entry, ctx: RuleContext): boolean => {
+  if (t.lines !== undefined) {
+    return false;
+  }
+
+  const { height, left, top, width } = t.el.getBoundingClientRect();
+  const spot = new DOMRect(
+    left + (width - AAA_SIZE) / 2,
+    top + (height - AAA_SIZE) / 2,
+    AAA_SIZE,
+    AAA_SIZE
+  );
+
+  return (
+    Math.min(height, width) >= AAA_SIZE &&
+    !mayCrop(t.el) &&
+    !hiddenBy(t.el, spot, ctx)
+  );
+};
+
+const usable = (t: Entry, ctx: RuleContext): boolean => {
+  t.usable ??= clearOf(t, ctx) || openCenter(t, ctx);
+
+  return t.usable;
 };
 
 const clearBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
@@ -3180,7 +3230,7 @@ const sameLink = (
       return false;
     }
 
-    if (onTrack(other, t) || !clearOf(other, ctx)) {
+    if (onTrack(other, t) || !usable(other, ctx)) {
       covered ??= other;
 
       return false;

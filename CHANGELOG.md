@@ -513,6 +513,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - The backdrop of a dialog, a cookie banner or a menu no longer changes the findings of the page behind it. Text, icons, placeholders, links in text and small targets behind a layer that dims or blurs the page are judged as if the layer were closed. Before, the page got one question and the rest went unchecked until the layer closed. On theguardian.com 74 of 77 findings now show with the consent window open, up from 15. An opaque layer over the whole window still gets one question, and so does a tint that holds no dialog and blocks no link or control.
 - A page that a dialog locks with `position: fixed` or `overflow: hidden` on `body` keeps its findings above and below the visible part.
 - `hidden-focus` keeps its findings in repeated menus and slides the page itself hides with `aria-hidden` while a dialog is open. Before, an open dialog turned them into one question.
+- Contrast no longer asks about text whose only shadow is the 1% one that old stylesheets use to switch on font smoothing.
+- A small link passes when a large link to the same page has a badge over its corner, such as "Save $6.75" on a product photo.
+- `label-in-name` reports a button that says only "OK" when its name lacks the word, such as `aria-label="dismiss cookie message"`. It took OK for an abbreviation and stayed silent.
 
 ## 0.0.4 (2026-12-26)
 
