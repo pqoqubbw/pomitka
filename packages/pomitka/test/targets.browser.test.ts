@@ -29,6 +29,9 @@ const swatch = (name: string, tier: string): string =>
 const productCard = (name: string): string =>
   `<div style="flex: none; width: 200px"><a href="/${name}" style="display: block; height: 150px">${name}</a><a href="/${name}" style="display: block; width: 60px; height: 12px; margin-top: 30px; font: 12px/12px sans-serif">${name}</a><a href="/save/${name}" data-expect="target:certain" style="display: block; width: 60px; height: 12px; margin-top: 4px; font: 12px/12px sans-serif">Save</a></div>`;
 
+const tightRow = (name: string, tier: string): string =>
+  `<li style="height: 14px"><a href="/${name}" data-expect="target:${tier}">${name}</a></li>`;
+
 const FIXTURE = `
   <section id="crowded" style="display: flex; gap: 2px; margin: 8px">
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
@@ -548,6 +551,142 @@ describe("targets", () => {
     expect([pending, before, certain()]).toStrictEqual([true, 2, 0]);
   });
 
+  it("stays silent about a menu parked above a sticky header at every scroll (ettika.com)", async () => {
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0; height: 60px; background: #fff; z-index: 5">
+        <div id="menu" style="position: absolute; top: 60px; left: 0; z-index: -1; padding: 20px; transform: translateY(-400px)">${DRAWER_LINKS}</div>
+      </header>
+      <div style="height: 3000px"></div>
+    `;
+
+    scrollTo(0, 0);
+    engine = await audit("aa", [target]);
+
+    const menu = document.querySelector<HTMLElement>("#menu");
+    const counts: number[] = [];
+
+    for (const top of [0, 1200, 0]) {
+      scrollTo(0, top);
+      menu?.style.setProperty("color", top === 0 ? "#111" : "#222");
+      // eslint-disable-next-line no-await-in-loop
+      await engine.flushNow();
+      counts.push(engine.issues.size);
+    }
+
+    menu?.removeAttribute("style");
+    await engine.flushNow();
+
+    expect([...counts, engine.issues.size]).toStrictEqual([0, 0, 0, 2]);
+  });
+
+  it("keeps the answer about links in a sticky header that shrinks and slides away on scroll", async () => {
+    document.body.innerHTML = `
+      <style>#bar a { padding: 8px } #bar.small a { padding: 0 }</style>
+      <header style="position: sticky; top: 0; background: #fff"><div id="bar">${DRAWER_LINKS}</div></header>
+      <div style="height: 3000px"></div>
+    `;
+
+    scrollTo(0, 0);
+    engine = await audit("aa", [target]);
+
+    const bar = document.querySelector<HTMLElement>("#bar");
+    const counts = [engine.issues.size];
+
+    bar?.classList.add("small");
+
+    for (const hidden of [false, true, false]) {
+      scrollTo(0, hidden ? 1200 : 800);
+
+      bar?.style.setProperty(
+        "transform",
+        hidden ? "translateY(-100%)" : "none"
+      );
+
+      // eslint-disable-next-line no-await-in-loop
+      await engine.flushNow();
+      counts.push(engine.issues.size);
+    }
+
+    expect(counts).toStrictEqual([0, 2, 2, 2]);
+  });
+
+  it("keeps the answer about links pinned to the side of a header bar that slides away on scroll", async () => {
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0"><div id="bar" style="position: relative; height: 50px; background: #fff"><div style="position: absolute; top: 8px; right: 10px">${DRAWER_LINKS}</div></div></header>
+      <div style="height: 3000px"></div>
+    `;
+
+    scrollTo(0, 0);
+    engine = await audit("aa", [target]);
+
+    const bar = document.querySelector<HTMLElement>("#bar");
+    const counts = [engine.issues.size];
+
+    for (const top of [800, 0]) {
+      scrollTo(0, top);
+      bar?.style.setProperty("transform", `translateY(${-top / 8}px)`);
+      // eslint-disable-next-line no-await-in-loop
+      await engine.flushNow();
+      counts.push(engine.issues.size);
+    }
+
+    expect(counts).toStrictEqual([2, 2, 2]);
+  });
+
+  it("drops the links of a menu in a sticky header once it closes on a scrolled page", async () => {
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0; height: 60px; background: #fff; z-index: 5">
+        <div id="menu" style="position: absolute; top: 60px; left: 0; z-index: -1; padding: 20px">${DRAWER_LINKS}</div>
+      </header>
+      <div style="height: 3000px"></div>
+    `;
+
+    scrollTo(0, 0);
+    engine = await audit("aa", [target]);
+
+    const menu = document.querySelector<HTMLElement>("#menu");
+    const counts = [engine.issues.size];
+
+    for (const top of [800, 0]) {
+      scrollTo(0, top);
+      menu?.style.setProperty("transform", `translateY(${top - 1200}px)`);
+      // eslint-disable-next-line no-await-in-loop
+      await engine.flushNow();
+      counts.push(engine.issues.size);
+    }
+
+    expect(counts).toStrictEqual([2, 0, 0]);
+  });
+
+  it("asks about two close buttons when a layer covers the edge between them", async () => {
+    document.body.innerHTML = `
+      <style>button { width: 20px; height: 20px; padding: 0; border: 0; background: #888 }</style>
+      <div style="display: flex; gap: 3px; position: relative; margin: 20px">
+        <button data-expect="target:review" aria-label="One"></button><button data-expect="target:review" aria-label="Two"></button>
+        <i style="position: absolute; left: 16px; width: 5px; height: 20px; background: #fff"></i>
+      </div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("stays silent about links below a locked app that shows a cookie note", async () => {
+    document.body.innerHTML = `
+      <style>body { overflow: hidden; height: 100vh; margin: 0 }</style>
+      <div style="position: fixed; inset: 0">
+        <button style="width: 80px; height: 40px">Open</button>
+        <div role="dialog" aria-label="Cookies" style="position: absolute; right: 10px; bottom: 10px"><button style="width: 80px; height: 40px">Accept</button></div>
+      </div>
+      <div style="position: absolute; bottom: 0; transform: translateY(100%)">${DRAWER_LINKS}</div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("decides crowded targets below the fold and under a sticky bar the same at every scroll", async () => {
     const pair = `<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>`;
 
@@ -946,6 +1085,42 @@ describe("targets", () => {
         <a href="/Alpha" style="flex: none; width: 300px; height: 80px">Cards</a><input name="children" aria-label="Children" style="flex: none; width: 300px; height: 80px">
       </form></div>
       <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["", ""],
+    [
+      'data-expect="target:review"',
+      '<p style="position: absolute; inset: 0; margin: 0; background: #eee">Ad</p>',
+    ],
+  ])(
+    "compares a small title with the photo link behind it when the photo sits at z-index -1 (radio5.com.pl)",
+    async (expected, over) => {
+      document.body.innerHTML = `
+        <div style="position: relative; width: 400px; height: 286px">
+          <a href="/one" aria-label="One"><div style="position: relative; z-index: 0; height: 286px"><div style="position: absolute; z-index: -1; inset: 0; background: teal"></div></div></a>${over}
+          <div style="position: absolute; bottom: 0; left: 0; padding: 10px; font: 12px/14px Arial">
+            <a href="/one" ${expected} style="display: block; color: #fff">One</a>
+            <a href="/two" data-expect="target:certain" style="display: block; color: #fff">Two</a>
+          </div>
+        </div>`;
+
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("fails crowded links whose boxes overlap by a pixel or two and asks when the middle is hidden (landroverusa.com)", async () => {
+    document.body.innerHTML = `
+      <style>ul { position: relative; margin: 20px 0 60px; padding: 0; list-style: none } li a { display: block; width: 90px; height: 16px; font: 14px/16px Arial }</style>
+      <ul>${["Alpha", "Beta", "Gamma"].map((name) => tightRow(name, "certain")).join("")}</ul>
+      <ul>${tightRow("Delta", "review")}${tightRow("Kappa", "review")}<i style="position: absolute; inset: 2px auto auto 0; width: 100px; height: 24px; background: #eee"></i></ul>
     `;
 
     engine = await audit("aa", [target]);

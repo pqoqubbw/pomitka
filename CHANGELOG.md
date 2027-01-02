@@ -539,6 +539,12 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text that a `clip-path` hides completely is no longer checked: in a block clipped to a polygon without width or height, or in the part an `inset()` cuts off. It used to fail although nobody sees it.
 - Icons on a gradient larger than their button (`background-size: 200% 200%`) are now checked.
 - Contrast no longer asks about a link with an arrow icon after its text when a small negative `margin-top` lifts the icon within its own line.
+- Text for screen readers that `clip` hides no longer gets a contrast question when a fade or another layer lies over its place.
+- A color swatch is judged by its own fill when the input sits beside a wrapper element around it. It used to be a question.
+- A popup with a fully see-through layer around it no longer changes the answers about the page behind it, as with a dimmed one.
+- Target size no longer reports links in a menu parked above a sticky header. They used to appear once the page scrolled.
+- Target size sees a photo link as large enough when its photo sits at a negative `z-index` inside the link. A small title with the same address used to be a question.
+- Crowded small links whose boxes overlap by a pixel or two now fail target size. They used to be a question, because each one slightly covers the next. It stays a question when the middle of the link is hidden or the covered edge could make enough room.
 
 ## 0.0.4 (2026-12-26)
 

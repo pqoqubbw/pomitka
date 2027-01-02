@@ -79,6 +79,10 @@ const LAYERS: {
     name: "a dimmer around its dialog",
   },
   {
+    html: `<div role="dialog" aria-modal="true" aria-label="Newsletter" style="${DIM}; background: rgb(132 117 78 / 0%)">${CARD.replace('role="dialog"', "")}</div>`,
+    name: "a see-through layer around its dialog",
+  },
+  {
     html: `<div style="${DIM}; background: #fff3; backdrop-filter: blur(8px)"></div>${CARD}`,
     name: "a glass layer",
   },

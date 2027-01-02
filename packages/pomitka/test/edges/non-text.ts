@@ -176,6 +176,24 @@ const STACKED =
 
 const SEE_THROUGH: readonly EdgeCase[] = [
   {
+    expect: { "#a": "none", "#b": "review", "#c": "review" },
+    html: '<style>.pick{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}.pick+label{display:flex;width:32px;height:32px;margin:8px}.wrap{display:flex;padding:4px}.dot{display:block;width:24px;height:24px;border-radius:50%;background:conic-gradient(#f9eed6 0deg,#f9eed6 100%)}.ring{box-shadow:inset 0 0 0 1px rgb(0 0 0/.58)}.pale{box-shadow:inset 0 0 0 1px rgb(0 0 0/.1)}.dim{opacity:.3}</style><input class="pick" type="checkbox" id="a" aria-label="Beige"><label for="a"><span class="wrap"><span class="dot ring"></span></span></label><input class="pick" type="checkbox" id="b" aria-label="Sand"><label for="b"><span class="wrap"><span class="dot pale"></span></span></label><input class="pick" type="checkbox" id="c" aria-label="Cream"><label for="c"><span class="wrap dim"><span class="dot ring"></span></span></label>',
+    name: "color swatch inside a wrapper of a hidden checkbox (vistaprint.se)",
+    why: "a dark ring two levels down shows the box, a pale or a faded one does not",
+  },
+  {
+    expect: {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#d": "review",
+      "#e": "review",
+    },
+    html: '<style>.pick{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}.pick+label{display:block;width:24px;height:24px;margin:8px}.in{display:block;position:relative;width:24px;height:24px}.in>*{position:absolute;inset:0}.tick{background:#111}</style><input class="pick" type="checkbox" id="a" aria-label="Option a"><label for="a"><span class="in"><span style="border:1px solid #ddd"></span><span class="tick" style="clip-path:inset(100% 0 0 0)"></span></span></label><input class="pick" type="checkbox" id="b" aria-label="Option b"><label for="b"><span class="in"><span class="tick"></span><span style="background:#f4f4f4"></span></span></label><input class="pick" type="checkbox" id="c" aria-label="Option c"><label for="c"><span class="in"><span class="tick" style="opacity:0.05"></span></span></label><input class="pick" type="checkbox" id="d" aria-label="Option d"><label for="d"><span class="in"><span class="tick" style="inset:0 18px 18px 0"></span></span></label><input class="pick" type="checkbox" id="e" aria-label="Option e"><label for="e"><span class="in" style="overflow:hidden"><span class="tick" style="inset:24px 0 -24px"></span></span></label>',
+    name: "dark part inside a wrapper that is cut, covered, faded, tiny or slid out",
+    why: "a part that does not show as it stands says nothing about the box",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton("background:#0a0a09;color:rgba(245,245,240,0.3)", COPY),
     name: "copy icon drawn in 30% white on near black",

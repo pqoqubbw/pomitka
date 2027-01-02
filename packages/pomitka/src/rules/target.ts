@@ -7,6 +7,7 @@ import {
   coverHolds,
   coverNow,
   mightBeHidden,
+  outOfReach,
   prepareCover,
   tapsShut,
   viewportFlow,
@@ -781,6 +782,32 @@ const outside = (
   );
 };
 
+const hangsIn = (el: Element, frame: Element): boolean => {
+  for (
+    let node: Element | null = el;
+    node !== null && node !== frame;
+    node = parentOf(node)
+  ) {
+    const holder = parentOf(node);
+
+    if (
+      getComputedStyle(node).position === "absolute" &&
+      holder !== null &&
+      !outOfReach(holder, holder.getBoundingClientRect())
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const parkedIn = (el: Element, rect: DOMRect, frame: Element | null): boolean =>
+  frame !== null &&
+  getComputedStyle(frame).position === "sticky" &&
+  outOfReach(el, rect) &&
+  hangsIn(el, frame);
+
 const unreachable = (
   el: Element,
   rect: DOMRect,
@@ -789,7 +816,12 @@ const unreachable = (
 ): boolean => {
   const reach = reachedAt(el, rect, reading);
 
-  return reach === null || outside(el, reach, frame, reading) || cutAway(el);
+  return (
+    reach === null ||
+    outside(el, reach, frame, reading) ||
+    cutAway(el) ||
+    parkedIn(el, rect, frame)
+  );
 };
 
 const holdsBlock = (el: Element): boolean => {
@@ -999,6 +1031,20 @@ const usable = (t: Entry, ctx: RuleContext): boolean => {
   t.usable ??= clearOf(t, ctx) || openCenter(t, ctx);
 
   return t.usable;
+};
+
+const middleShows = (t: Entry, ctx: RuleContext): boolean => {
+  if (clearOf(t, ctx)) {
+    return true;
+  }
+
+  const { height, left, top, width } = t.el.getBoundingClientRect();
+
+  return !hiddenBy(
+    t.el,
+    new DOMRect(left + width / 4, top + height / 4, width / 2, height / 2),
+    ctx
+  );
 };
 
 const clearBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
@@ -1832,12 +1878,42 @@ const tapsBeside = (t: Entry, other: Entry, ctx: RuleContext): Taps => {
     : taps;
 };
 
+const EDGES = [-1 / 8, 1 / 8] as const;
+
+const closeWhenCut = (t: Entry, other: Entry): boolean => {
+  if (t.lines !== undefined || other.lines !== undefined) {
+    return false;
+  }
+
+  const own = rectOf(t);
+  const box = rectOf(other);
+  const small = under(other, AA_SIZE);
+  const spot = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+
+  return EDGES.every((across) =>
+    EDGES.every((down) => {
+      const x = own.left + own.width * (1 / 2 + across);
+      const y = own.top + own.height * (1 / 2 + down);
+      const dx = Math.max(box.left - x, 0, x - box.right);
+      const dy = Math.max(box.top - y, 0, y - box.bottom);
+
+      return (
+        Math.hypot(dx, dy) < AA_SIZE / 2 - ROUND ||
+        (small && Math.hypot(x - spot.x, y - spot.y) < AA_SIZE - ROUND)
+      );
+    })
+  );
+};
+
 const clearPair = (
   t: Entry,
   { other, taps }: Pick<Hit, "other" | "taps">,
   ctx: RuleContext
 ): boolean =>
-  taps === "free" && clearBeside(t, other, ctx) && openBeside(t, other, ctx);
+  taps === "free" &&
+  (clearBeside(t, other, ctx) ||
+    (closeWhenCut(t, other) && middleShows(t, ctx))) &&
+  openBeside(t, other, ctx);
 
 type Meeting = { taps: Taps; together: number };
 
@@ -3578,7 +3654,7 @@ const reviewReason = (
     return STEPPER_REASON;
   }
 
-  if (!clearOf(t, ctx) && (!aaa || under(t, AA_SIZE))) {
+  if (!middleShows(t, ctx) && (!aaa || under(t, AA_SIZE))) {
     return COVER_REASON;
   }
 

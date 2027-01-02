@@ -2683,6 +2683,12 @@ const MEDIA: readonly EdgeCase[] = [
     why: "a gradient of full size leaves no gap, half the height does",
   },
   {
+    expect: { "#a": "none", "#b": "review", "#c": "none" },
+    html: `<style>.fade{position:relative;width:300px;font:16px/24px Arial;background:#fff}.fade::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgb(255 255 255/0) 60%,#333);pointer-events:none}.cart{display:block;height:60px;text-align:right}.sr{position:absolute;right:0;width:44px;height:48px;overflow:hidden;clip:rect(0,0,0,0)}</style><div class="fade"><div class="cart"><span id="a" class="sr">0</span></div><div class="cart"><span id="b">Cart</span></div><div class="cart"><span class="sr"><b id="c">0</b></span></div></div>`,
+    name: "lafourche.fr number for screen readers under the faded edge of a carousel",
+    why: "the clip hides the number wherever it stands, the visible word meets the fade",
+  },
+  {
     expect: {
       "#a": "none",
       "#b": "certain",

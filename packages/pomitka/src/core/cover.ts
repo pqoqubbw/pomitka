@@ -3587,7 +3587,8 @@ const COLUMNS = ":scope > colgroup, :scope > colgroup > col, :scope > col";
 const kinOf = (
   owners: readonly Element[],
   inner = false,
-  spread = false
+  spread = false,
+  taps = false
 ): Kin => {
   const above = new Map<Element, boolean>();
   const own = new Set(owners);
@@ -3636,7 +3637,7 @@ const kinOf = (
         );
       }
 
-      loose ||= sunk(getComputedStyle(node));
+      loose ||= !taps && sunk(getComputedStyle(node));
     }
 
     return false;
@@ -8210,17 +8211,31 @@ const blocksTaps = (veil: Glaze, ctx: RuleContext): boolean => {
   );
 };
 
+const clearLids = (ctx: RuleContext): readonly Glaze[] =>
+  indexOf(ctx).pinned.flatMap((pin) =>
+    pin.fixed &&
+    pin.full &&
+    !pin.veil &&
+    flatClosestOf(pin.el, DIALOGS) !== null &&
+    !hidesView(pin, MAX_ROUND) &&
+    closedBy(pin.el, ctx)
+      ? [{ by: pin.el, el: pin.el, fore: null, low: false }]
+      : []
+  );
+
 const passesFor = (ctx: RuleContext): readonly Glaze[] =>
   ctx.pass("cover:passing", () => {
     const veils = veilsOver(ctx);
+    const clear = clearLids(ctx).filter(
+      ({ el }) => !veils.some((veil) => veil.el === el)
+    );
 
     if (veils.length === 0) {
-      return veils;
+      return clear;
     }
 
     const { pinned } = indexOf(ctx);
-
-    return veils.filter(
+    const dimming = veils.filter(
       (veil) =>
         !(
           veil.fore === null &&
@@ -8232,6 +8247,8 @@ const passesFor = (ctx: RuleContext): readonly Glaze[] =>
         lone(veil) &&
         (speaks(veil.el) || blocksTaps(veil, ctx))
     );
+
+    return [...dimming, ...clear];
   });
 
 const staying = (ctx: RuleContext): readonly Glaze[] => {
@@ -8621,8 +8638,13 @@ const ownSweep = (
 ): DOMRect =>
   scrolls(getComputedStyle(scroller)) ? sweep(reach, scroller, ctx) : reach;
 
-const kinWith = (el: Element, allowed: readonly Element[], self: Kin): Kin =>
-  allowed.length === 0 ? self : kinOf([el, ...allowed]);
+const kinWith = (
+  el: Element,
+  allowed: readonly Element[],
+  self: Kin,
+  taps: boolean
+): Kin =>
+  allowed.length === 0 ? self : kinOf([el, ...allowed], false, false, taps);
 
 const restOfRoot = (
   index: Index,
@@ -9587,8 +9609,8 @@ const overlappedOn = (
   spread: boolean,
   whole: boolean
 ): boolean => {
-  const self = kinOf([el], inner, spread);
-  const kin = kinWith(el, allowed, self);
+  const self = kinOf([el], inner, spread, onTop);
+  const kin = kinWith(el, allowed, self, onTop);
   const index = indexOf(ctx);
   const { cut, rect } = inClips(el, full, index);
   const root = pinnedRootOf(self, index);

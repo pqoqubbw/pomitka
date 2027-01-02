@@ -1398,6 +1398,81 @@ const blendsIn = (
   );
 };
 
+const showsPseudo = (el: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const { content, display } = getComputedStyle(el, pseudo);
+
+    return content !== "none" && content !== "normal" && display !== "none";
+  });
+
+const holdsWhole = (outer: DOMRect, inner: DOMRect): boolean =>
+  holdsBox(outer, inner) &&
+  inner.top >= outer.top - HOLD_SLACK &&
+  inner.bottom <= outer.bottom + HOLD_SLACK;
+
+const overlap = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+const onlyShown = (wrapper: Element, ctx: RuleContext): Element | null => {
+  const shown = [...flatKids(wrapper, ctx)].filter(
+    (kid) => !isInvisible(kid) && !visuallyHidden(kid)
+  );
+
+  return shown.length === 1 ? (shown[0] ?? null) : null;
+};
+
+const standsAlone = (
+  part: Element,
+  host: Element,
+  ctx: RuleContext
+): boolean => {
+  const rect = part.getBoundingClientRect();
+  const parts = flatInside(host, ctx);
+
+  return (
+    parts.length <= MAX_PARTS &&
+    parts.every(
+      (other) =>
+        other === part ||
+        other.contains(part) ||
+        isInvisible(other) ||
+        visuallyHidden(other) ||
+        !overlap(rect, other.getBoundingClientRect())
+    )
+  );
+};
+
+const wrappedPart = (
+  wrapper: Element,
+  host: Element,
+  ctx: RuleContext
+): Element | null => {
+  const part = onlyShown(wrapper, ctx);
+  const box = host.getBoundingClientRect();
+
+  if (
+    part === null ||
+    tagOf(part) === "svg" ||
+    !paintsSomething(part) ||
+    !standsAlone(part, host, ctx)
+  ) {
+    return null;
+  }
+
+  const rect = part.getBoundingClientRect();
+
+  return rect.width * 2 >= box.width &&
+    rect.height * 2 >= box.height &&
+    [wrapper, part].every((el) => {
+      const style = getComputedStyle(el);
+
+      return unfiltered(style) && drawnWhole(style) && !showsPseudo(el);
+    }) &&
+    [host, wrapper].every((el) => holdsWhole(el.getBoundingClientRect(), rect))
+    ? part
+    : null;
+};
+
 const childrenLook = (
   el: Element,
   look: Look,
@@ -1426,6 +1501,23 @@ const childrenLook = (
 
     if (!paintsSomething(child)) {
       parts.sure &&= !hidesParts(child, ctx);
+
+      if (track === null && !nested) {
+        const part = wrappedPart(child, el, ctx);
+
+        if (part !== null) {
+          const { cues } = lookOf(
+            getComputedStyle(part),
+            { ...scene, outside: look.inside },
+            opacity,
+            ctx,
+            look.fill
+          );
+
+          parts.best = Math.max(parts.best, ...cues.map(({ ratio }) => ratio));
+        }
+      }
+
       continue;
     }
 
