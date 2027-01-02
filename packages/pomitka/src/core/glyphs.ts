@@ -100,7 +100,7 @@ const TABULAR = "tnum";
 
 const FEATURE = /^["'](?<tag>.{4})["'](?:\s+(?:1|on))?$/u;
 
-const DIGITS = "0123456789";
+const DIGITS = "0 1 2 3 4 5 6 7 8 9".split(" ");
 
 const NUMBERS = lazy(() => /\p{N}/u);
 
@@ -141,8 +141,7 @@ const keepsGlyphs = (style: CSSStyleDeclaration): boolean => {
 };
 
 const evenDigits = (paint: Paint): boolean =>
-  new Set([...DIGITS].map((digit) => paint.measureText(digit).width)).size ===
-  1;
+  new Set(DIGITS.map((digit) => paint.measureText(digit).width)).size === 1;
 
 const numbersFit = (
   paint: Paint,

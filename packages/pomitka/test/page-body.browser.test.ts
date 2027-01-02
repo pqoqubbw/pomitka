@@ -132,6 +132,7 @@ describe("checks that look at the body", () => {
   it("talks about focus only where presentation sits on a focusable element (annyblatt.com)", async () => {
     document.body.innerHTML =
       '<ul><li role="presentation">How can I pay?</li></ul><button role="presentation">Pay</button>';
+
     engine = await audit("aa", [roleAllowed]);
 
     expect(

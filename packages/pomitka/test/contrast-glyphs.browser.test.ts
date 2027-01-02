@@ -302,7 +302,7 @@ describe("contrast right beside the letters", () => {
   it("draws no letters of its own when a font feature may change them", async () => {
     await loadFonts();
 
-    const inter = "font-family: pomitka-sans; font-weight: 500";
+    const inter = ["font-family: pomitka-sans", "font-weight: 500"].join(";");
 
     document.body.innerHTML = [
       line("", "Hold", "font-feature-settings: 'liga'"),
