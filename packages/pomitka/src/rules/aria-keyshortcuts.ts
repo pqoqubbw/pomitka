@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note, replaced } from "../core/sheet";
@@ -312,7 +313,7 @@ const corrected = (problem: string, shortcut: string): string => {
   const modifiers = tokens.filter((token) => isModifier(kindOf(token)));
 
   if (problem === "empty") {
-    return shortcut.endsWith("++")
+    return hasSuffix(shortcut, "++")
       ? `${shortcut.slice(0, -1)}Plus`
       : `${tokens.filter((token) => token !== "").join("+")}+…`;
   }

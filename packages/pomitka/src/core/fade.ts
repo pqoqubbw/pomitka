@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { COLOR_TOKEN, parseColor } from "./color";
 import type { Rgba } from "./color";
 import { firstChildOf, flatParentOf, holdsFlat, nextSiblingOf } from "./el";
@@ -27,8 +28,8 @@ const WHITE: Rgba = { a: 1, b: 1, g: 1, r: 1 };
 const erasesTo = (style: CSSStyleDeclaration): Rgba | null => {
   if (
     style.position !== "absolute" ||
-    style.zIndex.startsWith("-") ||
-    !style.backgroundImage.startsWith(LINEAR)
+    hasPrefix(style.zIndex, "-") ||
+    !hasPrefix(style.backgroundImage, LINEAR)
   ) {
     return null;
   }

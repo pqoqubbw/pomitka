@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -12,6 +12,8 @@ const frame = async (): Promise<void> => {
     });
   });
 };
+
+const WAIT = { interval: 50, timeout: 10_000 };
 
 const FAILS = 'data-expect="contrast:certain"';
 
@@ -110,7 +112,49 @@ const footer = (
 
 const GRAY = "rgb(107, 114, 128)";
 
+const pointed = (
+  verdict: string,
+  { arrow = "", fill = "#12a1c5", font = "12px/12px", names = "" } = {}
+): string => `
+  <style>.tip::after { content: ""; position: absolute; left: 8px; bottom: 2px; z-index: 1; width: 10px; height: 10px; transform: rotate(45deg); background: ${fill}; ${arrow} }</style>
+  <span class="tip ${names}" style="position: relative; display: inline-block; padding: 8px 12px 7px; font: ${font} Arial; color: #fff; background: ${fill}" ${verdict}>New this week</span>`;
+
+const blankDays = (rows: string): string =>
+  `<table style="${TYPE}; background: #fff; color: #000"><tbody>${rows}</tbody></table>`;
+
+const BLANK = 'class="blank" style="color: #fff"';
+
 const CASES: Record<string, string> = {
+  "taniefajerwerki.pl: an arrow in the label's color over the foot of a letter":
+    pointed(DRAWN),
+  "an arrow in another color over the foot of a letter": pointed(UNSURE, {
+    arrow: "background: #000;",
+  }),
+  "an arrow over a label that looks disabled": pointed(UNSURE, {
+    names: "disabled",
+  }),
+  "an arrow over a large semibold label between 3:1 and 4.5:1": pointed(
+    UNSURE,
+    {
+      font: "600 20px/20px",
+    }
+  ),
+  "an arrow over a label parked where no scroll reaches it": `<div style="position: absolute; left: -400px; top: 0">${pointed(REPLAYS ? PASSES : UNSURE)}</div>`,
+  "a plate in the label's color over most of its letters": pointed(UNSURE, {
+    arrow: "width: 60px; height: 20px; transform: none;",
+  }),
+  "stops.lt: one question for the blank days of a calendar": blankDays(`
+    <tr><td><span ${BLANK} ${UNSURE}>S</span></td><td>1</td><td><span ${BLANK} ${PASSES}>S</span></td></tr>
+    <tr><td><span ${BLANK} ${PASSES}>S</span></td><td><b ${BLANK} ${UNSURE}>S</b></td><td>2</td></tr>`),
+  "blank days drawn in the color of each row": blankDays(`
+    <tr><td><span class="blank" style="-webkit-text-fill-color: #fff" ${UNSURE}>S</span></td></tr>
+    <tr style="background: #f00"><td><span class="blank" style="-webkit-text-fill-color: #f00" ${UNSURE}>S</span></td></tr>`),
+  "two blank texts that share no class": blankDays(`
+    <tr><td><span style="color: #fff" ${UNSURE}>S</span></td></tr>
+    <tr><td><span style="color: #fff" ${UNSURE}>Call us</span></td></tr>`),
+  "blank days of two calendars": `
+    ${blankDays(`<tr><td><span ${BLANK} ${UNSURE}>S</span></td></tr>`)}
+    ${blankDays(`<tr><td><span ${BLANK} ${UNSURE}>S</span></td></tr>`)}`,
   "blackcircles.ca: one question for the texts of a section still to be laid out": `
     <div style="height: 20000px"></div>
     <section style="${LAZY}"><div style="height: 300px"></div>
@@ -270,6 +314,23 @@ describe("contrast on real pages, part seven", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("reports a label under its arrow that fails only AAA as an AAA failure", async () => {
+    document.body.innerHTML = pointed("", { fill: "#1b6a82" });
+    engine = await audit("aaa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ level, tier, wcag }) => ({
+        level,
+        tier,
+        wcag,
+      }))
+    ).toStrictEqual([
+      REPLAYS
+        ? { level: "aaa", tier: "certain", wcag: "1.4.6" }
+        : { level: undefined, tier: "review", wcag: undefined },
+    ]);
+  });
+
   it("gives each text of a section in a shadow root its own answer once it is laid out", async () => {
     document.body.innerHTML = '<div style="height: 20000px"></div><div></div>';
 
@@ -291,8 +352,7 @@ describe("contrast on real pages, part seven", () => {
     expect(more).toStrictEqual([]);
 
     scrollTo(0, 20_000);
-    await frame();
-    await frame();
+    await vi.waitUntil(() => !reasons().includes(before), WAIT);
     await settle(engine);
 
     expect(reasons()).toHaveLength(2);

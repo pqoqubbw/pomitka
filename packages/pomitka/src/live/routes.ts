@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { isAriaHidden, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, checkVisibilityOf, closestOf } from "../core/el";
@@ -48,7 +49,7 @@ const AFTER = new WeakMap<Window, Taken>();
 const keyOf = (link: Element, win: Window): string => {
   const href = attrOf(link, "href")?.trim() ?? "";
 
-  if (href === "" || href.startsWith("#") || /^javascript:/iu.test(href)) {
+  if (href === "" || hasPrefix(href, "#") || /^javascript:/iu.test(href)) {
     return "";
   }
 

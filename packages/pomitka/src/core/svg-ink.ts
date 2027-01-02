@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { tagOf } from "./dom";
@@ -392,7 +393,7 @@ const pathData = (el: Element): string => {
   const shown = own === "" || own === "none" ? "" : own;
 
   if (shown !== "") {
-    return shown.startsWith("path(")
+    return hasPrefix(shown, "path(")
       ? shown.slice(shown.indexOf('"') + 1, shown.lastIndexOf('"'))
       : shown;
   }
@@ -445,7 +446,7 @@ const radiusOf = (value: string, whole: number): number | null => {
 
   const size = leadingNumber(value) || 0;
 
-  return value.endsWith("%") ? (size / 100) * whole : size;
+  return hasSuffix(value, "%") ? (size / 100) * whole : size;
 };
 
 const rectData = (el: SVGGeometryElement): string => {

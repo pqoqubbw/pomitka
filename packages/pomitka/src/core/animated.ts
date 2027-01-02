@@ -1,5 +1,5 @@
-import { DOC } from "./doc";
 import { inEpoch, indexIn, sliceIn } from "./epoch";
+import { animationsIn, livingRoot } from "./shadow";
 
 const NO_KEYS: ReadonlySet<string> = new Set();
 
@@ -8,9 +8,7 @@ const keysByTarget = (
 ): Map<Element, Set<string>> => {
   const found = new Map<Element, Set<string>>();
 
-  for (const { effect } of root === document
-    ? DOC.getAnimations(document)
-    : root.getAnimations()) {
+  for (const { effect } of animationsIn(root)) {
     if (
       effect instanceof KeyframeEffect &&
       effect.target !== null &&
@@ -33,7 +31,7 @@ const keysByTarget = (
 
 const animates = (el: Element, names: ReadonlySet<string>): boolean => {
   const root = el.getRootNode();
-  const scope = root instanceof ShadowRoot ? root : document;
+  const scope = livingRoot(root);
   const keys = indexIn("animated:keys", scope, () => keysByTarget(scope)).get(
     el
   );
@@ -48,9 +46,7 @@ const listedIn = (
 ): Map<Element, readonly Animation[]> => {
   const found = new Map<Element, Animation[]>();
 
-  for (const animation of root === document
-    ? DOC.getAnimations(document)
-    : root.getAnimations()) {
+  for (const animation of animationsIn(root)) {
     const { effect } = animation;
 
     if (
@@ -73,9 +69,9 @@ const listedIn = (
 
 const playingOn = (el: Element): readonly Animation[] => {
   const root = el.getRootNode();
-  const scope = root instanceof ShadowRoot ? root : document;
+  const scope = livingRoot(root);
 
-  return inEpoch() && root === scope
+  return inEpoch() && (root === scope || root instanceof ShadowRoot)
     ? (sliceIn("animated:playing", scope, () => listedIn(scope)).get(el) ??
         NO_ANIMATIONS)
     : Element.prototype.getAnimations.call(el);

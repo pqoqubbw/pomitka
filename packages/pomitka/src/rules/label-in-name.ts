@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { hasSuffix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import { wakeOnLoad } from "../core/awaited";
 import { parseColor } from "../core/color";
@@ -594,7 +595,7 @@ const PREFIX_MAX = 2;
 const prefixed = (one: string, other: string): boolean => {
   const [short, long] = one.length < other.length ? [one, other] : [other, one];
 
-  return long.endsWith(short) && long.length - short.length <= PREFIX_MAX;
+  return hasSuffix(long, short) && long.length - short.length <= PREFIX_MAX;
 };
 
 const scriptOf = (word: string): number =>

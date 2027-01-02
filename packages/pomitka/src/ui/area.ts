@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { checkVisibilityOf } from "../core/el";
@@ -152,7 +153,7 @@ const spells = (el: Element): boolean =>
       content !== "none" &&
       content !== "normal" &&
       (WORDS.test(content.replace(QUOTED, "$<text>")) ||
-        display.startsWith("inline-")) &&
+        hasPrefix(display, "inline-")) &&
       display !== "none" &&
       !OUTSIDE.has(position)
     );

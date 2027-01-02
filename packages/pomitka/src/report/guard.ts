@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { isAriaHidden, isInert, isInvisible, textOf } from "../core/dom";
 import { attrOf, flatParentOf } from "../core/el";
@@ -48,8 +49,8 @@ const sameText = (el: Element, text: string): boolean => {
 
   const now = textOf(el, TEXT_MAX);
 
-  return text.endsWith(ELLIPSIS)
-    ? now.startsWith(text.slice(0, -1))
+  return hasSuffix(text, ELLIPSIS)
+    ? hasPrefix(now, text.slice(0, -1))
     : now === text;
 };
 
@@ -212,7 +213,7 @@ const styleHiding = (el: Element, text: string): string | null => {
 };
 
 const addedOf = (el: Element, probe: Probe): string | null => {
-  if (probe.markup.endsWith(ELLIPSIS)) {
+  if (hasSuffix(probe.markup, ELLIPSIS)) {
     return null;
   }
 

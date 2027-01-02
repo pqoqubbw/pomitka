@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { NAME_FROM_CONTENT, roleOf } from "./aria";
 import { contentText } from "./css-content";
 import { DOC } from "./doc";
@@ -17,7 +18,7 @@ import {
   matchesOf,
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
-import { ownersById, reflectedOf } from "./ids";
+import { byIdIn, ownersById, reflectedOf } from "./ids";
 import { HUMAN_TEXT } from "./keywords";
 import { placeholderOf } from "./placeholder";
 import { spritePart, spritesLoad } from "./sprite";
@@ -51,10 +52,6 @@ type Walk = (
 ) => string;
 
 type Labeled = Element & { labels?: NodeListOf<HTMLLabelElement> | null };
-
-type IdRoot = Node & {
-  getElementById?: (id: string) => HTMLElement | null;
-};
 
 const MAX_DEPTH = 200;
 
@@ -174,8 +171,6 @@ const labelsOf = (el: Element): HTMLLabelElement[] => {
 const isInputLike = (el: Element): el is HTMLInputElement => "type" in el;
 
 const isTable = (el: Element): el is HTMLTableElement => "caption" in el;
-
-const isIdRoot = (node: Node): node is IdRoot => "getElementById" in node;
 
 const asciiTrim = (text: string): string => text.replace(ASCII_EDGES, "");
 
@@ -342,7 +337,7 @@ const partMayName = (target: Element, copies: number): boolean =>
 const referenceMayName = (use: Element, copies = 0): boolean => {
   const href = hrefOf(use);
 
-  if (!href.startsWith("#") || copies > MAX_COPIES) {
+  if (!hasPrefix(href, "#") || copies > MAX_COPIES) {
     return href !== "";
   }
 
@@ -375,7 +370,7 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
   }
 
   if (el instanceof SVGUseElement && referenceMayName(el)) {
-    if (hrefOf(el).startsWith("#")) {
+    if (hasPrefix(hrefOf(el), "#")) {
       state.unsure = true;
     } else {
       state.sprites.push(el);
@@ -483,14 +478,8 @@ const nativeName = (el: Element, state: NameState): string => {
   return "";
 };
 
-const lookupById = (root: Node, id: string): Element | null => {
-  const found = isIdRoot(root) ? root.getElementById?.(id) : undefined;
-
-  return found ?? DOC.getElementById(document, id);
-};
-
-const ownRootById = (root: Node, id: string): Element | null =>
-  (isIdRoot(root) ? root.getElementById?.(id) : null) ?? null;
+const lookupById = (root: Node, id: string): Element | null =>
+  byIdIn(root, id) ?? DOC.getElementById(document, id);
 
 const outsideRoot = (root: Node, id: string): boolean => {
   if (!(root instanceof ShadowRoot)) {
@@ -499,7 +488,7 @@ const outsideRoot = (root: Node, id: string): boolean => {
 
   const outer = root.host.getRootNode();
 
-  return ownRootById(outer, id) !== null || outsideRoot(outer, id);
+  return byIdIn(outer, id) !== null || outsideRoot(outer, id);
 };
 
 const ownersIn = (root: Document | ShadowRoot): Map<Element, Element> =>
@@ -662,7 +651,7 @@ const labelledbyName = (el: Element, state: NameState): string => {
 
   if (
     root instanceof ShadowRoot &&
-    ids.some((id) => ownRootById(root, id) === null && outsideRoot(root, id))
+    ids.some((id) => byIdIn(root, id) === null && outsideRoot(root, id))
   ) {
     state.crossRoot = true;
     state.unsure = true;
@@ -670,7 +659,7 @@ const labelledbyName = (el: Element, state: NameState): string => {
 
   const parts = ids
     .map((id) =>
-      root instanceof ShadowRoot ? ownRootById(root, id) : lookupById(root, id)
+      root instanceof ShadowRoot ? byIdIn(root, id) : lookupById(root, id)
     )
     .filter((node): node is Element => node !== null)
     .map((node) => walkReferenced(node, state));

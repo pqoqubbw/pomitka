@@ -1,3 +1,4 @@
+import { hasPrefix } from "./affix";
 import {
   fromLinear,
   luminance,
@@ -22,7 +23,7 @@ import {
   stopsAt,
   wordsOf,
 } from "./layers";
-import { times, indexed } from "./native";
+import { indexed, times } from "./native";
 import { leadingNumber } from "./number";
 import { thickestIn } from "./pen";
 import { gridOf, toneSamples, windowTone } from "./pixels";
@@ -1213,7 +1214,7 @@ const wholeSamples = (
   const stops = inner === undefined ? null : stopsOf(inner);
   const whole = inner === undefined ? null : headOf(inner);
   const places =
-    whole === null || layer.startsWith("repeating-")
+    whole === null || hasPrefix(layer, "repeating-")
       ? null
       : placesOf(whole.stops);
 
@@ -1657,7 +1658,7 @@ const hullWith = (
     .map(([index, layer]) => {
       const full = sizedFull(style, index) && unmoved(style, index);
 
-      return layer.startsWith("url(")
+      return hasPrefix(layer, "url(")
         ? urlSamples(
             layer,
             { box: placed ? box : null, index, line, style },
@@ -1757,7 +1758,7 @@ const SLANT = 0.1;
 const gradientStripe = (layer: string, box: DOMRect): Stripe | null => {
   const inner = GRADIENT_CALL.exec(layer)?.groups?.inner;
   const head =
-    inner !== undefined && layer.startsWith("linear-gradient(")
+    inner !== undefined && hasPrefix(layer, "linear-gradient(")
       ? headOf(inner)
       : null;
   const [dx, dy] = (head && directionOf(head.words, box)) ?? [0, 0];
@@ -1793,7 +1794,7 @@ const stripeIn = (
   const size = cycled(argsOfList(style.backgroundSize), index, "auto");
   const full = sizedFull(style, index) || FILLS_BOX.has(size);
 
-  if (!layer.startsWith("url(")) {
+  if (!hasPrefix(layer, "url(")) {
     return full && unmoved(style, index) ? gradientStripe(layer, box) : null;
   }
 

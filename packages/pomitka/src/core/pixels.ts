@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasSuffix } from "./affix";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { attrOf, loadFrom } from "./el";
@@ -743,7 +744,7 @@ const bytesOf = async (
   const data = DATA_URL.exec(url)?.groups;
 
   if (data?.body !== undefined) {
-    return data.head?.endsWith(";base64") === true
+    return hasSuffix(data.head ?? "", ";base64")
       ? Uint8Array.from(atob(data.body), (char) => char.codePointAt(0) ?? 0)
       : new TextEncoder().encode(
           decodeURIComponent(data.body.replace(BARE_PERCENT, "%25"))

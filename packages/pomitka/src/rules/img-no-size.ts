@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { OUT_OF_FLOW } from "../core/keywords";
@@ -35,7 +36,7 @@ const filled = (el: Element, name: string): boolean =>
 const loads = (el: Element): boolean => {
   const src = (attrOf(el, "src") ?? "").trim();
 
-  if (src.toLowerCase().startsWith("data:")) {
+  if (hasPrefix(src.toLowerCase(), "data:")) {
     return false;
   }
 

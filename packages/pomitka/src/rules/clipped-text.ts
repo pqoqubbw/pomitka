@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -159,7 +160,7 @@ const STILL: Shift = { x: 0, y: 0 };
 const SLID = /^matrix\(1, 0, 0, 1, (?<x>-?[\d.e-]+), (?<y>-?[\d.e-]+)\)$/u;
 
 const slideOf = (value: string, size: number): number =>
-  value.endsWith("%")
+  hasSuffix(value, "%")
     ? (leadingNumber(value) / 100) * size
     : leadingNumber(value);
 
@@ -429,7 +430,7 @@ const kindOf = (
   }
 
   return CLIPS.has(style.overflowX) &&
-    style.whiteSpace.startsWith("nowrap") &&
+    hasPrefix(style.whiteSpace, "nowrap") &&
     beside > SLACK
     ? "cut"
     : null;
@@ -544,7 +545,7 @@ const takesClicks = (style: CSSStyleDeclaration): boolean =>
   style.display !== "none" &&
   style.visibility === "visible" &&
   style.pointerEvents !== "none" &&
-  !style.zIndex.startsWith("-");
+  !hasPrefix(style.zIndex, "-");
 
 const isRaised = (node: Element): boolean =>
   styleOf(node).position !== "static" || isolates(node);
@@ -664,7 +665,7 @@ const leadsAway = (link: Element | null): boolean => {
   const { hash, href, pathname, protocol, search } = link;
 
   return (
-    protocol.startsWith("http") &&
+    hasPrefix(protocol, "http") &&
     pathname + search !== "/" &&
     href.slice(0, href.length - hash.length) !==
       location.href.slice(0, location.href.length - location.hash.length)

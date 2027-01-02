@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix, hasSuffix } from "./affix";
 import { playingOn } from "./animated";
 import { parentOf } from "./el";
 import { filterSpill } from "./fills";
@@ -144,12 +145,12 @@ const stopsOf = (easing: string): number[] =>
       stop
         .trim()
         .split(" ")
-        .filter((part) => !part.endsWith("%"))
+        .filter((part) => !hasSuffix(part, "%"))
         .map(Number)
     );
 
 const overshoot = (easing: string): number => {
-  if (easing.startsWith("linear(")) {
+  if (hasPrefix(easing, "linear(")) {
     const stops = stopsOf(easing);
 
     return Math.max(0, -Math.min(...stops), Math.max(...stops) - 1);

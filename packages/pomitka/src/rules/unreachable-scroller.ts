@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import {
@@ -65,7 +66,7 @@ const SAFARI_REASON =
   "this browser does not let the keyboard reach a scroll area on its own";
 
 const scrollersFocusable = (ctx: RuleContext): boolean =>
-  !ctx.win.navigator.vendor.startsWith(APPLE_VENDOR);
+  !hasPrefix(ctx.win.navigator.vendor, APPLE_VENDOR);
 
 const overflows = (el: Element): boolean => {
   const tall = el.scrollHeight > el.clientHeight + SLACK;

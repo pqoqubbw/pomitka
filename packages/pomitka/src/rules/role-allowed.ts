@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import {
   FIELD_INPUTS,
   PRESENTATIONAL_ROLES,
@@ -475,7 +476,7 @@ const reasonFor = (
     return REVIEW_PRESENTATIONAL;
   }
 
-  if (key.endsWith("-plain")) {
+  if (hasSuffix(key, "-plain")) {
     return REVIEW_PLAIN_TABLE;
   }
 

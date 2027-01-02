@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import {
   WHITE,
   luminance,
@@ -815,7 +816,7 @@ const sunkBy = (
   const layered =
     style.position !== "static" || ITEM.test(getComputedStyle(host).display);
 
-  if (!layered || !style.zIndex.startsWith("-")) {
+  if (!layered || !hasPrefix(style.zIndex, "-")) {
     return seen;
   }
 

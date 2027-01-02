@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { WHITE, parseColor, toHex } from "../core/color";
 import type { Rgba } from "../core/color";
 import { cssIndexOf, matchingIn, prepareCss, viewOf } from "../core/css-index";
@@ -60,7 +61,7 @@ const rgbaOf = (value: string): Rgba | null => {
     return WHITE;
   }
 
-  if (!value.startsWith("#")) {
+  if (!hasPrefix(value, "#")) {
     return parseColor(value)?.rgba ?? null;
   }
 
@@ -103,7 +104,7 @@ const fixedPaintsOf = (svg: Element): Paint[] | null => {
 
   for (const node of [svg, ...svg.querySelectorAll("*")]) {
     for (const paint of paintsOf(node)) {
-      if (paint.value === "currentcolor" || paint.value.startsWith("url(")) {
+      if (paint.value === "currentcolor" || hasPrefix(paint.value, "url(")) {
         return null;
       }
 

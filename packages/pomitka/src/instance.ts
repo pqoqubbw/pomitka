@@ -1,3 +1,4 @@
+import { hasPrefix } from "./core/affix";
 import { DOC } from "./core/doc";
 import { tagOf } from "./core/dom";
 import { holdsReleased } from "./core/later";
@@ -103,7 +104,7 @@ const FLUSHES = new WeakMap<Instance, () => Promise<void>>();
 const flushOf = (instance: Instance): (() => Promise<void>) | undefined =>
   FLUSHES.get(instance);
 
-const isOwnElement = (el: Element): boolean => tagOf(el).startsWith(OWN_PREFIX);
+const isOwnElement = (el: Element): boolean => hasPrefix(tagOf(el), OWN_PREFIX);
 
 const validSelectors = (list: readonly string[]): string[] =>
   list.filter((selector) => {

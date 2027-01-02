@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { hasPrefix } from "../core/affix";
 import { ATTRS } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe, isUnexposed } from "../core/dom";
@@ -18,7 +19,7 @@ const scan = (el: Element): Finding[] | null => {
   let out: Finding[] | null = null;
 
   for (const attribute of el.getAttributeNames()) {
-    if (attribute.startsWith("aria-") && !ATTRS[attribute]) {
+    if (hasPrefix(attribute, "aria-") && !ATTRS[attribute]) {
       out ??= [];
 
       out.push(

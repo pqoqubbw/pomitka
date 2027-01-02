@@ -1,4 +1,5 @@
 import type { Mark, RuleContext } from "../types";
+import { hasPrefix, hasSuffix } from "./affix";
 import { playingOn } from "./animated";
 import { clipBounds, clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { COLOR_TOKEN, parseColor, piled, tonesIn } from "./color";
@@ -97,6 +98,7 @@ import {
   pulsesOf,
   shadowsOf,
 } from "./pulse";
+import { ownAnimations } from "./shadow";
 import { outgrown, skippedIn } from "./skipped";
 import { snows } from "./snow";
 import { scalesPaint, wakeOnSwell } from "./swelling";
@@ -193,7 +195,7 @@ type Saved = { index: Index; mark: Mark };
 const BAND = 256;
 
 const sunk = (s: CSSStyleDeclaration): boolean =>
-  s.position !== "static" && s.zIndex.startsWith("-");
+  s.position !== "static" && hasPrefix(s.zIndex, "-");
 
 const SLACK = 1;
 
@@ -508,7 +510,7 @@ const reachClips = (
     !viewportFlow(el) &&
     (s.overflowClipMargin === undefined ||
       s.overflowClipMargin === "" ||
-      s.overflowClipMargin.startsWith("0px"))
+      hasPrefix(s.overflowClipMargin, "0px"))
     ? [
         ...walk.clips,
         {
@@ -1349,7 +1351,7 @@ const clipsOf = (
     (!x && !y) ||
     (s.overflowClipMargin !== undefined &&
       s.overflowClipMargin !== "" &&
-      !s.overflowClipMargin.startsWith("0px"))
+      !hasPrefix(s.overflowClipMargin, "0px"))
   ) {
     return kept;
   }
@@ -1455,11 +1457,11 @@ const halfway = (by: number, size: number, start: string): boolean =>
   (Math.abs(Math.abs(by) - size / 2) <= 1 && leadingNumber(start) > 0);
 
 const lengthOf = (part: string, size: number): number => {
-  if (part.startsWith("calc")) {
+  if (hasPrefix(part, "calc")) {
     return Number.POSITIVE_INFINITY;
   }
 
-  return part.endsWith("%")
+  return hasSuffix(part, "%")
     ? (leadingNumber(part) * size) / 100
     : leadingNumber(part);
 };
@@ -1729,10 +1731,9 @@ const targetsIn = (animations: readonly Animation[]): Element[] =>
 
 const movingOf = (index: Index): Set<Element> => {
   index.moving ??= new Set(
-    [
-      DOC.getAnimations(document),
-      ...index.roots.map((root) => root.getAnimations()),
-    ].flatMap(targetsIn)
+    [DOC.getAnimations(document), ...index.roots.map(ownAnimations)].flatMap(
+      targetsIn
+    )
   );
 
   return index.moving;
@@ -1755,7 +1756,7 @@ const castingOf = (index: Index): Map<Element, readonly string[]> => {
 };
 
 const noteRoot = (root: ShadowRoot, index: Index): void => {
-  const targets = targetsIn(root.getAnimations());
+  const targets = targetsIn(ownAnimations(root));
 
   index.roots.push(root);
 
@@ -2633,11 +2634,11 @@ const clipBound = (el: Element, s: CSSStyleDeclaration): DOMRect | null => {
     return referenceOf(value, r, s);
   }
 
-  if (value.startsWith("inset(")) {
+  if (hasPrefix(value, "inset(")) {
     return insetRect(value, r);
   }
 
-  if (value.startsWith("polygon(")) {
+  if (hasPrefix(value, "polygon(")) {
     const rects = clipRects(value, r);
 
     return rects === null ? null : hullOf(rects);
@@ -2717,7 +2718,7 @@ const heldIn = (
 const leftOut = (el: Element, ctx: RuleContext): boolean =>
   ctx.isOwn(el) ||
   isStubbed(el) ||
-  tagOf(el).startsWith("pomitka") ||
+  hasPrefix(tagOf(el), "pomitka") ||
   matchesOf(el, FOREIGN);
 
 const RAIL_MAX = 20;
@@ -2822,7 +2823,7 @@ const addPin = (
   }
 
   index.pinned.push({
-    below: s.zIndex.startsWith("-"),
+    below: hasPrefix(s.zIndex, "-"),
     box: boxOf(r),
     cut: walk.cut,
     el,
@@ -3276,11 +3277,9 @@ const stanceOf = (el: Element, ctx: RuleContext): Stance => {
 };
 
 const animating = (index: Index): boolean =>
-  [
-    DOC.getAnimations(document),
-    ...index.roots.map((root) => root.getAnimations()),
-  ].some((animations) =>
-    animations.some((animation) => animation.playState === "running")
+  [DOC.getAnimations(document), ...index.roots.map(ownAnimations)].some(
+    (animations) =>
+      animations.some((animation) => animation.playState === "running")
   );
 
 const pinsHold = (index: Index): boolean =>
@@ -3762,7 +3761,7 @@ const opaqueWithin = (
     const painted =
       s.visibility === "visible" &&
       s.backgroundImage === "none" &&
-      s.backgroundColor.startsWith("rgb(")
+      hasPrefix(s.backgroundColor, "rgb(")
         ? paintedNear(box, s, boxOf(rect))
         : null;
 
@@ -3801,7 +3800,7 @@ const inOrder = (el: Element, memo: Map<Element, boolean>): boolean => {
 
     if (
       s.order !== "0" ||
-      (s.position !== "static" && s.zIndex.startsWith("-"))
+      (s.position !== "static" && hasPrefix(s.zIndex, "-"))
     ) {
       result = false;
 
@@ -4183,7 +4182,7 @@ const barWithin = (el: Element, port: Element): Element | null => {
 
     if (
       s.position === "sticky" &&
-      !s.zIndex.startsWith("-") &&
+      !hasPrefix(s.zIndex, "-") &&
       (s.top !== "auto" || s.bottom !== "auto")
     ) {
       bar = at;
@@ -4476,7 +4475,7 @@ const screenOf = (el: Element, text: DOMRect): Element | null | undefined => {
       p !== DOC.documentElement(document) &&
       s.visibility === "visible" &&
       s.backgroundImage === "none" &&
-      s.backgroundColor.startsWith("rgb(") &&
+      hasPrefix(s.backgroundColor, "rgb(") &&
       contains(boxOf(p.getBoundingClientRect()), boxOf(text))
         ? p
         : null;
@@ -4976,7 +4975,7 @@ const portOf = (
 ): Port | null => {
   if (
     scrolls(s) !== (node === outer) ||
-    getComputedStyle(pinned).top.endsWith("%") ||
+    hasSuffix(getComputedStyle(pinned).top, "%") ||
     (node.scrollWidth > node.clientWidth && !unstuckAcross(pinned))
   ) {
     return null;
@@ -5102,7 +5101,7 @@ const sideBySide = (el: Element, s: CSSStyleDeclaration): boolean => {
 
   return (
     FLEXES.has(s.display) &&
-    s.flexDirection.startsWith("row") &&
+    hasPrefix(s.flexDirection, "row") &&
     s.flexWrap === "nowrap" &&
     FROM_TOP.has(own === "auto" ? s.alignItems : own)
   );
@@ -5247,7 +5246,7 @@ const startsHigh = (
     );
   }
 
-  return flexDirection.startsWith("column")
+  return hasPrefix(flexDirection, "column")
     ? flexDirection === "column" && FROM_TOP.has(held.justifyContent)
     : FROM_TOP.has(aligned) &&
         (flexWrap === "nowrap" ||
@@ -5270,7 +5269,7 @@ const rowTop = (
       ? leadingNumber(before.marginLeft) + leadingNumber(s.marginRight)
       : leadingNumber(before.marginRight) + leadingNumber(s.marginLeft)) +
     (leadingNumber(held.columnGap) || 0);
-  const lined = held.display.endsWith("grid")
+  const lined = hasSuffix(held.display, "grid")
     ? held.gridAutoFlow === "row" && apart >= between - SLACK
     : FLEXES.has(held.display) &&
       held.flexDirection === "row" &&
@@ -6180,7 +6179,7 @@ const opaqueOver = (painter: Element, text: DOMRect): boolean => {
     painted !== null &&
     steadyBox(painter) &&
     contains(boxOf(painted), boxOf(text)) &&
-    (s.backgroundColor.startsWith("rgb(") ||
+    (hasPrefix(s.backgroundColor, "rgb(") ||
       (gradientHull(s, rect, text)?.every((color) => color.a >= 1) ?? false))
   );
 };
@@ -6281,7 +6280,7 @@ const seenPart = (el: Element, text: DOMRect): DOMRect => {
 };
 
 const cages = ({ el: painter, style }: Painter, el: Element): boolean => {
-  if (!shut(style) || !style.backgroundColor.startsWith("rgb(")) {
+  if (!shut(style) || !hasPrefix(style.backgroundColor, "rgb(")) {
     return false;
   }
 
@@ -6574,7 +6573,7 @@ const ridesOnLid = (
         clearPaint(s) &&
         s.clipPath === "none" &&
         (lid ||
-          (s.backgroundColor.startsWith("rgb(") &&
+          (hasPrefix(s.backgroundColor, "rgb(") &&
             s.backgroundClip === "border-box" &&
             s.display !== "inline" &&
             contains(boxOf(at.getBoundingClientRect()), box)));
@@ -7855,7 +7854,7 @@ const PAGE_VIEWS = 2;
 
 const backsPage = (pin: Element): boolean => {
   if (
-    !getComputedStyle(pin).zIndex.startsWith("-") ||
+    !hasPrefix(getComputedStyle(pin).zIndex, "-") ||
     flatClosestOf(pin, DIALOGS) !== null
   ) {
     return false;
@@ -8351,7 +8350,7 @@ const stickyRest = (pin: Pinned, outer: Element | null): number | null => {
     return range?.rest ?? null;
   }
 
-  if (style.top !== "auto" || !style.bottom.endsWith("px")) {
+  if (style.top !== "auto" || !hasSuffix(style.bottom, "px")) {
     return null;
   }
 
@@ -8633,7 +8632,7 @@ const barAt = (
 
   const { bottom, position, top } = getComputedStyle(root);
 
-  if (position !== "sticky" || !top.endsWith("px") || bottom !== "auto") {
+  if (position !== "sticky" || !hasSuffix(top, "px") || bottom !== "auto") {
     return null;
   }
 
@@ -8832,7 +8831,7 @@ const inPile = (s: CSSStyleDeclaration): boolean =>
   (s.position === "static" || s.position === "relative") &&
   s.float === "none" &&
   s.order === "0" &&
-  !s.display.startsWith("inline-") &&
+  !hasPrefix(s.display, "inline-") &&
   SHIFTS.every((name) => s[name] === undefined || s[name] === "none");
 
 const FREE_HEIGHTS: ReadonlySet<string> = new Set([
@@ -9185,9 +9184,9 @@ const flowsPast = (bar: Element, el: Element, text: DOMRect): boolean => {
 
   return last
     ? top === "auto" &&
-        bottom.endsWith("px") &&
+        hasSuffix(bottom, "px") &&
         text.bottom <= box.bottom + pull
-    : bottom === "auto" && top.endsWith("px") && text.top >= box.top - pull;
+    : bottom === "auto" && hasSuffix(top, "px") && text.top >= box.top - pull;
 };
 
 const pastBars = (

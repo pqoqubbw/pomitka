@@ -1,4 +1,5 @@
 import { inTreeOrder } from "../core/accname";
+import { hasPrefix } from "../core/affix";
 import { prepareCss } from "../core/css-index";
 import { derived, flatSheet } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -75,7 +76,7 @@ const isLine = (value: string): boolean => {
     text !== "" &&
     !NOT_LINE.has(text) &&
     LINE.test(text) &&
-    !text.startsWith("span")
+    !hasPrefix(text, "span")
   );
 };
 

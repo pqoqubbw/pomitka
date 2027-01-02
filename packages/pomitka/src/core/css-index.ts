@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import {
   derived,
   drain,
@@ -10,6 +11,7 @@ import {
 import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
 import { parentOf, attrOf, matchesOf, isDocumentNode } from "./el";
+import { livingRoot, sheetsInside } from "./shadow";
 
 type Condition = { kind: "media" | "supports" | "other"; text: string };
 
@@ -479,7 +481,7 @@ const keyOf = (compound: string): string => {
     if (compound[index] === "|") {
       tag = "";
     }
-  } else if (compound.startsWith("*|") || compound.startsWith("|")) {
+  } else if (hasPrefix(compound, "*|") || hasPrefix(compound, "|")) {
     return "*";
   }
 
@@ -647,7 +649,7 @@ const kindOf = (name: string): Kind => {
     background: named && BACKGROUND.test(name),
     edge: EDGES.has(name),
     state: !named && STATE_WATCHED.has(name),
-    valued: !named && (NARROW.has(name) || name.startsWith("outline")),
+    valued: !named && (NARROW.has(name) || hasPrefix(name, "outline")),
   };
 
   KINDS.set(name, kind);
@@ -702,7 +704,7 @@ const declares = (name: string): boolean =>
   STATE_WATCHED.has(name) ||
   EDGES.has(name) ||
   DECLARED_EXTRA.has(name) ||
-  DECLARED_PREFIXES.some((prefix) => name.startsWith(prefix));
+  DECLARED_PREFIXES.some((prefix) => hasPrefix(name, prefix));
 
 const valueMatches = (style: CSSStyleDeclaration, pattern: RegExp): boolean => {
   for (let index = 0; index < style.length; index += 1) {
@@ -761,7 +763,7 @@ const fastEntry = (
   }
 
   const key =
-    base.startsWith(".") || base.startsWith("#") ? base : base.toLowerCase();
+    hasPrefix(base, ".") || hasPrefix(base, "#") ? base : base.toLowerCase();
   const stated = states.size > 0;
 
   return {
@@ -1014,7 +1016,7 @@ const sheetSafeArea = (sheet: CSSStyleSheet): boolean => {
 
 const shadowSheets = (root: ShadowRoot): StyleSheet[] => {
   try {
-    return [...root.styleSheets, ...root.adoptedStyleSheets];
+    return sheetsInside(root);
   } catch {
     return [];
   }
@@ -1121,9 +1123,13 @@ const styleRootOf = (el: Element): StyleRoot => {
     return el.ownerDocument;
   }
 
-  return root instanceof ShadowRoot || isDocumentNode(root)
-    ? root
-    : el.ownerDocument;
+  if (isDocumentNode(root)) {
+    return root;
+  }
+
+  const living = livingRoot(root);
+
+  return living instanceof ShadowRoot ? living : el.ownerDocument;
 };
 
 type IndexMemo = {

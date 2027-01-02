@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { playingOn } from "./animated";
 import { tick } from "./clock";
 import { parseColor } from "./color";
@@ -700,7 +701,7 @@ const cutsY = (el: Element, style: CSSStyleDeclaration): boolean =>
   !ROOTS.has(tagOf(el)) &&
   style.overflowY !== "visible" &&
   canClip(el, style) &&
-  (style.overflowClipMargin ?? "0px").startsWith("0px");
+  hasPrefix(style.overflowClipMargin ?? "0px", "0px");
 
 const swayBand = (
   painter: Element,

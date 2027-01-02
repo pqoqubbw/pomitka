@@ -1,3 +1,5 @@
+import { hasPrefix } from "./affix";
+
 type Fiber = { type: unknown; return: Fiber | null; _debugInfo?: unknown };
 
 const WRAPPERS =
@@ -24,7 +26,7 @@ const isFiber = (value: unknown): value is Fiber =>
 
 const fiberOf = (el: Element): Fiber | null => {
   for (const key of Object.keys(el)) {
-    if (key.startsWith("__reactFiber$")) {
+    if (hasPrefix(key, "__reactFiber$")) {
       const value: unknown = Reflect.get(el, key);
 
       return isFiber(value) ? value : null;

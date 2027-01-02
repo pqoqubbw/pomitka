@@ -1,4 +1,5 @@
 import { buttonText } from "../core/accname";
+import { hasPrefix, hasSuffix } from "../core/affix";
 import { playingOn } from "../core/animated";
 import { WIDGET_ROLES, roleOf } from "../core/aria";
 import { wakeOnLoad, wakeOnShown } from "../core/awaited";
@@ -996,8 +997,7 @@ const defaultLook = (el: Element, scheme: string): UaLook => {
 const vendor: { native: boolean | null } = { native: null };
 
 const paintsNatively = (): boolean => {
-  vendor.native ??=
-    globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR) ?? false;
+  vendor.native ??= hasPrefix(globalThis.navigator?.vendor ?? "", APPLE_VENDOR);
 
   return vendor.native;
 };
@@ -1022,9 +1022,9 @@ const flowOf = ({ display, position }: CSSStyleDeclaration): Flow => {
   }
 
   return LIFTED.has(position) ||
-    display.startsWith("table-") ||
-    display.startsWith("inline") ||
-    display.startsWith("ruby")
+    hasPrefix(display, "table-") ||
+    hasPrefix(display, "inline") ||
+    hasPrefix(display, "ruby")
     ? "atomic"
     : "block";
 };
@@ -1040,7 +1040,7 @@ const encloses = (outer: DOMRect, inner: DOMRect): boolean =>
 const backed = (el: Element, style: CSSStyleDeclaration): boolean => {
   if (
     LIFTED.has(style.position) ||
-    style.zIndex.startsWith("-") ||
+    hasPrefix(style.zIndex, "-") ||
     el.scrollWidth > el.clientWidth ||
     el.scrollHeight > el.clientHeight
   ) {
@@ -1241,7 +1241,7 @@ const rimsOf = (style: CSSStyleDeclaration): readonly Edge[] => {
   }
 
   const shared =
-    style.borderCollapse === "collapse" && style.display.startsWith("table-")
+    style.borderCollapse === "collapse" && hasPrefix(style.display, "table-")
       ? 2
       : 1;
 
@@ -3422,7 +3422,7 @@ const mirrorsScroll = (node: Element, axis: "x" | "y"): boolean => {
     const name = style.item(at);
     const value = style.getPropertyValue(name).trim();
 
-    if (name.startsWith("--") && value.endsWith("px")) {
+    if (hasPrefix(name, "--") && hasSuffix(value, "px")) {
       values.push(Number(value.slice(0, -2)));
     }
   }
@@ -3449,7 +3449,7 @@ const reshapesMask = (effect: AnimationEffect | null): boolean =>
     .every((frame) =>
       Object.keys(frame).every(
         (key) =>
-          FRAME_META.has(key) || key.startsWith("--") || key.startsWith("mask")
+          FRAME_META.has(key) || hasPrefix(key, "--") || hasPrefix(key, "mask")
       )
     );
 
@@ -3598,7 +3598,7 @@ const HALF_SLOT = "half:";
 const RIM_SLOT = "rim:";
 
 const allIn = (maybe: readonly Maybe[], slot: string): boolean =>
-  maybe.every((item) => item.top?.startsWith(slot) === true);
+  maybe.every((item) => hasPrefix(item.top ?? "", slot));
 
 const spreadReason = ({ maybe }: Walked): string => {
   if (maybe.length > 0 && maybe.every((item) => item.inset === true)) {
@@ -8221,7 +8221,7 @@ const followed = (node: Element): boolean => {
 
   const { cursor, pointerEvents } = getComputedStyle(node);
 
-  return pointerEvents !== "none" && !cursor.endsWith("not-allowed");
+  return pointerEvents !== "none" && !hasSuffix(cursor, "not-allowed");
 };
 
 const FEATURE_OFF =
@@ -8494,7 +8494,7 @@ const stackable = (
       (index < at ||
         image === null ||
         argsOfList(style.backgroundImage).every((layer) =>
-          layer.startsWith("url(")
+          hasPrefix(layer, "url(")
         ))
     );
   });
@@ -8994,7 +8994,7 @@ const unlayered = (
   fills.slice(0, drawn.length).every((list) => list.length === 0);
 
 const addsNothing = ({ color, top }: Maybe): boolean =>
-  top?.startsWith(HALF_SLOT) === true &&
+  hasPrefix(top ?? "", HALF_SLOT) &&
   color.a === 1 &&
   (["r", "g", "b"] as const).every(
     (channel) => Math.abs(color[channel] - BACK_MIX[channel]) < EPSILON
@@ -9592,7 +9592,7 @@ const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
   for (; at !== null && !holdsFlat(at, el); at = flatParentOf(at)) {
     const style = getComputedStyle(at);
 
-    if (style.mixBlendMode.startsWith("plus-")) {
+    if (hasPrefix(style.mixBlendMode, "plus-")) {
       return false;
     }
 
@@ -11943,7 +11943,7 @@ const flowsBack = (scroller: Element, across: boolean): boolean => {
 
   return (
     writingMode !== "horizontal-tb" ||
-    (display.includes("flex") && flexDirection.endsWith("reverse")) ||
+    (display.includes("flex") && hasSuffix(flexDirection, "reverse")) ||
     (scrollSnapType.includes("mandatory") && snapped.test(scrollSnapType)) ||
     !upright(scroller)
   );
@@ -16057,7 +16057,7 @@ const bareTo = (
 };
 
 const underHost = (host: Element, style: CSSStyleDeclaration): boolean =>
-  style.zIndex.startsWith("-") && !holdsSunk(host);
+  hasPrefix(style.zIndex, "-") && !holdsSunk(host);
 
 type Slides = { x: boolean; y: boolean };
 
@@ -16805,18 +16805,48 @@ const mostlyBare = ({ letters }: Outcome): boolean => {
   return bare > 0 && bare * 2 >= letters.length;
 };
 
+const nookedLetter = (
+  found: Finding | null,
+  { guessed, letters }: Outcome,
+  { rgba }: Sample["fg"],
+  need: number
+): Witness | null => {
+  const bare = letters
+    .filter((letter) => letter.bare)
+    .toSorted((a, b) => b.best - a.best);
+
+  return found?.reason === PSEUDO_REASON &&
+    !guessed &&
+    bare.length * 2 >= letters.length &&
+    bare.every(
+      ({ best, ink }) =>
+        best < need &&
+        CHANNELS.every(
+          (channel) => Math.abs(ink[channel] - rgba[channel]) <= ROUNDS
+        )
+    )
+    ? (bare[0] ?? null)
+    : null;
+};
+
 const veiledFailure = (
+  el: Element,
   sample: Sample,
   found: Finding | null,
   outcome: Outcome,
   ctx: RuleContext
 ): Finding | null => {
   const need = needOf(sample, ctx);
+  const letter = nookedLetter(found, outcome, sample.fg, need);
+
+  if (letter !== null) {
+    return replayFailed(el, sample, { ...outcome, ...letter }, ctx);
+  }
 
   if (
     found === null ||
     !failsBare(found, need) ||
-    (outcome.worst <= 1 && !mostlyBare(outcome))
+    !(outcome.worst > 1 || mostlyBare(outcome))
   ) {
     return found;
   }
@@ -17159,7 +17189,7 @@ const replayed = (
   }
 
   return outcome.veiled
-    ? veiledFailure(sample, found, outcome, ctx)
+    ? veiledFailure(el, sample, found, outcome, ctx)
     : knownColors(found, replayFailed(el, sample, outcome, ctx), outcome);
 };
 
@@ -17943,7 +17973,7 @@ const LEFT_FOR_LATER = "[data-src], [data-srcset], [data-lazy-src]";
 
 const growsLater = (img: HTMLImageElement): boolean =>
   (img.naturalWidth <= 1 ||
-    (matchesOf(img, LEFT_FOR_LATER) && img.currentSrc.startsWith("data:"))) &&
+    (matchesOf(img, LEFT_FOR_LATER) && hasPrefix(img.currentSrc, "data:"))) &&
   getComputedStyle(img).aspectRatio === "auto";
 
 const LINES_UP = /flex|grid/u;
@@ -18173,7 +18203,8 @@ const LAZY_SOURCE_NAMES = ["data-image-src", "data-lazy-src", "data-src"];
 const anyOf = (names: readonly string[]): string =>
   names.map((name) => `[${name}]`).join(",");
 
-const LAZY_BOX = '[class*="lazy" i], [uk-img], [data-uk-img], [data-parallax]';
+const LAZY_BOX =
+  '[class*="lazy" i]:not(.lazyloaded), [uk-img], [data-uk-img], [data-parallax]';
 
 const LAZY_FILLS = `:is(${anyOf([...LAZY_FILL_NAMES, ...LAZY_STYLE_NAMES])}, ${LAZY_BOX}):not(audio, embed, iframe, img, script, source, video)`;
 
@@ -18211,7 +18242,7 @@ const LAZY_FLAGS: readonly [string, string][] = [
 ];
 
 const standsIn = (img: HTMLImageElement): boolean =>
-  img.currentSrc.startsWith("data:") &&
+  hasPrefix(img.currentSrc, "data:") &&
   Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
   Math.min(img.offsetWidth, img.offsetHeight) > STAND_IN;
 
@@ -18280,21 +18311,45 @@ const unloaded = (img: HTMLImageElement): boolean =>
   standsIn(img) ||
   hiddenYet(img) ||
   ((img.currentSrc === "" ||
-    img.currentSrc.startsWith("data:") ||
+    hasPrefix(img.currentSrc, "data:") ||
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
     namesSource(img));
 
-const FILL_NAME = /^data-(?:.*-)?(?:background|bg)(?:-|$)/u;
+const FILL_NAME = /^data-(?:.*-)?(?:background|bg)(?:-.*)?$/u;
+
+const TILE_NAME = /^data-(?:lazy-)?(?:image|img)(?:-(?:src|url))?$/u;
 
 const FILE_URL = /^[^\s"'{}]+\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#]\S*)?$/iu;
 
-const namesBackground = (el: Element): boolean =>
-  el
-    .getAttributeNames()
-    .some(
-      (name) =>
-        FILL_NAME.test(name) && FILE_URL.test((attrOf(el, name) ?? "").trim())
+const EXTENSION = /\.\w+$/u;
+
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+const showsFile = (el: Element, url: string): boolean => {
+  const stem = fileOf(url).replace(EXTENSION, "");
+
+  return [...el.querySelectorAll("img")].some((img) => {
+    const source = img.currentSrc || (attrOf(img, "src") ?? "");
+    const file = fileOf(source);
+
+    return (
+      !hasPrefix(source, "data:") &&
+      hasPrefix(file, stem) &&
+      !WORD_CHAR.test(file.charAt(stem.length)) &&
+      img.getClientRects().length > 0
     );
+  });
+};
+
+const namesBackground = (el: Element): boolean =>
+  el.getAttributeNames().some((name) => {
+    const url = (attrOf(el, name) ?? "").trim();
+
+    return (
+      FILE_URL.test(url) &&
+      (FILL_NAME.test(name) || (TILE_NAME.test(name) && !showsFile(el, url)))
+    );
+  });
 
 const namesFill = (el: Element): boolean =>
   LAZY_FILL_NAMES.some((name) => PICTURE_URL.test(attrOf(el, name) ?? "")) ||
@@ -18507,7 +18562,7 @@ const wraps = (el: Element, inner: number, ctx: RuleContext): boolean => {
     return above !== null;
   }
 
-  const spare = display.endsWith("table") ? leadingNumber(borderSpacing) : 0;
+  const spare = hasSuffix(display, "table") ? leadingNumber(borderSpacing) : 0;
 
   return (
     (HUGS.test(display) ||
@@ -18585,7 +18640,7 @@ const sharesCell = (
   (pinsCell(style) ? waiting : []).find((node) => {
     const grid = boxParentOf(el);
     const cell =
-      grid !== null && getComputedStyle(grid).display.endsWith("grid")
+      grid !== null && hasSuffix(getComputedStyle(grid).display, "grid")
         ? flatKids(grid, ctx).find((kid) => holdsFlat(kid, node))
         : undefined;
 
@@ -18602,7 +18657,7 @@ const failedToLoad = (img: HTMLImageElement): boolean =>
   img.complete &&
   img.naturalWidth === 0 &&
   img.currentSrc !== "" &&
-  !img.currentSrc.startsWith("data:");
+  !hasPrefix(img.currentSrc, "data:");
 
 const photoFrameOf = (
   img: HTMLImageElement,
@@ -18727,7 +18782,7 @@ const hidTillLoad = (node: Element): boolean => {
 
   return (
     (isPicture(node)
-      ? node.currentSrc === "" || node.currentSrc.startsWith("data:")
+      ? node.currentSrc === "" || hasPrefix(node.currentSrc, "data:")
       : loadsImage(node)) &&
     namesSource(node) &&
     parent !== null &&
@@ -19027,7 +19082,7 @@ const shows = (style: CSSStyleDeclaration): boolean =>
   style.display !== "none" &&
   style.visibility === "visible" &&
   Number(style.opacity) > ASLEEP &&
-  !style.getPropertyValue("clip").startsWith("rect") &&
+  !hasPrefix(style.getPropertyValue("clip"), "rect") &&
   clipsNothing(style.clipPath) &&
   !style.filter.includes("opacity(") &&
   unmasked(style) &&
@@ -19046,7 +19101,7 @@ const redrawn = (el: Element): boolean => {
     return (
       position === "absolute" &&
       shows(style) &&
-      !zIndex.startsWith("-") &&
+      !hasPrefix(zIndex, "-") &&
       said.length > 2 &&
       said.slice(1, -1).trim() === words &&
       inkMet(sweptPseudo(blockOf(el, position), style, el), ink) >
@@ -19791,7 +19846,7 @@ const lacksHeight = (img: HTMLImageElement): boolean =>
 
 const waitsForSource = (img: HTMLImageElement): boolean =>
   !img.complete ||
-  (img.currentSrc === "" || img.currentSrc.startsWith("data:")
+  (img.currentSrc === "" || hasPrefix(img.currentSrc, "data:")
     ? namesSource(img) ||
       (img.parentElement?.localName === "picture" &&
         [...img.parentElement.children].some(namesSource))
@@ -20553,6 +20608,38 @@ const causeOf = (
     : { host, kind: cause.kind };
 };
 
+const MATCHED = new WeakMap<RuleContext, WeakSet<Element>>();
+
+const matchedIn = (ctx: RuleContext): WeakSet<Element> => {
+  const known = MATCHED.get(ctx) ?? new WeakSet<Element>();
+
+  MATCHED.set(ctx, known);
+
+  return known;
+};
+
+const ROSTER = "table, ul, ol, dl";
+
+const matchedCause = (
+  el: Element,
+  ctx: RuleContext
+): { host: Element; kind: string } | null => {
+  const names = attrOf(el, "class") ?? "";
+  const host =
+    names !== "" && matchedIn(ctx).has(el) ? el.closest(ROSTER) : null;
+
+  if (host === null) {
+    return null;
+  }
+
+  const { color, webkitTextFillColor } = getComputedStyle(el);
+
+  return {
+    host,
+    kind: `matched ${webkitTextFillColor || color} ${el.localName} ${names}`,
+  };
+};
+
 const oncePerCause = (
   el: Element,
   found: Finding | null,
@@ -20572,7 +20659,7 @@ const oncePerCause = (
     return leadsSentence(el, reason, ctx) ? found : null;
   }
 
-  const cause = causeOf(el, reason);
+  const cause = causeOf(el, reason) ?? matchedCause(el, ctx);
 
   if (cause !== null) {
     return leadsAmong(el, cause, ctx) ? found : null;
@@ -20649,16 +20736,6 @@ const blendsIn = (
     sinksInto(el, words, toCss({ ...ink, a: 1 }), ctx) &&
     !mightBeCovered(el, words, ctx)
   );
-};
-
-const MATCHED = new WeakMap<RuleContext, WeakSet<Element>>();
-
-const matchedIn = (ctx: RuleContext): WeakSet<Element> => {
-  const known = MATCHED.get(ctx) ?? new WeakSet<Element>();
-
-  MATCHED.set(ctx, known);
-
-  return known;
 };
 
 const untilSeen = (
@@ -21112,7 +21189,7 @@ const cardOf =
     const own = authored !== "" && spaceOf(authored) === space;
     let written: string | null = null;
 
-    if (own && !space.startsWith("ok")) {
+    if (own && !hasPrefix(space, "ok")) {
       written = authored;
     } else if (space !== "hex") {
       written = writeIn(own ? authored : fg, space);

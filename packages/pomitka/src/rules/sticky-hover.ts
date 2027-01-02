@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import {
   conditionsHold,
   cssIndexOf,
@@ -46,7 +47,7 @@ const widthOf = (amount: string, unit: string): number =>
 const desktopQuery = (query: string): boolean => {
   const text = query.trim().toLowerCase();
 
-  if (text.startsWith("not ")) {
+  if (hasPrefix(text, "not ")) {
     return false;
   }
 
@@ -163,7 +164,7 @@ const LIMIT = 64;
 
 const targetsOf = (el: Element, entry: CssEntry): Element[] => {
   const rest = entry.rest.trimStart();
-  const comb = entry.rest.startsWith(" ") ? " " : rest[0];
+  const comb = hasPrefix(entry.rest, " ") ? " " : rest[0];
 
   if (comb === "+" || comb === "~") {
     const out: Element[] = [];

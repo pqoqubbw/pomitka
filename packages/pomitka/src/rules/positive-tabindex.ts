@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -51,7 +52,7 @@ const isPicked = (area: Element): boolean => {
     (root instanceof Document || root instanceof ShadowRoot) &&
     selectIn(root, "img[usemap]").some(
       (img) =>
-        attrOf(img, "usemap")?.endsWith(`#${name}`) === true && isRendered(img)
+        hasSuffix(attrOf(img, "usemap") ?? "", `#${name}`) && isRendered(img)
     )
   );
 };

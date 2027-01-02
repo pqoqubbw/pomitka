@@ -1,4 +1,5 @@
 import type { Finding, RuleContext } from "../types";
+import { hasSuffix } from "./affix";
 import { flatParentOf } from "./el";
 import { recheckIn, recheckQuietly } from "./later";
 import { animatesForever } from "./pulse";
@@ -46,7 +47,7 @@ const loopsOver = (box: Element, sizes: RegExp): boolean => {
   return (
     animatesForever(box, sizes) ||
     (holder !== null &&
-      getComputedStyle(holder).display.endsWith("grid") &&
+      hasSuffix(getComputedStyle(holder).display, "grid") &&
       animatesForever(holder, sizes))
   );
 };

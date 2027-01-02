@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import {
   conditionsHold,
   cssIndexOf,
@@ -170,7 +171,7 @@ const hasNeighbor = (el: Element): boolean => {
     }
 
     if (node instanceof Element) {
-      return styleOf(node).display.startsWith("inline");
+      return hasPrefix(styleOf(node).display, "inline");
     }
   }
 

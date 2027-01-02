@@ -1,3 +1,4 @@
+import { hasPrefix } from "./affix";
 import { copyOf } from "./copies";
 import { DOC } from "./doc";
 import { isPicture } from "./el";
@@ -168,7 +169,7 @@ const encoded = (
 
     const url = canvas.toDataURL("image/png");
 
-    return url.startsWith(PNG) ? url : null;
+    return hasPrefix(url, PNG) ? url : null;
   } catch {
     return null;
   }

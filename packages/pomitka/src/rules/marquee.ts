@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
@@ -66,7 +67,7 @@ const reviewOf = (el: Element): Finding | null => {
   const behavior = attrOf(el, "behavior")?.trim().toLowerCase();
   const loop = integerOf(attrOf(el, "loop"));
   const handlers = [...el.attributes].filter((attr) =>
-    attr.name.startsWith("on")
+    hasPrefix(attr.name, "on")
   );
   const base = { rule: RULE_ID, tier: "review" } as const;
 

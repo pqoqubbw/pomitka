@@ -100,6 +100,8 @@ const start = (given: StartOptions = {}): Instance => {
   instance.subscribe((event) => {
     if (event.type === "level") {
       write(LEVEL_KEY, event.level);
+    } else if (event.type === "error") {
+      console.error(event.message, event.error);
     } else if (event.type === "destroy" && SCOPE.pomitka === instance) {
       delete SCOPE.pomitka;
     }

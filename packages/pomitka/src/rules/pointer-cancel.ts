@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { describe } from "../core/dom";
 import { hasAttrOf, parentOf } from "../core/el";
 import { code, note, replaced } from "../core/sheet";
@@ -187,7 +188,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const reactHandler = (el: Element): string | null => {
-  const key = Object.keys(el).find((name) => name.startsWith(REACT_PROPS));
+  const key = Object.keys(el).find((name) => hasPrefix(name, REACT_PROPS));
   const props: unknown =
     key === undefined ? null : (Reflect.get(el, key) as unknown);
 

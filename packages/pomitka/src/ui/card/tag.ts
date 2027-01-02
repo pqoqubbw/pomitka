@@ -1,3 +1,4 @@
+import { hasSuffix } from "../../core/affix";
 import { ELLIPSIS } from "../../core/text";
 import { stripUnsafe } from "../../core/unsafe";
 import { visibleTextOf } from "../../report/markup";
@@ -63,7 +64,9 @@ const candidatesOf = (el: Element): Candidate[] => {
     attrOf(el, "aria-label"),
     attrOf(el, "href"),
     attrOf(el, "alt"),
-    text === "" || text.endsWith(ELLIPSIS) ? null : { attr: null, value: text },
+    text === "" || hasSuffix(text, ELLIPSIS)
+      ? null
+      : { attr: null, value: text },
   ];
 
   return found.filter((item) => item !== null);

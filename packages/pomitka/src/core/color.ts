@@ -1,3 +1,4 @@
+import { hasSuffix } from "./affix";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { freshPaint } from "./scratch";
@@ -235,7 +236,7 @@ const parseNumber = (
     return 0;
   }
 
-  if (token.endsWith("%")) {
+  if (hasSuffix(token, "%")) {
     return (leadingNumber(token) / PERCENT) * percentScale;
   }
 
@@ -253,15 +254,15 @@ const parseHue = (token: string | undefined): number => {
 
   const value = leadingNumber(token);
 
-  if (token.endsWith("turn")) {
+  if (hasSuffix(token, "turn")) {
     return value * FULL_TURN;
   }
 
-  if (token.endsWith("grad")) {
+  if (hasSuffix(token, "grad")) {
     return value * GRADIAN;
   }
 
-  if (token.endsWith("rad")) {
+  if (hasSuffix(token, "rad")) {
     return (value * DEGREES) / Math.PI;
   }
 

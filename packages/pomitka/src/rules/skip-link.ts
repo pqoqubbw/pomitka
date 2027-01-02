@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { textOf, describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, isDocumentNode } from "../core/el";
@@ -81,7 +82,7 @@ const PLACEHOLDER = /^(?:none$|top$|elementor-action(?::|%3a))/iu;
 const fragmentOf = (link: Element): string | null => {
   const raw = attrOf(link, "href")?.trim() ?? "";
 
-  if (!raw.startsWith("#")) {
+  if (!hasPrefix(raw, "#")) {
     return null;
   }
 
@@ -89,8 +90,8 @@ const fragmentOf = (link: Element): string | null => {
 
   if (
     fragment === "" ||
-    fragment.startsWith("/") ||
-    fragment.startsWith("!") ||
+    hasPrefix(fragment, "/") ||
+    hasPrefix(fragment, "!") ||
     PLACEHOLDER.test(fragment)
   ) {
     return null;
@@ -112,7 +113,7 @@ const scripted = (link: Element): boolean =>
   SCRIPTED_ATTRS.some((attr) => hasAttrOf(link, attr));
 
 const isHashLink = (node: Element): boolean =>
-  node.localName === "a" && (attrOf(node, "href") ?? "").startsWith("#");
+  node.localName === "a" && hasPrefix(attrOf(node, "href") ?? "", "#");
 
 const namesIn = (
   names: Map<Node, Set<string>>,

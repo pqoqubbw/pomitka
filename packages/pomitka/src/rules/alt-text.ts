@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { declaredRole } from "../core/aria";
 import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
@@ -52,7 +53,7 @@ const LAZY_SOURCES = [
 ];
 
 const isPlaceholder = (el: Element): boolean =>
-  (attrOf(el, "src") ?? "").trim().toLowerCase().startsWith("data:") &&
+  hasPrefix((attrOf(el, "src") ?? "").trim().toLowerCase(), "data:") &&
   LAZY_SOURCES.some((name) => (attrOf(el, name)?.trim() ?? "") !== "");
 
 const named = (el: Element): boolean =>

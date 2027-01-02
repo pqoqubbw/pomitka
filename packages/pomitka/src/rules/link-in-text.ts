@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import { shutFor } from "../core/closed";
 import {
   blend,
@@ -490,7 +491,7 @@ const labelOnly = (el: Element): boolean => {
 
   return (
     isText(before) &&
-    before.data.trim().endsWith(":") &&
+    hasSuffix(before.data.trim(), ":") &&
     !(isText(after) && WORD.test(after.data))
   );
 };

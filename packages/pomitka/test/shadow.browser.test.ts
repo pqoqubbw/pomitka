@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPomitka } from "../src";
 import type { Instance, Issue } from "../src";
+import { animates } from "../src/core/animated";
 import { uniqueTarget } from "../src/core/ids";
 import { contrast } from "../src/rules/contrast";
 import { emptyHeading } from "../src/rules/empty-heading";
@@ -30,6 +31,19 @@ const host = (mode: ShadowRootMode, html: string): ShadowRoot => {
   return shadow;
 };
 
+const refuse = (): never => {
+  throw new Error("Disallowed method on ShadowRoot.");
+};
+
+const imitate = (shadow: ShadowRoot): void => {
+  Object.defineProperties(shadow, {
+    adoptedStyleSheets: { value: undefined },
+    getAnimations: { value: undefined },
+    getElementById: { value: refuse },
+    styleSheets: { get: refuse },
+  });
+};
+
 const summary = (issues: readonly Issue[]): string[] =>
   issues.map((issue) => `${issue.rule}:${issue.tier}`).toSorted();
 
@@ -40,6 +54,58 @@ describe("shadow dom", () => {
     }
 
     document.body.replaceChildren();
+  });
+
+  it("checks an imitated shadow root without animations, sheets and ids (help.salesforce.com)", async () => {
+    const shadow = host(
+      "open",
+      `<p style="color: rgb(187, 187, 187); background: rgb(255, 255, 255)">Search results</p>
+      <span id="label">Close</span>
+      <button aria-labelledby="label"></button>
+      <button><svg width="20" height="20"><use href="#"></use></svg></button>
+      <div style="position: relative; width: 200px; height: 60px; background: #fff">
+        <svg style="position: absolute; inset: 0" width="200" height="60"><use href="#"></use><rect width="100" height="60" fill="#000"></rect></svg>
+        <p style="position: relative; color: #999">Words here to read</p>
+      </div>`
+    );
+    const errors: string[] = [];
+
+    imitate(shadow);
+
+    const instance = make({});
+
+    instance.subscribe((event) => {
+      if (event.type === "error") {
+        errors.push(event.message);
+      }
+    });
+
+    await instance.settled();
+
+    expect([summary(instance.issues()), errors]).toStrictEqual([
+      ["contrast:certain", "contrast:review", "name:certain"],
+      [],
+    ]);
+  });
+
+  it("sees the animations of an imitated root whose elements live in a native one", () => {
+    const outer = host(
+      "open",
+      "<style>@keyframes pale { 50% { color: #000 } } p { animation: pale 2s infinite }</style><x-inner></x-inner><p>Pale words</p>"
+    );
+    const stand = outer
+      .querySelector("x-inner")
+      ?.attachShadow({ mode: "open" });
+    const text = outer.querySelector("p");
+
+    if (!stand || !text) {
+      throw new Error("fixture is missing its text");
+    }
+
+    imitate(stand);
+    vi.spyOn(text, "getRootNode").mockReturnValue(stand);
+
+    expect(animates(text, new Set(["color"]))).toBe(true);
   });
 
   it("checks open shadow roots, nested ones too", async () => {

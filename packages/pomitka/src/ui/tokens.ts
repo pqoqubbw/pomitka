@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { MONO_STACK, SANS_STACK } from "./fonts";
 import { COLOR_DATA, TYPE_CSS } from "./token-data";
@@ -50,7 +51,7 @@ const withAlpha = (value: string, alpha: number): string => {
     return value;
   }
 
-  if (value.startsWith("color(")) {
+  if (hasPrefix(value, "color(")) {
     return `${value.slice(0, -1)} / ${alpha})`;
   }
 

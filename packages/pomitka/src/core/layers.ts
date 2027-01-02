@@ -1,3 +1,4 @@
+import { hasSuffix } from "./affix";
 import { leadingNumber } from "./number";
 
 type Region = { x: number; y: number; w: number; h: number };
@@ -122,11 +123,11 @@ const FUNCTIONS: Readonly<Record<string, (values: number[]) => number>> = {
 };
 
 const unitOf = (token: string, total: number): number => {
-  if (token.endsWith("%")) {
+  if (hasSuffix(token, "%")) {
     return (Number(token.slice(0, -1)) / 100) * total;
   }
 
-  return token.endsWith("px") ? Number(token.slice(0, -2)) : Number(token);
+  return hasSuffix(token, "px") ? Number(token.slice(0, -2)) : Number(token);
 };
 
 const factor = (cursor: Cursor): number => {
@@ -368,7 +369,7 @@ const rimOnly = (style: CSSStyleDeclaration): boolean => {
     const width = widths[side];
 
     return (
-      width === "0" || (width.endsWith("px") && leadingNumber(width) <= room)
+      width === "0" || (hasSuffix(width, "px") && leadingNumber(width) <= room)
     );
   });
 };

@@ -9,6 +9,7 @@ import {
   matchesOf,
   parentOf,
 } from "./el";
+import { byIdIn } from "./ids";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
 type AttrType =
@@ -429,11 +430,7 @@ const TAG_ROLES: ReadonlyMap<string, string> = new Map([
 const isValidRole = (role: string): boolean =>
   ROLES.has(role) || DPUB_ROLES.has(role) || GRAPHICS_ROLES.has(role);
 
-type IdLookup = Node & { getElementById?: (id: string) => Element | null };
-
 type ListInput = Element & { list: Element | null };
-
-const isIdLookup = (node: Node): node is IdLookup => "getElementById" in node;
 
 const isListInput = (el: Element): el is ListInput => "list" in el;
 
@@ -445,9 +442,7 @@ const referenceNames = (root: Node, id: string): boolean => {
     return false;
   }
 
-  const target =
-    (isIdLookup(root) ? root.getElementById?.(id) : null) ??
-    DOC.getElementById(document, id);
+  const target = byIdIn(root, id) ?? DOC.getElementById(document, id);
 
   return (
     target !== null &&

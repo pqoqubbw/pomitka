@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import { isAriaHidden, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
@@ -52,7 +53,7 @@ const isSkip = (link: Element, ctx: RuleContext): boolean => {
 
   return (
     href.length > 1 &&
-    href.startsWith("#") &&
+    hasPrefix(href, "#") &&
     ctx.byId(link, decodeURIComponent(href.slice(1))) !== null
   );
 };

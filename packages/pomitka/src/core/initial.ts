@@ -1,3 +1,4 @@
+import { hasPrefix } from "./affix";
 import { probeControl } from "./dom";
 
 type Initial = { names: readonly string[]; values: readonly string[] };
@@ -24,7 +25,7 @@ const initialOf = (skipped: RegExp): Initial => {
         for (let at = 0; at < style.length; at += 1) {
           const name = style.item(at);
 
-          if (!name.startsWith("--") && !skipped.test(name)) {
+          if (!hasPrefix(name, "--") && !skipped.test(name)) {
             names.push(name);
           }
         }

@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { checkVisibilityOf, flatParentOf } from "./el";
 import { leadingNumber } from "./number";
 
@@ -22,7 +23,7 @@ const STRETCHES: ReadonlySet<string> = new Set(["auto", "normal", "stretch"]);
 const stacks = (above: CSSStyleDeclaration): boolean =>
   FLOWS.has(above.display) ||
   (above.display === "flex" &&
-    above.flexDirection.startsWith("column") &&
+    hasPrefix(above.flexDirection, "column") &&
     above.flexWrap === "nowrap");
 
 const roomIn = (el: Element, style: CSSStyleDeclaration): number =>
@@ -41,7 +42,7 @@ const fills = (el: Element, above: Element): boolean => {
 
   return (
     stacks(outer) &&
-    !style.display.startsWith("inline") &&
+    !hasPrefix(style.display, "inline") &&
     style.display !== "table" &&
     style.float === "none" &&
     (style.position === "static" || style.position === "relative") &&

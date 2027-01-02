@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { attrOf, closestOf } from "../core/el";
 import { code, note } from "../core/sheet";
@@ -64,7 +65,7 @@ const parse = (content: string, base: string): Refresh | null => {
   const digits = groups?.digits ?? "";
   const fraction = groups?.fraction ?? "";
 
-  if (groups === undefined || (digits === "" && !fraction.startsWith("."))) {
+  if (groups === undefined || (digits === "" && !hasPrefix(fraction, "."))) {
     return null;
   }
 

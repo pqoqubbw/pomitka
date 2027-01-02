@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { nudged } from "./awaited";
 import { attrOf } from "./el";
 import { pageOrigin } from "./here";
@@ -262,7 +263,7 @@ const reachIn = (
 
   if (el.localName === "use") {
     const href = el.getAttribute("href") ?? el.getAttribute("xlink:href") ?? "";
-    const target = href.startsWith("#")
+    const target = hasPrefix(href, "#")
       ? el.ownerDocument.querySelector(`#${CSS.escape(href.slice(1))}`)
       : null;
 

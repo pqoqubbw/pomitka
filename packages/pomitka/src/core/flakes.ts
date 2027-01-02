@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { dropsOf, filterSpill } from "./fills";
@@ -57,10 +58,10 @@ const stopsOf = (el: HTMLElement, effect: KeyframeEffect): Stop[] | null => {
   if (
     name === undefined ||
     names.length > 1 ||
-    (effect.getTiming().easing ?? "").startsWith("step") ||
+    hasPrefix(effect.getTiming().easing ?? "", "step") ||
     frames.some(
       (frame) =>
-        frame.easing.startsWith("step") ||
+        hasPrefix(frame.easing, "step") ||
         Object.keys(frame).some((key) => key !== name && !HARMLESS.has(key))
     )
   ) {

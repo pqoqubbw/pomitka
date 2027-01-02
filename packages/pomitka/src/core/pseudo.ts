@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { hasPrefix } from "./affix";
 import { derived, flatSheet } from "./css-rules";
 import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
@@ -236,7 +237,7 @@ const keyOf = (host: string, quirks: boolean): string => {
       return false;
     }
 
-    if (char === "#" || !key.startsWith(".")) {
+    if (char === "#" || !hasPrefix(key, ".")) {
       key = `${char}${unescaped(name)}`;
     }
 
@@ -332,8 +333,8 @@ const hostsIn = (
   const keys = [...lists.keys()];
 
   return {
-    classes: keys.some((key) => key.startsWith(".")),
-    ids: keys.some((key) => key.startsWith("#")),
+    classes: keys.some((key) => hasPrefix(key, ".")),
+    ids: keys.some((key) => hasPrefix(key, "#")),
     keys: new Map([...lists].map(([key, list]) => [key, [...list].join(", ")])),
   };
 };

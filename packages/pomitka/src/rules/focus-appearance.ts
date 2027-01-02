@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "../core/affix";
 import {
   WHITE,
   contrastRatio,
@@ -265,8 +266,8 @@ const clipsAt = (node: Element, style: CSSStyleDeclaration): boolean =>
   node instanceof HTMLElement && !UNCLIPPED.test(style.display);
 
 const startsElsewhere = (style: CSSStyleDeclaration): boolean =>
-  !style.writingMode.startsWith("horizontal") ||
-  (style.display.endsWith("flex") &&
+  !hasPrefix(style.writingMode, "horizontal") ||
+  (hasSuffix(style.display, "flex") &&
     `${style.flexDirection} ${style.flexWrap}`.includes("reverse")) ||
   `${style.alignContent} ${style.justifyContent}`.includes("end");
 

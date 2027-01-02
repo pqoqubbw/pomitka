@@ -1,3 +1,4 @@
+import { hasPrefix, hasSuffix } from "./affix";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { boxParentOf } from "./el";
@@ -43,11 +44,11 @@ const tokensOf = (style: CSSStyleDeclaration, name: string): string[] => {
 };
 
 const lengthIn = (token: string, size: number): number => {
-  if (token.startsWith("calc(")) {
+  if (hasPrefix(token, "calc(")) {
     return positionOf(token, size) ?? 0;
   }
 
-  return token.endsWith("%")
+  return hasSuffix(token, "%")
     ? (leadingNumber(token) * size) / 100
     : leadingNumber(token);
 };

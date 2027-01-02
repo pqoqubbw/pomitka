@@ -1,3 +1,4 @@
+import { hasPrefix } from "../core/affix";
 import { DOC } from "../core/doc";
 import { attrOf } from "../core/el";
 import { leadingNumber } from "../core/number";
@@ -116,7 +117,7 @@ const lineOf = (issue: Issue): string => {
     return "A later viewport meta overrides it";
   }
 
-  return String(issue.data?.setting).startsWith("user-scalable")
+  return hasPrefix(String(issue.data?.setting), "user-scalable")
     ? "Turned pinch zoom back on"
     : "Removed the cap on pinch zoom";
 };

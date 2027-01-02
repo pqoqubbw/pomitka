@@ -1,3 +1,4 @@
+import { hasSuffix } from "../core/affix";
 import { parseColor } from "../core/color";
 import { pinnedRoots } from "../core/cover";
 import {
@@ -157,7 +158,7 @@ const sticks = (bar: Element, side: Side): boolean => {
   const offset = styleOf(bar)[side];
 
   return (
-    offset.endsWith("px") &&
+    hasSuffix(offset, "px") &&
     Number(offset.slice(0, -2)) <= EDGE &&
     stuckToPage(bar)
   );
