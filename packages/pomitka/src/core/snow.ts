@@ -18,6 +18,7 @@ type Sky = {
   last: number;
   live: boolean;
   looks: number;
+  odd: number;
   reads: number;
   release: (() => void) | null;
   state: State;
@@ -30,9 +31,9 @@ const CELL = 4;
 
 const MAX_CELLS = 400_000;
 
-const SPECK = 6;
+const SPECK = 10;
 
-const CLUMP = 12;
+const CLUMP = 16;
 
 const MAX_CLUMPS = 0.1;
 
@@ -49,6 +50,8 @@ const MAX_LOOKS = 20;
 const BLANK_TRIES = 6;
 
 const STILL_READS = 2;
+
+const MAX_ODD = 2;
 
 const MAX_TURNS = 8;
 
@@ -198,7 +201,7 @@ const looksOf = ({ drawn, grown, wide }: Frame): Look => {
     clumps += (side - 1) * grown + 1 > SPECK ? 1 : 0;
   }
 
-  return clumps > parts * MAX_CLUMPS ? "other" : "specks";
+  return clumps > Math.max(1, parts * MAX_CLUMPS) ? "other" : "specks";
 };
 
 const keepsMoving = ({ hits, reads }: Sky): boolean => {
@@ -219,6 +222,7 @@ const newSky = (): Sky => ({
   last: Number.NEGATIVE_INFINITY,
   live: false,
   looks: 0,
+  odd: 0,
   reads: 0,
   release: null,
   state: "blank",
@@ -264,6 +268,7 @@ const read = (sky: Sky, frame: Frame, ctx: RuleContext): number | null => {
     sky.state = "reading";
     sky.hits = new Uint8Array();
     sky.looks = 0;
+    sky.odd = 0;
     sky.still = 0;
     sky.release = holdRechecks();
     busyOf(ctx).add(sky);
@@ -320,6 +325,16 @@ const large = (sky: Sky, ctx: RuleContext): null => {
   return null;
 };
 
+const flukes = (sky: Sky): boolean => {
+  if (sky.state !== "falling" && sky.state !== "reading") {
+    return false;
+  }
+
+  sky.odd += 1;
+
+  return sky.odd <= MAX_ODD;
+};
+
 const outOfSight = ({ bottom, left, right, top }: DOMRect): boolean =>
   bottom <= 0 || right <= 0 || top >= WIN.innerHeight || left >= WIN.innerWidth;
 
@@ -352,7 +367,7 @@ const step = (
   const look = looksOf(frame);
 
   if (look === "other") {
-    return large(sky, ctx);
+    return flukes(sky) ? READ_MS : large(sky, ctx);
   }
 
   if (look === "blank") {
@@ -360,6 +375,8 @@ const step = (
   }
 
   if (sky.state === "falling") {
+    sky.odd = 0;
+
     return trail(sky);
   }
 
