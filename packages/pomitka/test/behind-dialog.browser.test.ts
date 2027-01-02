@@ -285,6 +285,13 @@ describe("the page behind a dialog", () => {
         '<button style="border: 0; background: #fff; color: #000"><span style="position: relative">Notify me</span></button></section>'
       ),
     ],
+    [
+      "an overlay under a link stretched over its card (Bootstrap)",
+      `<style>.stretched-link::after { content: ""; position: absolute; inset: 0; z-index: 1 }</style>${HERO.replace(
+        "</section>",
+        '<a class="stretched-link" href="/tickets" style="background: #fff; color: #000">Tickets</a></section>'
+      )}`,
+    ],
   ])("asks about %s that blocks no control", async (_name, html) => {
     document.body.innerHTML = html;
 

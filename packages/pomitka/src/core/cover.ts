@@ -8163,7 +8163,12 @@ const risesInside = (veil: Glaze, control: Element): boolean =>
   PSEUDOS.some((pseudo) => {
     const s = getComputedStyle(control, pseudo);
 
-    return !NO_CONTENT.has(s.content) && s.position !== "static";
+    return (
+      s.position !== "static" &&
+      s.content !== "none" &&
+      s.content !== "normal" &&
+      (!NO_CONTENT.has(s.content) || Number(s.zIndex) > 0)
+    );
   }) ||
   [...control.querySelectorAll("*")]
     .slice(0, MAX_INSIDE)
