@@ -15326,30 +15326,39 @@ const whileShown = (
   return null;
 };
 
+const cutsAway = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  el: Element
+): boolean => {
+  if (style.clipPath === "none" || style.display === "inline") {
+    return false;
+  }
+
+  const words = wordsRect(el);
+  const clip = clipBounds(style.clipPath, node.getBoundingClientRect());
+
+  return (
+    words.width > 0 &&
+    clip !== null &&
+    !intersects(clip, words) &&
+    upright(node)
+  );
+};
+
 const outOfClip = (
   el: Element,
   chain: readonly Element[],
   ctx: RuleContext
 ): boolean => {
-  const words = wordsRect(el);
-
-  if (words.width === 0) {
-    return false;
-  }
-
   for (const node of chain) {
     const layer = readLayer(node, ctx);
-    const { style } = layer;
 
-    if (style.clipPath !== "none" && style.display !== "inline") {
-      const clip = clipBounds(style.clipPath, node.getBoundingClientRect());
-
-      if (clip !== null && !intersects(clip, words) && upright(node)) {
-        return true;
-      }
+    if (cutsAway(node, layer.style, el)) {
+      return true;
     }
 
-    if (layer.scrolls || pinsAt(style)) {
+    if (layer.scrolls || pinsAt(layer.style)) {
       return false;
     }
   }
