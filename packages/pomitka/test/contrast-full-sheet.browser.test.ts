@@ -14,10 +14,10 @@ const pale = (expects: string, text: string, more = ""): string =>
 
 const page = (behind: string): string => `
   <main style="height: 3000px; background: #fff">
-    ${HOME}
     ${pale(behind, "Tooltip")}
     <div style="position: relative; background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(64px)">${pale(behind, "delayDuration")}</div>
     ${pale(behind, "skipDelayDuration", "margin-top: 2000px")}
+    ${HOME}
   </main>`;
 
 const LOCK = "<style>body { overflow: hidden }</style>";

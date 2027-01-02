@@ -13,7 +13,7 @@ const FULL = "position: absolute; inset: 0;";
 const SHADE = `${FULL} z-index: 40; background: rgba(0, 0, 0, 0.5);`;
 
 const shell = (inside: string, more = ""): string =>
-  `<div style="${FULL} overflow: hidden; background: #fff"><main style="height: 100%; overflow: auto">${HOME}<p id="near" style="${TEXT} color: #999">Orders</p>${more}</main>${inside}</div>`;
+  `<div style="${FULL} overflow: hidden; background: #fff"><main style="height: 100%; overflow: auto"><p id="near" style="${TEXT} color: #999">Orders</p>${more}</main>${inside}</div>`;
 
 const line = (id: string, more = ""): string =>
   `<p id="${id}" style="${TEXT} color: #999; background: #fff; ${more}">Orders</p>`;
@@ -74,7 +74,7 @@ describe("absolute layers over the whole page", () => {
     const engine = await checked(
       shell(
         `<div id="shade" style="${SHADE}"></div><div role="dialog" aria-label="Delete" style="position: absolute; z-index: 50; left: 300px; top: 200px; background: #fff"><p id="ask" style="${TEXT} color: #999">Delete this post?</p></div>`,
-        `<div style="height: 3000px"></div><p id="far" style="${TEXT} color: #999">Archive</p>`
+        `<div style="height: 3000px"></div><p id="far" style="${TEXT} color: #999">Archive</p>${HOME}`
       )
     );
 
