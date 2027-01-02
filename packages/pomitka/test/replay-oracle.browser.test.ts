@@ -2222,6 +2222,14 @@ const BUILT: readonly {
       name: `a picture in a blurred wrapper with a light band below the text ${from}`,
     },
   ]),
+  ...[
+    `<div style="position:absolute;inset:0;height:200px;background:url(${LEAKY}) 0 0/440px 200px;filter:blur(24px)"></div>`,
+    `<div style="position:absolute;inset:0;height:200px;filter:blur(24px)"><div style="position:absolute;inset:0;background:url(${LEAKY}) 0 0/440px 200px"></div></div>`,
+    `<div style="position:absolute;inset:0;height:200px;background:linear-gradient(#1c1c1c 112px,#fff 112px,#fff 152px,#1c1c1c 152px);filter:blur(24px)"></div>`,
+  ].map((layer, at) => ({
+    html: `<div style="position:relative;height:100%;overflow:hidden;background:#000">${layer}${placed("pass", [20, 8], "Featured track today", "#a5a5a5")}${placed("review", [20, 76], "Featured track today", "#a5a5a5")}${placed("certain", [200, 84], "Featured", "#777")}</div>`,
+    name: `a blurred cover without a tint, with a light band below the text ${at}`,
+  })),
   {
     html: soaked(
       `<div style="position:absolute;inset:-40px;background:url(${PHOTO}) 0 0/cover;opacity:0.5;filter:blur(20px) saturate(1.25)"></div><div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.9),rgba(0,0,0,0.9) 50%,rgba(0,0,0,0) 50%)"></div>`,

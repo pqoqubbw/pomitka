@@ -10,6 +10,7 @@ import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 import { replayed } from "./replayed";
+import { settle } from "./settle";
 
 const PHOTO =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e8e8e8'/%3E%3C/svg%3E";
@@ -353,6 +354,36 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about text over a fixed picture when the filter that darkens it brightens in an animation", async () => {
+    const snow = painted((paint) => {
+      paint.fillStyle = "rgb(250, 250, 250)";
+      paint.fillRect(0, 0, 440, 120);
+    });
+
+    document.body.innerHTML = `
+      <style>
+        body { background: rgb(10, 10, 10); }
+        @keyframes lit { to { filter: brightness(1); } }
+        .glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+        .glow div { position: absolute; inset: -60px; background: url("${snow}") 0 0 / cover fixed; filter: brightness(0.42); }
+        .lit div { animation: lit 60s linear infinite; }
+      </style>
+      <div class="glow"><div></div></div>
+      <p id="now" style="margin: 20px; color: ${WHITE}; font: 16px/24px sans-serif">Trending now</p>`;
+
+    const seen: string[] = [];
+
+    for (const moving of [false, true]) {
+      document.querySelector(".glow")?.classList.toggle("lit", moving);
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+      seen.push([...engine.issues.values()].map(({ tier }) => tier).join(","));
+      engine.stop();
+    }
+
+    expect(seen).toStrictEqual(["", "review"]);
   });
 
   it("copies an absolute pseudo-element past a clip that does not hold it and one turned around its center, shifted or not, and leaves a corner turn and a see-through bar above for review", async () => {

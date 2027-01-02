@@ -10189,11 +10189,15 @@ const offFill = (
   );
 };
 
-const shadowReach = (svg: Element, el: Element, text: DOMRect): DOMRect => {
+const blurReach = (
+  from: Element | null,
+  el: Element,
+  text: DOMRect
+): DOMRect => {
   let by = 0;
 
   for (
-    let at = flatParentOf(svg);
+    let at = from;
     at !== null && !holdsFlat(at, el);
     at = flatParentOf(at)
   ) {
@@ -10209,6 +10213,9 @@ const shadowReach = (svg: Element, el: Element, text: DOMRect): DOMRect => {
         text.height + by * 2
       );
 };
+
+const shadowReach = (svg: Element, el: Element, text: DOMRect): DOMRect =>
+  blurReach(flatParentOf(svg), el, text);
 
 const steadyIn = (
   node: Element,
@@ -10298,7 +10305,10 @@ const fillHolds = (
 
   const bg = parseColor(style.backgroundColor);
   const peak = peakOf(node, style, { el, text }, ctx);
-  const tops = peak === null ? null : topsOf(node, style, text, ctx);
+  const tops =
+    peak === null
+      ? null
+      : topsOf(node, style, away ? text : blurReach(node, el, text), ctx);
 
   if (bg === null || bg.outOfGamut || tops === null) {
     return unreadHolds(node, style, judge, {

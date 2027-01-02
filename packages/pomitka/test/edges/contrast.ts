@@ -2657,6 +2657,16 @@ const MEDIA: readonly EdgeCase[] = [
       ["", "brightness(.42)", REPLAYS ? "none" : "review"],
       ["a brighter ", "brightness(.9)", "review"],
       ["a blended ", "brightness(.42);mix-blend-mode:screen", "review"],
+      [
+        "a picture in a brighter wrapper over ",
+        "brightness(.42)}.glow{filter:brightness(2.2)",
+        "review",
+      ],
+      [
+        "a picture in a blended wrapper over ",
+        "brightness(.42)}.glow{mix-blend-mode:screen",
+        "review",
+      ],
     ] as const
   ).map(([kind, filter, white]): EdgeCase => ({
     expect: { "#a": white, "#b": white, "#c": "review" },

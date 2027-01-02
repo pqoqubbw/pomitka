@@ -121,19 +121,21 @@ const SHY = "background: rgb(20, 20, 20)";
 
 const SLOW_MS = 1200;
 
+const ECHO_MS = 1050;
+
 const stuckBand = (style: string): string =>
   `<div style="${style}"><div style="position: sticky; top: 0; width: 300px; height: 100px; background: rgb(51, 51, 51)"></div></div>`;
 
 const stuckRow = (expected: string): string =>
   `<div style="position: sticky; top: 0; width: 300px; overflow: hidden"><div style="width: 600px; height: 80px"><p ${expected} style="margin: 10px; color: rgb(51, 51, 51); font: 16px/24px Arial">New in</p></div></div>`;
 
-const darkenOnScroll = (more: (bar: HTMLElement) => void): void => {
+const darkenOnScroll = (more?: (bar: HTMLElement) => void): void => {
   window.addEventListener(
     "scroll",
     () => {
       for (const bar of document.querySelectorAll("header")) {
         bar.style.setProperty("color", "rgb(34, 34, 34)");
-        more(bar);
+        more?.(bar);
       }
     },
     { once: true }
@@ -774,6 +776,30 @@ describe("pinned layers and moving cards on real sites", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a bar again when a class on the body recolors it long after the scroll", async () => {
+    document.body.innerHTML = `
+      <style>.faint header { color: rgb(200, 200, 200) !important; }</style>
+      <header style="position: fixed; inset: 0 0 auto 0; height: 60px; color: rgb(85, 85, 85)"><p id="nav" style="margin: 20px; font: 16px/20px Arial">Stock</p></header>
+      <main style="height: 4000px; background: rgb(255, 255, 255)"></main>`;
+
+    darkenOnScroll();
+    engine = await audit("aa", [contrast]);
+
+    const seen = await verdictsAt(engine, [0, 500]);
+
+    await Promise.all(
+      [...document.querySelectorAll("main")].map(
+        async (page) => await page.animate([], ECHO_MS).finished
+      )
+    );
+
+    document.body.classList.add("faint");
+    seen.push(...(await verdictsAt(engine, [500])));
+    document.body.classList.remove("faint");
+
+    expect(seen).toStrictEqual(["", "", "nav:certain"]);
   });
 
   it("keeps the verdict of a clear bar after a slow transition that the scroll started has ended and when a cart drawer that stays hidden joins the page (convertiblecenter.fr)", async () => {
