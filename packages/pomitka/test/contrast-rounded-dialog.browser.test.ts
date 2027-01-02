@@ -12,7 +12,7 @@ const PAGE = `
     <img alt="" style="display: block; width: 100%; height: 900px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M0 0h40v20H0z' fill='%23fff'/%3E%3Cpath d='M0 20h40v20H0z'/%3E%3C/svg%3E" />
   </main>`;
 
-const VEIL = `<div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: 8; background: rgba(0, 0, 0, 0.45)"></div>`;
+const VEIL = `<div style="position: fixed; inset: 0; z-index: 8; background: rgba(0, 0, 0, 0.45)"></div>`;
 
 const row = (left: number, expects: string): string =>
   `<a href="#a" data-expect="${expects}" style="display: block; padding-left: ${left}px; font: 14px/33px Arial; color: #52525b">Color swatch</a>`;

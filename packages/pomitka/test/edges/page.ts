@@ -1136,10 +1136,10 @@ const PLACEHOLDER: readonly EdgeCase[] = [
     why: "the header paints over the bar with its own fill, 2.07:1",
   },
   {
-    expect: { "#a": "none" },
+    expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; } nav::before { content: ""; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 999; }</style><nav>menu</nav><div style="position:relative;z-index:100;padding:10px;background:#fff"><input id="a" aria-label="Search" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></div>',
     name: "search field in a header under the scrim of an open menu",
-    why: "contrast asks once about the scrim, and the field gets its answer when the menu closes",
+    why: "the scrim of an open menu changes nothing for the field behind it",
   },
   {
     expect: { "#a": "review" },

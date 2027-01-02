@@ -10,6 +10,7 @@ import { tagOf } from "./dom";
 import { flatParentOf, isPicture } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
+import { styleAt } from "./held-page";
 import { canClip, escapeOf, holds } from "./holds";
 import { PSEUDOS } from "./keywords";
 import { paintsAbove } from "./order";
@@ -109,7 +110,7 @@ const pinHolder = (el: Element): Element | null =>
   indexIn("contrast:pin-holder", el, () => {
     const above = flatParentOf(el);
 
-    if (pinsAt(getComputedStyle(el))) {
+    if (pinsAt(styleAt(el))) {
       return el;
     }
 

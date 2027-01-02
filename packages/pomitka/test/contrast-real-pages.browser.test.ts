@@ -312,9 +312,9 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
-      <div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: 50; background: rgba(85, 77, 86, 0.5)"></div>
-      <div style="background: rgb(255, 255, 255); padding: 8px"><a style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
-    name: "the same modal open over the page leaves the button behind it alone",
+      <div style="position: fixed; inset: 0; z-index: 50; background: rgba(85, 77, 86, 0.5)"></div>
+      <div style="background: rgb(255, 255, 255); padding: 8px"><a data-expect="contrast:certain" style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
+    name: "the same modal open over the page changes nothing for the button behind it",
   },
   {
     html: `
@@ -327,35 +327,35 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <header style="position: relative; z-index: 10; height: 60px; background: rgb(255, 255, 255)">
-        <div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div>
+        <div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div>
         <nav style="height: 60px; background: rgb(255, 255, 255)"></nav>
       </header>
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>`,
-    name: "a dimmer an open menu puts behind its own header leaves the page under it alone",
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>`,
+    name: "a dimmer an open menu puts behind its own header changes nothing for the page under it",
   },
   {
     html: `
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
-      <div style="position: relative; z-index: 10; min-height: 300vh"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div role="dialog" aria-modal="true" aria-label="Offer" style="background: rgb(255, 255, 255)"><p style="color: rgb(0, 0, 0)">Join us</p></div></div>`,
-    name: "a dimmer behind a dialog in a full-height wrapper leaves the page under it alone",
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <div style="position: relative; z-index: 10; min-height: 300vh"><div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div role="dialog" aria-modal="true" aria-label="Offer" style="background: rgb(255, 255, 255)"><p style="color: rgb(0, 0, 0)">Join us</p></div></div>`,
+    name: "a dimmer behind a dialog in a full-height wrapper changes nothing for the page under it",
   },
   {
     html: `
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
-      <div role="dialog" aria-modal="true" aria-label="Offer" style="position: relative; z-index: 10; min-height: 300vh"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><p style="background: rgb(255, 255, 255); color: rgb(0, 0, 0)">Join us</p></div>`,
-    name: "a dimmer inside a tall dialog leaves the page under it alone",
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <div role="dialog" aria-modal="true" aria-label="Offer" style="position: relative; z-index: 10; min-height: 300vh"><div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><p style="background: rgb(255, 255, 255); color: rgb(0, 0, 0)">Join us</p></div>`,
+    name: "a dimmer inside a tall dialog changes nothing for the page under it",
   },
   {
     html: `
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
-      <div style="position: relative; z-index: 10; min-height: 100vh"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><p style="background: rgb(255, 255, 255); color: rgb(0, 0, 0)">Join us</p></div>`,
-    name: "a dimmer in a popup wrapper as tall as the screen leaves the page under it alone",
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <div style="position: relative; z-index: 10; min-height: 100vh"><div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><p style="background: rgb(255, 255, 255); color: rgb(0, 0, 0)">Join us</p></div>`,
+    name: "a dimmer in a popup wrapper as tall as the screen changes nothing for the page under it",
   },
   {
     html: `
-      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
-      <div style="position: absolute; inset: 0; z-index: 10; height: 2400px"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div style="width: 200px; margin: 100px auto; background: rgb(255, 255, 255)">Offer</div></div>`,
-    name: "a dimmer behind a popup in an absolute wrapper leaves the page under it alone",
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <div style="position: absolute; inset: 0; z-index: 10; height: 2400px"><div style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div style="width: 200px; margin: 100px auto; background: rgb(255, 255, 255)">Offer</div></div>`,
+    name: "a dimmer behind a popup in an absolute wrapper changes nothing for the page under it",
   },
   {
     html: `
@@ -975,12 +975,12 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
-      <p style="margin: 0; padding: 20px; color: rgb(153, 153, 153); background: rgb(255, 255, 255); font: 16px sans-serif">Privacy Policy</p>
-      <div class="fc-consent-root" data-expect="contrast:review" style="position: fixed; inset: 0; z-index: 2147483644">
+      <p data-expect="contrast:certain" style="margin: 0; padding: 20px; color: rgb(153, 153, 153); background: rgb(255, 255, 255); font: 16px sans-serif">Privacy Policy</p>
+      <div class="fc-consent-root" style="position: fixed; inset: 0; z-index: 2147483644">
         <div class="fc-dialog-overlay" style="position: fixed; inset: 0; z-index: -1; opacity: 0.6; background: rgb(0, 0, 0)"></div>
         <div role="dialog" style="position: fixed; top: 90px; left: 20px; padding: 20px; background: rgb(255, 255, 255)"><p style="margin: 0; color: rgb(51, 51, 51); font: 16px sans-serif">We value your privacy</p></div>
       </div>`,
-    name: "techcrunch.com consent root whose child dims the page skips the text under it",
+    name: "techcrunch.com consent root whose child dims the page changes nothing for the text under it",
   },
   {
     html: `

@@ -43,8 +43,8 @@ describe("text behind a menu that fills the screen", () => {
       name: "keeps quiet about the page and checks the menu and the bar above it (radix-ui.com)",
     },
     {
-      html: LOCK + page("") + sheet("opacity: 0.9", FAIL, ASK),
-      name: "asks once about a menu that lets the page through",
+      html: LOCK + page(FAIL) + sheet("opacity: 0.9"),
+      name: "checks the page behind a menu that lets it through as if the menu were closed",
     },
     {
       html: LOCK + page(ASK) + sheet("border-radius: 60px"),
@@ -55,8 +55,8 @@ describe("text behind a menu that fills the screen", () => {
       name: "asks once about the menu while the page can still scroll, since a script may fade the menu in",
     },
     {
-      html: `${page("")}<div aria-hidden="true" data-expect="${ASK}" style="position: fixed; inset: 0; z-index: 1; background: rgba(2, 6, 23, 0.05)"></div>`,
-      name: "asks once about a faint scrim that catches every click (primeng.org)",
+      html: `${page(FAIL)}<div aria-hidden="true" style="position: fixed; inset: 0; z-index: 1; background: rgba(2, 6, 23, 0.05)"></div>`,
+      name: "fails the page behind a faint scrim that catches every click (primeng.org)",
     },
     {
       html: `${page(FAIL)}<div style="position: fixed; inset: 0; z-index: 1; pointer-events: none; background: rgba(2, 6, 23, 0.05)"></div>`,

@@ -40,7 +40,13 @@ import {
   previousSiblingOf,
   stubbedAround,
 } from "../core/el";
-import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
+import {
+  dropEpoch,
+  holdEpoch,
+  inLane,
+  laneNow,
+  releaseEpoch,
+} from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
 import { hoverLifts, hoverTainted } from "../core/hover";
 import { byIdIn, tokensOf } from "../core/ids";
@@ -539,9 +545,13 @@ const isEditable = (el: Element): boolean =>
   (el instanceof HTMLElement && el.isContentEditable) ||
   EDITABLE.test(el.localName);
 
+const SHARED = /^(?:css-|icon-font:|pseudo:|roots:)/u;
+
 const memoIn =
   (store: Map<string, unknown>, opened?: () => void) =>
-  <T>(key: string, create: () => T): T => {
+  <T>(name: string, create: () => T): T => {
+    const key = SHARED.test(name) ? name : laneNow() + name;
+
     if (store.has(key)) {
       return store.get(key) as T;
     }
@@ -1035,6 +1045,7 @@ const createEngine = (options: EngineOptions): Engine => {
     },
     isOwn: (el) => isOwn(el),
     over: () => stopped,
+    apart: inLane,
     pass: memoIn(passMemo),
     passthrough,
     recheck: (el) => {

@@ -38,20 +38,20 @@ describe("a frame over the whole window", () => {
     document.body.replaceChildren();
   });
 
-  it("bergfex.fr asks once about the consent frame and brings the page back after it", async () => {
+  it("bergfex.fr gives the page behind the consent frame the verdicts it has after it", async () => {
     await checked(FULL);
 
-    expect(told()).toStrictEqual(["consent:review:veil"]);
+    expect(told()).toStrictEqual(["far:certain", "near:certain"]);
 
     document.querySelector("#consent")?.remove();
 
     await expect.poll(told).toStrictEqual(["far:certain", "near:certain"]);
   });
 
-  it("still covers the window as an inline frame with a sliver of line under it", async () => {
+  it("changes nothing behind an inline frame with a sliver of line under it", async () => {
     await checked(`${FULL}; display: inline`, "; overflow: auto");
 
-    expect(told()).toStrictEqual(["consent:review:veil"]);
+    expect(told()).toStrictEqual(["far:certain", "near:certain"]);
   });
 
   it("never takes a frame that scrolls inside its layer for a cover of the window, wherever the layer stands", async () => {

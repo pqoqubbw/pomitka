@@ -32,7 +32,7 @@ import {
   parentOf,
   previousSiblingOf,
 } from "./el";
-import { epochMemo, indexIn, inEpoch, sliceIn } from "./epoch";
+import { epochMemo, indexIn, inEpoch, laneNow, sliceIn } from "./epoch";
 import {
   scrollsNow,
   dropsOf,
@@ -62,6 +62,7 @@ import {
 import type { Free, Tones } from "./fills";
 import { passing } from "./flakes";
 import { FOREIGN } from "./foreign";
+import { pageHeight, pageLift, styleAt } from "./held-page";
 import { frosted, canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PSEUDOS, SCROLLING, SILENT } from "./keywords";
@@ -90,7 +91,13 @@ import {
 import type { Fore } from "./order";
 import { pinsAt } from "./pinned";
 import { noteImages, toneSamples } from "./pixels";
-import { mayHavePseudos, mayPicturePseudos, mayPlacePseudos } from "./pseudo";
+import {
+  isSpared,
+  mayHavePseudos,
+  mayPicturePseudos,
+  mayPlacePseudos,
+  sparing,
+} from "./pseudo";
 import {
   animatesForever,
   everlasting,
@@ -452,6 +459,7 @@ const FREE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
 const paintedPseudos = (el: Element): CSSStyleDeclaration[] =>
   PSEUDOS.map((pseudo) => getComputedStyle(el, pseudo)).filter(
     (p) =>
+      !isSpared(el) &&
       p.content !== "none" &&
       p.content !== "normal" &&
       p.display !== "none" &&
@@ -4294,8 +4302,7 @@ const scrollsPast = (
   ) &&
   (!meets(view.box, text) ||
     (view.box.top >= text.bottom - text.top &&
-      DOC.page(document).scrollHeight - WIN.innerHeight >=
-        text.bottom - view.box.top));
+      pageHeight() - WIN.innerHeight >= text.bottom - view.box.top));
 
 const passedBy = (
   painter: Painter,
@@ -4404,7 +4411,7 @@ const topsOver = (node: Element, ctx: RuleContext): Tops => {
 
   for (const at of line.toReversed()) {
     if (tops.context === null) {
-      const s = getComputedStyle(at);
+      const s = styleAt(at);
 
       if (s.display === "contents") {
         known.set(at, tops);
@@ -4524,7 +4531,7 @@ const fenceOf = (target: Element, pin: Element): Element | null => {
     node && node !== pin;
     node = flatParentOf(node)
   ) {
-    if (getComputedStyle(node).position === "fixed") {
+    if (styleAt(node).position === "fixed") {
       return null;
     }
 
@@ -4585,7 +4592,7 @@ const leaves = (
 
   for (let at: Element | null = el; at && at !== pin; at = flatParentOf(at)) {
     if (
-      (fixes && getComputedStyle(at).position === "fixed") ||
+      (fixes && styleAt(at).position === "fixed") ||
       matchesOf(at, TOP_LAYER)
     ) {
       return true;
@@ -5016,7 +5023,7 @@ const portAround = (
   };
 
   for (let node: Element | null = block; node; node = flatParentOf(node)) {
-    const s = getComputedStyle(node);
+    const s = styleAt(node);
 
     if (
       !viewportFlow(node) &&
@@ -5502,7 +5509,7 @@ const extentOf = (ctx: RuleContext): readonly [number, number] =>
 
     return [
       Math.max(0, root.scrollWidth - WIN.innerWidth),
-      Math.max(0, root.scrollHeight - WIN.innerHeight),
+      Math.max(0, pageHeight() - WIN.innerHeight),
     ] as const;
   });
 
@@ -5540,7 +5547,7 @@ const frameAround = (pin: Pinned, index: Index): Box | null => {
     at && at !== root;
     at = flatParentOf(at)
   ) {
-    const s = getComputedStyle(at);
+    const s = styleAt(at);
     const loose: boolean = free && s.position === "static";
 
     if (pinsAt(s) || s.filter !== "none") {
@@ -6228,6 +6235,11 @@ type Halt = {
 
 type Halts = { first: Halt | null; free: Free };
 
+const bodyLocked = (node: Element, s: CSSStyleDeclaration): boolean =>
+  laneNow() !== "" &&
+  (node === DOC.documentElement(document) || node === DOC.body(document)) &&
+  (shut(s) || viewportFlow(node));
+
 const haltsFrom = (node: Element | null, free: Free): Halts =>
   node === null
     ? { first: null, free }
@@ -6242,7 +6254,10 @@ const haltsFrom = (node: Element | null, free: Free): Halts =>
         const held = freed(free, s);
         const above = haltsFrom(up, freeOf(held, s));
         const pins = s.position === "sticky";
-        const clips = canClip(node, s) && (!viewportFlow(node) || shut(s));
+        const clips =
+          canClip(node, s) &&
+          !bodyLocked(node, s) &&
+          (!viewportFlow(node) || shut(s));
 
         return held === "" && (clips || pins)
           ? { ...above, first: { clips, next: above.first, node, pins, s } }
@@ -6719,7 +6734,7 @@ const restUnder = (
 
 const penOf = (from: Element, top: Element, index: Index): Element | null => {
   const moving = movingOf(index);
-  const { position } = getComputedStyle(from);
+  const { position } = styleAt(from);
   let pen: Element | null = null;
   let free = position === "absolute";
 
@@ -6728,7 +6743,7 @@ const penOf = (from: Element, top: Element, index: Index): Element | null => {
   }
 
   for (let at = flatParentOf(from); at && at !== top; at = flatParentOf(at)) {
-    const s = getComputedStyle(at);
+    const s = styleAt(at);
     const loose: boolean = free && s.position === "static";
 
     if (pinsAt(s) || s.filter !== "none") {
@@ -7301,7 +7316,7 @@ const offPage = (
   sticky: Element | null
 ): boolean =>
   rect.right + (fixed ? 0 : WIN.scrollX) <= 0 ||
-  rect.bottom + (fixed ? 0 : WIN.scrollY) <= 0 ||
+  rect.bottom + (fixed ? 0 : WIN.scrollY + pageLift()) <= 0 ||
   (!fixed && aboveStop(sticky, rect, { ...PAGE_STOP, moved: WIN.scrollY }));
 
 const onScreen = (rect: DOMRect): boolean => {
@@ -7672,7 +7687,7 @@ const laidOver = ({ el, fore }: Glaze, text: Element): boolean =>
 const shellOf = (el: Element): Element | "page" | "pinned" =>
   sliceIn("cover:shell", el, () => {
     const above = flatParentOf(el);
-    const style = getComputedStyle(el);
+    const style = styleAt(el);
 
     if (pinsAt(style)) {
       return "pinned";
@@ -8025,41 +8040,6 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   );
 };
 
-const isVeil = (el: Element, ctx: RuleContext): boolean =>
-  veilsOver(ctx).some(({ by }) => by === el);
-
-const veilsSpeech = (el: Element, ctx: RuleContext): boolean =>
-  veilsOver(ctx).some(
-    (veil) =>
-      veil.by === el &&
-      crowdsOn(ctx).some((crowd) =>
-        crowd.some(
-          (text) => !isUnexposed(text) && glazed(veil, text) && onView(text)
-        )
-      )
-  );
-
-const shaded = (
-  el: Element,
-  ctx: RuleContext,
-  counts: (layer: Element, fore: Fore | null) => boolean
-): boolean => {
-  const veils = veilsOver(ctx).filter((veil) => counts(veil.el, veil.fore));
-  const lifted = veils.length > 0 && flatClosestOf(el, TOP_LAYER) !== null;
-
-  return (
-    veils.some(
-      (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
-    ) ||
-    sheetsOver(ctx).some(
-      (sheet) => counts(sheet, null) && paintsAbove(sheet, el)
-    )
-  );
-};
-
-const veiled = (el: Element, ctx: RuleContext): boolean =>
-  shaded(el, ctx, () => true);
-
 const wholeShape = (s: CSSStyleDeclaration): boolean =>
   s.clipPath === "none" && roundsLittle(s);
 
@@ -8138,17 +8118,205 @@ const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
 
 const newClosed = (): Map<Element, boolean> => new Map();
 
-const tapsShut = (el: Element, ctx: RuleContext): boolean =>
-  shaded(el, ctx, (layer) => {
-    const known = ctx.pass("cover:shut", newClosed);
-    const closed =
-      known.get(layer) ??
-      (matchesOf(layer, "dialog:modal") || shutsTaps(layer, ctx));
+const closedBy = (layer: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("cover:shut", newClosed);
+  const closed =
+    known.get(layer) ??
+    (matchesOf(layer, "dialog:modal") || shutsTaps(layer, ctx));
 
-    known.set(layer, closed);
+  known.set(layer, closed);
 
-    return closed;
+  return closed;
+};
+
+const shutAround = (ctx: RuleContext): boolean =>
+  ctx.pass("cover:shut-around", () =>
+    indexOf(ctx).pinned.some(
+      ({ el }) =>
+        coversView(el.getBoundingClientRect()) &&
+        checkVisibilityOf(el, SHOWN) &&
+        closedBy(el, ctx)
+    )
+  );
+
+const lone = ({ el, fore }: Glaze): boolean =>
+  fore === null ||
+  NO_CONTENT.has(
+    getComputedStyle(el, fore.last ? "::before" : "::after").content
+  );
+
+const unknownFrame = (el: Element): boolean =>
+  (tagOf(el) === "iframe" || framesView(el)) &&
+  flatClosestOf(el, DIALOGS) === null &&
+  pageHeight() < WIN.innerHeight * PAGE_VIEWS;
+
+const catches = ({ el, fore }: Glaze): boolean =>
+  !isInert(el) &&
+  [
+    getComputedStyle(el),
+    ...(fore === null
+      ? []
+      : [getComputedStyle(el, fore.last ? "::after" : "::before")]),
+  ].some((s) => s.pointerEvents !== "none");
+
+const speaks = (layer: Element): boolean =>
+  flatClosestOf(layer, DIALOGS) !== null ||
+  [...layer.querySelectorAll(DIALOGS)].some(opens);
+
+const passesFor = (ctx: RuleContext): readonly Glaze[] =>
+  ctx.pass("cover:passing", () => {
+    const veils = veilsOver(ctx);
+
+    if (veils.length === 0) {
+      return veils;
+    }
+
+    const { pinned } = indexOf(ctx);
+
+    return veils.filter(
+      (veil) =>
+        !(
+          veil.fore === null &&
+          (unknownFrame(veil.el) ||
+            pinned.some(
+              (pin) => pin.el === veil.el && hidesView(pin, MAX_ROUND)
+            ))
+        ) &&
+        lone(veil) &&
+        (catches(veil) || speaks(veil.el) || shutAround(ctx))
+    );
   });
+
+const staying = (ctx: RuleContext): readonly Glaze[] => {
+  const passes = new Set(passesFor(ctx));
+
+  return veilsOver(ctx).filter((veil) => !passes.has(veil));
+};
+
+const isVeil = (el: Element, ctx: RuleContext): boolean =>
+  staying(ctx).some(({ by }) => by === el);
+
+const veilsSpeech = (el: Element, ctx: RuleContext): boolean =>
+  staying(ctx).some(
+    (veil) =>
+      veil.by === el &&
+      crowdsOn(ctx).some((crowd) =>
+        crowd.some(
+          (text) => !isUnexposed(text) && glazed(veil, text) && onView(text)
+        )
+      )
+  );
+
+const shaded = (
+  el: Element,
+  ctx: RuleContext,
+  counts: (layer: Element, fore: Fore | null) => boolean
+): boolean => {
+  const veils = staying(ctx).filter((veil) => counts(veil.el, veil.fore));
+  const lifted = veils.length > 0 && flatClosestOf(el, TOP_LAYER) !== null;
+
+  return (
+    veils.some(
+      (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
+    ) ||
+    sheetsOver(ctx).some(
+      (sheet) => counts(sheet, null) && paintsAbove(sheet, el)
+    )
+  );
+};
+
+const veiled = (el: Element, ctx: RuleContext): boolean =>
+  shaded(el, ctx, () => true);
+
+const tapsShut = (el: Element, ctx: RuleContext): boolean =>
+  shaded(el, ctx, (layer) => closedBy(layer, ctx));
+
+const liftedOver = (veil: Glaze, painter: Element): boolean =>
+  painter === veil.el
+    ? veil.fore === null
+    : !laidOver(veil, painter) && !holdsFlat(painter, veil.el);
+
+const hostsOf = (veils: readonly Glaze[]): ReadonlySet<Element> =>
+  new Set(veils.flatMap(({ el, fore }) => (fore === null ? [] : [el])));
+
+const clearedOf = (index: Index, veils: readonly Glaze[]): Index => {
+  const known = new Map<Element, boolean>();
+
+  const gone = (el: Element): boolean => {
+    const held = known.get(el);
+
+    if (held !== undefined) {
+      return held;
+    }
+
+    const lost = veils.some((veil) => liftedOver(veil, el));
+
+    known.set(el, lost);
+
+    return lost;
+  };
+
+  const hosts = hostsOf(veils);
+
+  const stays = (painter: Painter): boolean =>
+    !gone(painter.el) && !(painter.fore && hosts.has(painter.el));
+
+  const bands = new Map(
+    [...index.bands].map(
+      ([island, rows]) =>
+        [
+          island,
+          new Map([...rows].map(([at, row]) => [at, row.filter(stays)])),
+        ] as const
+    )
+  );
+
+  return {
+    ...index,
+    bands,
+    casting: null,
+    glazes: index.glazes.filter(({ el }) => !hosts.has(el) && !gone(el)),
+    held: null,
+    moving: null,
+    paints: index.paints.flatMap((paint) =>
+      gone(paint.el)
+        ? []
+        : [{ ...paint, painters: paint.painters.filter(stays) }]
+    ),
+    pinned: index.pinned.filter(({ el }) => !gone(el)),
+    roaming: null,
+  };
+};
+
+const dialogOpen = (ctx: RuleContext): boolean => passesFor(ctx).length > 0;
+
+const besideVeils = <T>(el: Element, ctx: RuleContext, run: () => T): T => {
+  const veils = passesFor(ctx);
+
+  if (veils.length === 0 || ctx.apart === undefined) {
+    return run();
+  }
+
+  const lifted = flatClosestOf(el, TOP_LAYER) !== null;
+  const over = veils.filter(
+    (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
+  );
+
+  if (over.length === 0) {
+    return run();
+  }
+
+  const full = indexOf(ctx);
+  const lane = `${over.map((veil) => veils.indexOf(veil)).join(",")}|`;
+
+  return ctx.apart(lane, () => {
+    const box = boxOfPass(ctx);
+
+    box.index ??= clearedOf(full, over);
+
+    return sparing(hostsOf(over), run);
+  });
+};
 
 const clearPath = (
   index: Index,
@@ -8265,7 +8433,7 @@ const sweptBy = (
   }
 
   const fixed = outer === null && pin?.fixed === true;
-  const scroll = DOC.page(document).scrollHeight - WIN.innerHeight;
+  const scroll = pageHeight() - WIN.innerHeight;
 
   return {
     ...box,
@@ -8283,7 +8451,7 @@ const scrolledBy = (outer: Element | null): { x: number; y: number } | null => {
   let y = 0;
 
   for (let node = outer; node && node !== root && node !== body;) {
-    const { position } = getComputedStyle(node);
+    const { position } = styleAt(node);
 
     if (position === "sticky") {
       return null;
@@ -9033,7 +9201,7 @@ const innerBar = (node: Element, root: Element): Element | null =>
       return null;
     }
 
-    const s = getComputedStyle(node);
+    const s = styleAt(node);
 
     return s.position === "sticky" && pinsAt(s) ? node : innerBar(above, root);
   });
@@ -9792,6 +9960,8 @@ export {
   freed,
   freeOf,
   homeRect,
+  besideVeils,
+  dialogOpen,
   isVeil,
   layersAt,
   lazyBoxes,

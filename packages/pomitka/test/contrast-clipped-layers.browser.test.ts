@@ -49,8 +49,8 @@ describe("text under a fixed layer that a clip path cuts", () => {
       name: "passes it inside a size container too (webawesome.com)",
     },
     {
-      html: page(NEAR, "", "contrast:review"),
-      name: "asks once about a shape that covers the screen",
+      html: page(NEAR, "", ""),
+      name: "changes nothing under a see-through shape that covers the screen",
     },
     {
       html: chat(CORNER, "contrast:certain"),
@@ -72,14 +72,18 @@ describe("text under a fixed layer that a clip path cuts", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("asks once the shape opens over the screen", async () => {
-    document.body.innerHTML = page(FAR, "", "contrast:review");
+  it("asks once an opaque shape opens over the screen", async () => {
+    document.body.innerHTML = page(FAR, "", "contrast:review").replace(
+      "opacity: 0.5; ",
+      ""
+    );
+
     engine = await audit("aa", [contrast]);
     await settle(engine);
 
     document
       .querySelector<HTMLElement>("#shape")
-      ?.style.setProperty("clip-path", NEAR);
+      ?.style.setProperty("clip-path", "none");
 
     await expect
       .poll(() => (engine === null ? null : mismatches(engine, "aa")), {

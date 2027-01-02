@@ -2,6 +2,8 @@ import { accessibleName, labelsOf } from "../core/accname";
 import { hasPrefix } from "../core/affix";
 import { roleOf } from "../core/aria";
 import {
+  besideVeils,
+  dialogOpen,
   coverHolds,
   coverNow,
   mightBeHidden,
@@ -40,6 +42,7 @@ import {
 } from "../core/el";
 import { reachOfPseudo } from "../core/fills";
 import { glidesFor } from "../core/glide";
+import { pageHeight, pageLift } from "../core/held-page";
 import { canClip, escapeOf, holds, holdsAbsolute } from "../core/holds";
 import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS, PSEUDOS } from "../core/keywords";
@@ -335,6 +338,8 @@ type Reading = {
   clips: Map<Element, Clip | null>;
   floor: number | null;
   height: number;
+  lift: number;
+  unlocked: boolean;
   view: { height: number; left: number; right: number };
   width: number;
   sx: number;
@@ -579,8 +584,9 @@ const clipOf = (node: Element, reading: Reading): Clip | null => {
 
   const style = getComputedStyle(node);
   const open =
-    !(CLIPPING.has(style.overflowX) || SCROLLING.has(style.overflowX)) &&
-    !(CLIPPING.has(style.overflowY) || SCROLLING.has(style.overflowY));
+    (reading.unlocked && viewportFlow(node)) ||
+    (!(CLIPPING.has(style.overflowX) || SCROLLING.has(style.overflowX)) &&
+      !(CLIPPING.has(style.overflowY) || SCROLLING.has(style.overflowY)));
   const linear = open ? null : linearOf(node);
   const x = open ? null : axisOf(style.overflowX, style, "x", node, linear);
   const y = open ? null : axisOf(style.overflowY, style, "y", node, linear);
@@ -756,7 +762,7 @@ const outside = (
 
   return (
     rect.right + WIN.scrollX <= 0 ||
-    rect.bottom + WIN.scrollY <= 0 ||
+    rect.bottom + WIN.scrollY + reading.lift <= 0 ||
     rect.left + WIN.scrollX >= reading.width ||
     rect.top + WIN.scrollY >= reading.height ||
     parkedBelow(el, rect, reading)
@@ -922,9 +928,16 @@ const liveIn = (): Live => (t) => {
   return t.alive;
 };
 
+const hiddenBy = (
+  el: Element,
+  rect: DOMRect,
+  ctx: RuleContext,
+  allowed: readonly Element[] = []
+): boolean => besideVeils(el, ctx, () => mightBeHidden(el, rect, ctx, allowed));
+
 const clearOf = (t: Entry, ctx: RuleContext): boolean => {
   if (t.clear === undefined) {
-    const clear = !mightBeHidden(t.el, t.el.getBoundingClientRect(), ctx);
+    const clear = !hiddenBy(t.el, t.el.getBoundingClientRect(), ctx);
 
     t.reading.hits += 1;
     t.clear = clear;
@@ -935,7 +948,7 @@ const clearOf = (t: Entry, ctx: RuleContext): boolean => {
 
 const clearBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
   clearOf(t, ctx) ||
-  !mightBeHidden(t.el, t.el.getBoundingClientRect(), ctx, [other.el]);
+  !hiddenBy(t.el, t.el.getBoundingClientRect(), ctx, [other.el]);
 
 const partBeside = (t: Entry, other: Entry): DOMRect | null => {
   if (t.lines !== undefined || other.lines !== undefined) {
@@ -962,7 +975,7 @@ const openBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
 
   return part === null
     ? clearBeside(other, t, ctx)
-    : !mightBeHidden(other.el, part, ctx, [t.el]);
+    : !hiddenBy(other.el, part, ctx, [t.el]);
 };
 
 const NO_ENTRIES: readonly Entry[] = [];
@@ -2573,7 +2586,7 @@ const spreadsAbove = (t: Entry, other: Entry, ctx: RuleContext): boolean => {
 
   return (
     area !== null &&
-    !mightBeHidden(t.el, new DOMRect(area.x, area.y, area.w, area.h), ctx) &&
+    !hiddenBy(t.el, new DOMRect(area.x, area.y, area.w, area.h), ctx) &&
     !underPseudo(t.el, area)
   );
 };
@@ -3908,26 +3921,30 @@ const viewSize = (root: Element): Reading["view"] => {
   return VIEW.size;
 };
 
-const newReading = (): Reading => {
+const newReading = (ctx: RuleContext): Reading => {
   const root = DOC.documentElement(document);
   const { overflowX, overflowY } = viewportStyle();
   const end = (DOC.body(document) ?? root).getBoundingClientRect().bottom;
   const view = viewSize(root);
   const page = DOC.page(document);
+  const unlocked = CLIPPING.has(overflowY) && dialogOpen(ctx);
 
   return {
     blocks: new Map(),
     clips: new Map(),
-    floor: CLIPPING.has(overflowY)
-      ? Math.max(view.height, end + WIN.scrollY)
-      : null,
+    floor:
+      CLIPPING.has(overflowY) && !unlocked
+        ? Math.max(view.height, end + WIN.scrollY)
+        : null,
     frames: new Map(),
-    height: page.scrollHeight,
+    height: pageHeight(),
+    lift: pageLift(),
     held: false,
     hits: 0,
     pairs: new Map(),
     sx: WIN.scrollX,
     sy: WIN.scrollY,
+    unlocked,
     view,
     width: CLIPPING.has(overflowX) ? view.right : page.scrollWidth,
   };
@@ -4064,7 +4081,7 @@ const replay = function* replay(
   }
 
   if (scrolled) {
-    const reading = newReading();
+    const reading = newReading(ctx);
 
     for (const t of state.byEl.values()) {
       t.reading.clips.clear();
@@ -4320,7 +4337,7 @@ const measure = function* measure(
   STATES.delete(ctx);
 
   const mark = ctx.world?.mark() ?? null;
-  const reading = newReading();
+  const reading = newReading(ctx);
   const { sx, sy } = reading;
   const entries = yield* entriesOf(root, reading, ctx);
   const grid: Grid = new Map();
@@ -4706,7 +4723,7 @@ const region = function* region(
     return null;
   }
 
-  const reading = newReading();
+  const reading = newReading(ctx);
 
   state.memo = null;
 

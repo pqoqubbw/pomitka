@@ -164,7 +164,7 @@ describe("text far from the viewport over a fixed page layer", () => {
     ]);
   });
 
-  it("checks the text under a page layer again once a dialog in front of it closes", async () => {
+  it("gives the text behind a dialog the same verdict while the dialog is open", async () => {
     document.body.innerHTML = `
       <main style="position:relative;isolation:isolate;height:300vh;background:#ebe3da">
         <div id="layer" style="position:fixed;inset:0;z-index:-1;background:#fff;opacity:.45"></div>
@@ -184,6 +184,6 @@ describe("text far from the viewport over a fixed page layer", () => {
       seen.push([...engine.issues.values()].map(({ el }) => el.id));
     }
 
-    expect(seen).toStrictEqual([["note"], ["layer"], ["note"]]);
+    expect(seen).toStrictEqual([["note"], ["note"], ["note"]]);
   });
 });

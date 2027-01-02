@@ -510,6 +510,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Checks no longer stop on Salesforce pages, where a script imitates shadow roots without some standard methods. On help.salesforce.com the contrast check and three others were off. The extension and the CLI were not affected.
 - `contrast` no longer turns off on a page without a doctype that has `<use href="#">` in an SVG beside a text.
 - Text is no longer asked about because of an empty `::before` or `::after` without width or height that only loads a tracking picture.
+- The backdrop of a dialog, a cookie banner or a menu no longer changes the findings of the page behind it. Text, icons, placeholders, links in text and small targets behind a layer that dims or blurs the page are judged as if the layer were closed. Before, the page got one question and the rest went unchecked until the layer closed. On theguardian.com 74 of 77 findings now show with the consent window open, up from 15. An opaque layer over the whole window still gets one question.
+- A page that a dialog locks with `position: fixed` or `overflow: hidden` on `body` keeps its findings below the first screen.
+- `hidden-focus` keeps its findings in menus the page itself hides with `aria-hidden` while a dialog is open. Before, an open dialog turned them into one question.
 
 ## 0.0.4 (2026-12-26)
 
