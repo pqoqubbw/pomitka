@@ -316,7 +316,12 @@ const frameOf = (
   return found;
 };
 
-type Run = { length: number; seg: number; quiet: boolean };
+type Run = {
+  aside: Element | null;
+  length: number;
+  quiet: boolean;
+  seg: number;
+};
 
 type Prose = { runs: Run[]; segs: Map<Element, number>; full: boolean };
 
@@ -1935,18 +1940,18 @@ const offPage = (el: Element): boolean => {
   return rect.right + WIN.scrollX <= 0 || rect.bottom + WIN.scrollY <= 0;
 };
 
-const insideAny = (
+const asideOf = (
   node: Element,
   boxes: ReadonlySet<Element>,
   block: Element
-): boolean => {
+): Element | null => {
   for (let at: Element | null = node; at && at !== block; at = parentOf(at)) {
     if (boxes.has(at)) {
-      return true;
+      return at;
     }
   }
 
-  return false;
+  return null;
 };
 
 const inAtom = (el: Element, block: Element): boolean => {
@@ -2041,10 +2046,13 @@ const proseOf = (block: Element): Prose => {
     const parent = parentOf(node);
 
     if (length > 0 && parent && shows(getComputedStyle(parent))) {
+      const aside = asides.size > 0 ? asideOf(parent, asides, block) : null;
+
       prose.runs.push({
+        aside,
         length,
         quiet: closestOf(parent, ARIA_HIDDEN) !== null,
-        seg: asides.size > 0 && insideAny(parent, asides, block) ? -1 : seg,
+        seg: aside === null ? seg : -1,
       });
     }
   }
@@ -2088,6 +2096,20 @@ const fitsLine = (item: Element): boolean => {
   );
 };
 
+const clearsLines = (aside: Element | null, item: Element): boolean => {
+  if (aside === null || getComputedStyle(aside).float === "none") {
+    return false;
+  }
+
+  const a = aside.getBoundingClientRect();
+  const b = item.getBoundingClientRect();
+
+  return (
+    getComputedStyle(item).writingMode === "horizontal-tb" &&
+    (a.bottom <= b.top + ROUND || a.top >= b.bottom - ROUND)
+  );
+};
+
 const inlineText = (el: Element, blocks: Map<Element, Prose>): Words => {
   const item = lineItemOf(el);
 
@@ -2126,7 +2148,7 @@ const inlineText = (el: Element, blocks: Map<Element, Prose>): Words => {
 
   for (const run of prose.runs) {
     if (run.seg !== seg) {
-      words.other += run.length;
+      words.other += clearsLines(run.aside, item) ? 0 : run.length;
     } else if (run.quiet) {
       words.quiet += run.length;
     } else {

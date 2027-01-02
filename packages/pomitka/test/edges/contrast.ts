@@ -2136,6 +2136,48 @@ const GRADIENTS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<style>@keyframes edge-holo{50%{background-position:100% 50%}}.holo-page::before{content:"";position:fixed;inset:0;opacity:.19;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(#000,transparent 62%)}.holo-main{position:relative;z-index:1;padding:20px;background:rgba(0,0,0,.2)}.holo-main em{display:inline-block;padding:4px 8px;font:700 10px/12px Arial;animation:edge-holo 4s linear infinite}</style><div class="holo-page" style="background:#050505"><div class="holo-main"><em id="t" style="color:#050505;background:linear-gradient(270deg,#91fff2,#9bc7ff,#d3b0ff,#ffbbea,#ffe18b,#91fff2) 0 0/800% 800%">Sale now</em></div></div>`,
+    name: "dark text on a moving opaque gradient over a masked grid passes (taggrading.com)",
+    why: "the gradient repeats, so it covers the grid below at every position",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<div style="width:400px;padding:8px;background:#fff;clip-path:polygon(0 0,0 0,0 100%,0 100%)"><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div>',
+    name: "text in a block clipped to a polygon without width",
+    why: "a reveal that has not started paints nothing",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<div style="width:400px;padding:8px;background:#fff;clip-path:polygon(0 100%,100% 100%,100% 100%,0 100%)"><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div>',
+    name: "text in a block clipped to a polygon without height",
+    why: "a reveal that has not started paints nothing",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<div style="width:400px;padding:8px;background:#fff;clip-path:inset(0 0 0 80%)"><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div>',
+    name: "text in the part an inset cuts off",
+    why: "the words end before the part that shows",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<div style="width:400px;padding:8px;background:#fff;clip-path:inset(0 20% 0 0)"><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div>',
+    name: "text in the part an inset keeps",
+    why: "the words are painted and too light",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<div style="width:400px;padding:8px;background:#fff;height:100px;clip-path:inset(0 0 60px 0)"><div style="height:40px;overflow:auto"><div style="height:60px"></div><p id="t" style="margin:0;width:300px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div></div>',
+    name: "text scrolled inside a clipped block",
+    why: "scrolling the inner box brings the words into the part that shows",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>@keyframes edge-holo{50%{background-position:100% 50%}}.holo-page::before{content:"";position:fixed;inset:0;opacity:.19;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(#000,transparent 62%)}.holo-main{position:relative;z-index:1;padding:20px;background:rgba(0,0,0,.2)}.holo-main em{display:inline-block;padding:4px 8px;font:700 10px/12px Arial;animation:edge-holo 4s linear infinite}</style><div class="holo-page" style="background:#050505"><div class="holo-main"><em id="t" style="color:#999;background:#fff">Sale now</em></div></div>`,
+    name: "an animated background position without a picture moves nothing",
+    why: "the plate has one flat color the whole time",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<style>@keyframes edge-pan{to{background-position:100% 0}}</style>${p(
       "background:linear-gradient(90deg,#000,#222);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:edge-pan 2s linear infinite"
     )}`,
@@ -2641,6 +2683,18 @@ const MEDIA: readonly EdgeCase[] = [
     why: "a gradient of full size leaves no gap, half the height does",
   },
   {
+    expect: {
+      "#a": "none",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "review",
+      "#e": "review",
+    },
+    html: `<style>.go{display:block;width:220px;margin:24px 8px;font:400 20px/22px Arial;color:#24595f;background:#fff}.go::after{content:"";display:inline-block;vertical-align:middle;width:23px;height:16px;margin:-4px 0 0 10px;background:#24595f}.base::after{vertical-align:baseline;margin-top:-3px}.high::after{margin-top:-24px}.top::after{vertical-align:top}</style><a id="a" class="go" href="#x">Timetable for the bus and the tram</a><a id="b" class="go" style="color:#bbb" href="#x">Timetable for the bus and the tram</a><a id="c" class="go base" href="#x">Timetable for the bus and the tram</a><a id="d" class="go high" href="#x">Timetable for the bus and the tram</a><a id="e" class="go top" href="#x">Timetable for the bus and the tram</a>`,
+    name: "arrow after a link pulled up by a negative margin, muenchen-klinik.de",
+    why: "a small pull keeps the arrow on its own line, a larger one can reach the line above",
+  },
+  {
     expect: { "#a": "none", "#b": "certain", "#c": "review", "#d": "review" },
     html: `<style>.lock{width:220px;margin:8px;font:700 28px/37px Arial;color:#333;background:#fff}.lock::before{content:"";display:inline-block;vertical-align:top;position:relative;top:3px;width:25px;height:25px;background:#f3bf00}.low::before{top:20px}.tight{line-height:28px}</style><p id="a" class="lock">Ribeira moves house again this year</p><p id="b" class="lock" style="color:#bbb">Ribeira moves house again this year</p><p id="c" class="lock low">Ribeira moves house again this year</p><p id="d" class="lock tight">Ribeira moves house again this year</p>`,
     name: "hautanjou.fr headline after an inline lock that hangs from the top of its line",
@@ -2674,6 +2728,29 @@ const MEDIA: readonly EdgeCase[] = [
     name: `yenime.net text over ${kind}picture fixed behind the page, darkened by a filter`,
     why: "a filter that leaves 42% of the light bounds the picture at gray, white text clears that and gray text may not",
   })),
+  {
+    expect: {
+      "#check": "none",
+      "#flex": "none",
+      "#pre": "none",
+      "#two": "review",
+      "#wide": "review",
+    },
+    html: `<style>body{background:#fff}label{display:flex;align-items:center;padding:5px 10px;width:240px;font:14px/21px Arial;color:#666}.box{appearance:none;flex:none;box-sizing:border-box;width:24px;height:18px;margin:3px 0 0}.box::after{content:"";display:block;position:relative;z-index:1;left:1px;box-sizing:border-box;width:14px;height:14px;background:#fff;box-shadow:#979797 0 0 .3px 1px}.pre{white-space:pre}.flex{display:flex}.wide::after{width:26px}.two::before{content:"";display:block;width:14px;height:2px;background:#fff}</style>${[
+      ["check", ""],
+      ["pre", "pre"],
+      ["flex", "flex"],
+      ["wide", "wide"],
+      ["two", "two"],
+    ]
+      .map(
+        ([id, kind]) =>
+          `<label><input type="radio" class="box ${kind}"><span id="${id}">Laminate panels</span></label>`
+      )
+      .join("")}`,
+    name: "podlogi-drzwi.pl labels right beside a radio whose box is a pseudo-element with a ring",
+    why: "the pseudo-element stands alone in the radio, so its place is known and the ring ends before the label",
+  },
   {
     expect: { "#t": "certain" },
     html: '<div data-disabled="false" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',

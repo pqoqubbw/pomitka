@@ -484,12 +484,14 @@ const slidesUnder = (
     pseudo !== null &&
     (Number(style.opacity) === 0 || style.visibility !== "visible");
 
-  if (unseen) {
+  const shifts = keys.every((key) => POSITIONS.has(key));
+
+  if (unseen || (shifts && style.backgroundImage === "none")) {
     return null;
   }
 
   if (
-    keys.every((key) => POSITIONS.has(key)) &&
+    shifts &&
     argsOfList(style.backgroundImage).every((layer) => GRADIENT.test(layer)) &&
     argsOfList(style.backgroundRepeat).every((repeat) => repeat === "repeat")
   ) {

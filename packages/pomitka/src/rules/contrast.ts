@@ -5,7 +5,7 @@ import { WIDGET_ROLES, roleOf } from "../core/aria";
 import { wakeOnLoad, wakeOnShown } from "../core/awaited";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
-import { clipsAway } from "../core/clip";
+import { clipBounds, clipsAway } from "../core/clip";
 import { shutFor } from "../core/closed";
 import {
   COLOR_TOKEN,
@@ -15326,6 +15326,53 @@ const whileShown = (
   return null;
 };
 
+const cutsAway = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  el: Element
+): boolean => {
+  if (style.clipPath === "none" || style.display === "inline") {
+    return false;
+  }
+
+  const words = wordsRect(el);
+  const clip = clipBounds(style.clipPath, node.getBoundingClientRect());
+
+  return (
+    words.width > 0 &&
+    clip !== null &&
+    !intersects(clip, words) &&
+    upright(node)
+  );
+};
+
+const outOfClip = (
+  el: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  for (const node of chain) {
+    const layer = readLayer(node, ctx);
+
+    if (cutsAway(node, layer.style, el)) {
+      return true;
+    }
+
+    if (layer.scrolls || pinsAt(layer.style)) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const paintsNoText = (
+  el: Element,
+  sample: Sample,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => inkless(sample) || outOfClip(el, chain, ctx);
+
 const checkSample = (
   el: Element,
   sample: Sample,
@@ -15342,7 +15389,7 @@ const checkSample = (
 
   readLayer(sample.from, ctx, sample.style);
 
-  if (inkless(sample)) {
+  if (paintsNoText(el, sample, chain, ctx)) {
     return null;
   }
 
@@ -19250,6 +19297,9 @@ type Faint = { left: number; still: boolean };
 
 const UNFADED: Faint = { left: 1, still: true };
 
+const standsStill = (el: Element): boolean =>
+  playingOn(el).every(({ playState }) => playState === "paused");
+
 const faintFrom = (el: Element | null): Faint =>
   el === null
     ? UNFADED
@@ -19258,7 +19308,7 @@ const faintFrom = (el: Element | null): Faint =>
         const style = getComputedStyle(el);
 
         if (hidesBack(el, style)) {
-          return { left: 0, still: playingOn(el).length === 0 };
+          return { left: 0, still: standsStill(el) };
         }
 
         const opacity = opacityOf(
@@ -19270,7 +19320,7 @@ const faintFrom = (el: Element | null): Faint =>
         return opacity < 1
           ? {
               left: above.left * opacity,
-              still: above.still && playingOn(el).length === 0,
+              still: above.still && standsStill(el),
             }
           : above;
       });

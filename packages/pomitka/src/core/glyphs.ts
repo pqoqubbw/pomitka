@@ -63,7 +63,6 @@ const SHAPED = lazy(
 
 const AS_DRAWN: readonly (readonly [string, readonly string[]])[] = [
   ["direction", ["ltr"]],
-  ["font-feature-settings", ["normal"]],
   ["font-size-adjust", ["none"]],
   ["font-optical-sizing", ["auto"]],
   ["font-palette", ["normal"]],
@@ -72,18 +71,38 @@ const AS_DRAWN: readonly (readonly [string, readonly string[]])[] = [
   ["font-variant-caps", ["normal"]],
   ["font-variant-east-asian", ["normal"]],
   ["font-variant-ligatures", ["normal"]],
-  ["font-variant-numeric", ["normal"]],
+  ["font-variant-numeric", ["normal", "tabular-nums"]],
   ["font-variant-position", ["normal"]],
   ["font-variation-settings", ["normal"]],
   ["hyphens", ["manual", "none"]],
   ["text-emphasis-style", ["none"]],
-  ["text-overflow", ["clip"]],
+  ["text-overflow", ["clip", "ellipsis"]],
   ["text-shadow", ["none"]],
   ["text-transform", ["none", "uppercase", "lowercase"]],
   ["writing-mode", ["horizontal-tb"]],
   ["-webkit-text-security", ["none"]],
   ["-webkit-text-stroke-width", ["0px"]],
 ];
+
+const ON_ANYWAY: ReadonlySet<string> = new Set([
+  "calt",
+  "ccmp",
+  "clig",
+  "kern",
+  "liga",
+  "locl",
+  "mark",
+  "mkmk",
+  "rlig",
+]);
+
+const TABULAR = "tnum";
+
+const FEATURE = /^["'](?<tag>.{4})["'](?:\s+(?:1|on))?$/u;
+
+const DIGITS = "0 1 2 3 4 5 6 7 8 9".split(" ");
+
+const NUMBERS = lazy(() => /\p{N}/u);
 
 const SHEET: { paint: Paint | null } = { paint: null };
 
@@ -95,11 +114,68 @@ const slantedAlike = (style: CSSStyleDeclaration): boolean =>
 
 const drawnPlainly = (style: CSSStyleDeclaration): boolean =>
   slantedAlike(style) &&
+  keepsGlyphs(style) &&
   AS_DRAWN.every(([name, values]) => {
     const value = style.getPropertyValue(name);
 
     return value === "" || values.includes(value);
   });
+
+const featuresOf = (style: CSSStyleDeclaration): string[] => {
+  const features = style.fontFeatureSettings;
+
+  return features === "" || features === "normal"
+    ? []
+    : features
+        .split(",")
+        .map((part) => FEATURE.exec(part.trim())?.groups?.tag ?? "");
+};
+
+const keepsGlyphs = (style: CSSStyleDeclaration): boolean => {
+  const spaced = (leadingNumber(style.letterSpacing) || 0) !== 0;
+
+  return featuresOf(style).every(
+    (tag) =>
+      tag === TABULAR || tag === "kern" || (!spaced && ON_ANYWAY.has(tag))
+  );
+};
+
+const evenDigits = (paint: Paint): boolean =>
+  new Set(DIGITS.map((digit) => paint.measureText(digit).width)).size === 1;
+
+const numbersFit = (
+  paint: Paint,
+  style: CSSStyleDeclaration,
+  pieces: readonly Piece[]
+): boolean =>
+  (style.fontVariantNumeric !== "tabular-nums" &&
+    !featuresOf(style).includes(TABULAR)) ||
+  !pieces.some(({ text }) => NUMBERS().test(text)) ||
+  evenDigits(paint);
+
+const uncut = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  pieces: readonly Piece[]
+): boolean => {
+  if (style.textOverflow !== "ellipsis" || style.overflowX === "visible") {
+    return true;
+  }
+
+  const box = el.getBoundingClientRect();
+  const end =
+    box.right -
+    (leadingNumber(style.borderRightWidth) || 0) -
+    (leadingNumber(style.paddingRight) || 0);
+
+  return (
+    el.scrollWidth <= el.clientWidth &&
+    pieces.every(
+      ({ rect, right }) =>
+        right <= end + EXACT && rect.bottom <= box.bottom + FIT
+    )
+  );
+};
 
 const faceOf = (style: CSSStyleDeclaration): Type["face"] => ({
   family: style.fontFamily,
@@ -304,7 +380,9 @@ const typeOf = (el: Element): Type | null => {
   if (
     height === undefined ||
     pieces.length > MAX_RUNS ||
-    !dressed(paint, type)
+    !uncut(el, style, pieces) ||
+    !dressed(paint, type) ||
+    !numbersFit(paint, style, pieces)
   ) {
     return null;
   }

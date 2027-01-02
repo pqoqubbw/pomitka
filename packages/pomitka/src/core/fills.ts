@@ -1409,12 +1409,17 @@ const LINE_ALIGNED: ReadonlySet<string> = new Set([
   "inline-flex",
 ]);
 
-const raisedBy = (align: string, size: number, height: number): number => {
-  if (align === "middle") {
-    return size * X_HALF - height / 2;
+const headOf = (style: CSSStyleDeclaration, size: number): number => {
+  const [, height] = sizeOfPseudo(style);
+  const top = height + px(style.marginBottom);
+
+  if (style.verticalAlign === "middle") {
+    return top + size * X_HALF - (top + leadingNumber(style.marginTop)) / 2;
   }
 
-  return hasSuffix(align, "px") ? px(align) : 0;
+  return hasSuffix(style.verticalAlign, "px")
+    ? top + px(style.verticalAlign)
+    : top;
 };
 
 const RAISED = /^(?:baseline|middle|-?[\d.]+px)$/u;
@@ -1438,14 +1443,23 @@ const liftOver = (host: Element, style: CSSStyleDeclaration): number | null => {
     return 0;
   }
 
-  const [, height] = sizeOfPseudo(style);
+  return Math.max(0, size * CAP_PART - headOf(style, size));
+};
 
-  return Math.max(
-    0,
-    size * CAP_PART -
-      height -
-      px(style.marginBottom) -
-      raisedBy(style.verticalAlign, size, height)
+const UPPER_PART = 0.6;
+
+const staysOnLine = (host: Element, style: CSSStyleDeclaration): boolean => {
+  if (leadingNumber(style.marginTop) >= 0) {
+    return true;
+  }
+
+  const { fontSize, lineHeight } = getComputedStyle(host);
+  const size = leadingNumber(fontSize);
+  const line = lineHeight === "normal" ? size : leadingNumber(lineHeight);
+
+  return (
+    RAISED.test(style.verticalAlign) &&
+    headOf(style, size) <= (line + size * UPPER_PART) / 2
   );
 };
 
@@ -2190,7 +2204,7 @@ const trailsLine = (
     style.position === "sticky" ||
     style.translate !== "none" ||
     !hasSuffix(style.width, "px") ||
-    leadingNumber(style.marginTop) < 0 ||
+    !staysOnLine(host, style) ||
     leadingNumber(style.marginBottom) < -dipOf(host, style)
   ) {
     return false;
@@ -3241,6 +3255,39 @@ const movedBy = (rect: DOMRect, { x, y }: Offset): DOMRect =>
     ? rect
     : new DOMRect(rect.x + x, rect.y + y, rect.width, rect.height);
 
+const KEEPS_BLANKS = /^(?:pre|break-spaces)/u;
+
+const BLANK = /^[\t\n\f\r ]*$/u;
+
+const emptyHost = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const other = getComputedStyle(
+    host,
+    pseudo === "::after" ? "::before" : "::after"
+  );
+
+  const words = host.textContent ?? "";
+
+  return (
+    host.shadowRoot === null &&
+    host.childElementCount === 0 &&
+    (words === "" ||
+      (BLANK.test(words) &&
+        !KEEPS_BLANKS.test(getComputedStyle(host).whiteSpace))) &&
+    (other.content === "none" ||
+      other.content === "normal" ||
+      other.display === "none" ||
+      !IN_FLOW.has(other.position))
+  );
+};
+
+const standsAlone = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => pseudo === "::before" || emptyHost(host, pseudo);
+
 const besideNext = (
   host: Element,
   around: Omit<Around, "near">
@@ -3253,7 +3300,9 @@ const besideNext = (
   }
 
   const alone =
-    near === "none" && !last && FLEX.test(box.display)
+    near === "none" &&
+    FLEX.test(box.display) &&
+    standsAlone(host, last ? "::after" : "::before")
       ? aloneInRow(around)
       : null;
 
@@ -3306,7 +3355,11 @@ const seatsOf = (
     width,
   };
 
-  if (leadsBlock(host, box) && !last && style.display === "block") {
+  if (
+    leadsBlock(host, box) &&
+    style.display === "block" &&
+    standsAlone(host, pseudo)
+  ) {
     return pushesOut(style) || seatedLeft(style, width)
       ? [atTop(around)]
       : null;
@@ -3502,31 +3555,6 @@ const besideRects = (
 ): DOMRect[] =>
   seatRects(host, pseudo, style, casts) ??
   strayRects(style, host.getBoundingClientRect());
-
-const KEEPS_BLANKS = /^(?:pre|break-spaces)/u;
-
-const BLANK = /^[\t\n\f\r ]*$/u;
-
-const emptyHost = (
-  host: Element,
-  pseudo: (typeof PSEUDOS)[number]
-): boolean => {
-  const other = getComputedStyle(
-    host,
-    pseudo === "::after" ? "::before" : "::after"
-  );
-
-  return (
-    host.shadowRoot === null &&
-    host.childElementCount === 0 &&
-    BLANK.test(host.textContent ?? "") &&
-    !KEEPS_BLANKS.test(getComputedStyle(host).whiteSpace) &&
-    (other.content === "none" ||
-      other.content === "normal" ||
-      other.display === "none" ||
-      !IN_FLOW.has(other.position))
-  );
-};
 
 const fitsAlone = (
   host: Element,

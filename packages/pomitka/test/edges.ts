@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { imagesLoading } from "../src/core/pixels";
 import { RULES } from "../src/rules";
 import type { Rule, Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
@@ -9,6 +10,7 @@ import { isOwn, settled } from "./helpers";
 import { selected } from "./oracle";
 import { replayed } from "./replayed";
 import { writeReport } from "./report";
+import { settle } from "./settle";
 
 type Outcome = "certain" | "review" | "none" | "any" | "safe";
 
@@ -146,6 +148,10 @@ const auditNow = async (
   await engine.flushNow();
   await done;
   await replayed(engine);
+
+  if (imagesLoading()) {
+    await settle(engine);
+  }
 
   return engine;
 };

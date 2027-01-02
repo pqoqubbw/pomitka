@@ -240,6 +240,8 @@ const REVIEW_OUTSIDE =
 const REVIEW_PRESENTATIONAL =
   "browsers ignore none and presentation on focusable elements, and axe allows them on disabled ones";
 
+const UNFOCUSED_PART = /^(?:label$|li$|t[dhr]\b)/u;
+
 type TypedInput = Element & { list: Element | null };
 
 type Labelish = Element & { control: Element | null };
@@ -463,6 +465,7 @@ const rowKeyOf = (el: Element): string | null => {
 };
 
 const reasonFor = (
+  el: Element,
   row: Row,
   role: string,
   tokens: readonly string[],
@@ -472,7 +475,10 @@ const reasonFor = (
     return REVIEW_OUTSIDE;
   }
 
-  if (PRESENTATIONAL_ROLES.has(role)) {
+  if (
+    PRESENTATIONAL_ROLES.has(role) &&
+    (!UNFOCUSED_PART.test(key) || hasAttrOf(el, "tabindex"))
+  ) {
     return REVIEW_PRESENTATIONAL;
   }
 
@@ -543,7 +549,7 @@ const check = (el: Element): Finding | null => {
     role,
     tag: tag === "input" ? `input type=${inputType(el)}` : tag,
   };
-  const reason = reasonFor(row, role, tokens, key);
+  const reason = reasonFor(el, row, role, tokens, key);
 
   if (reason !== null && repeats(el, role)) {
     return null;
