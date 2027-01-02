@@ -729,6 +729,26 @@ describe("contrast on faded, masked and pinned layers", () => {
   );
 
   it.each([
+    ["american-giant.com, waits at 1% to be scrolled to", 0.01, ""],
+    ["a fade paused on its way at 10%", 0.1, "contrast:review"],
+  ])(
+    "judges text in a section whose fade is paused: %s",
+    async (_name, from, want) => {
+      document.body.innerHTML = `
+        <style>@keyframes appear { from { opacity: ${from}; } to { opacity: 1; } }</style>
+        <section style="background: #fff; animation: appear 0.3s forwards paused">
+          <p style="color: #111" data-expect="${want}">Holiday gift guide</p>
+        </section>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
     ["openelab.io, waits at 1% to be scrolled to", "0.01", "#555", ""],
     ["a dark placeholder at 10%", "0.1", "#555", "review"],
     ["a light placeholder at 10%", "0.1", "#999", "certain"],

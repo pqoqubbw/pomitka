@@ -240,6 +240,8 @@ const REVIEW_OUTSIDE =
 const REVIEW_PRESENTATIONAL =
   "browsers ignore none and presentation on focusable elements, and axe allows them on disabled ones";
 
+const UNFOCUSED_PART = /^(?:label$|li$|t[dhr]\b)/u;
+
 type TypedInput = Element & { list: Element | null };
 
 type Labelish = Element & { control: Element | null };
@@ -472,7 +474,7 @@ const reasonFor = (
     return REVIEW_OUTSIDE;
   }
 
-  if (PRESENTATIONAL_ROLES.has(role)) {
+  if (PRESENTATIONAL_ROLES.has(role) && !UNFOCUSED_PART.test(key)) {
     return REVIEW_PRESENTATIONAL;
   }
 

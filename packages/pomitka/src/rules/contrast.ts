@@ -19250,6 +19250,9 @@ type Faint = { left: number; still: boolean };
 
 const UNFADED: Faint = { left: 1, still: true };
 
+const standsStill = (el: Element): boolean =>
+  playingOn(el).every(({ playState }) => playState === "paused");
+
 const faintFrom = (el: Element | null): Faint =>
   el === null
     ? UNFADED
@@ -19258,7 +19261,7 @@ const faintFrom = (el: Element | null): Faint =>
         const style = getComputedStyle(el);
 
         if (hidesBack(el, style)) {
-          return { left: 0, still: playingOn(el).length === 0 };
+          return { left: 0, still: standsStill(el) };
         }
 
         const opacity = opacityOf(
@@ -19270,7 +19273,7 @@ const faintFrom = (el: Element | null): Faint =>
         return opacity < 1
           ? {
               left: above.left * opacity,
-              still: above.still && playingOn(el).length === 0,
+              still: above.still && standsStill(el),
             }
           : above;
       });
