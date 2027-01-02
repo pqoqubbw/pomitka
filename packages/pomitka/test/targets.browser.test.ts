@@ -847,6 +847,38 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each([
+    [
+      "in a clear header that sticks over the banner (convertiblecenter.fr)",
+      `<div style="position: sticky; top: 0; z-index: 10"><nav style="position: relative; z-index: 10"><a href="/stock" style="display: block; width: 120px; height: 30px">In stock</a></nav></div>`,
+    ],
+    [
+      "that itself sticks over the banner",
+      `<a href="/stock" style="display: block; position: sticky; top: 0; z-index: 10; width: 120px; height: 30px">In stock</a>`,
+    ],
+  ])(
+    "gives one answer at every scroll to a small link with a large copy %s",
+    async (_, copy) => {
+      document.body.innerHTML = `
+        <style>body { margin: 0 }</style>
+        <div style="height: 40px">Free delivery</div>
+        ${copy}
+        <section style="position: relative; height: 300px; margin-top: -30px; background: #eee"></section>
+        <div style="height: 2000px"></div>
+        <footer><a href="/stock" style="display: block; width: 60px; height: 14px">In stock</a><a href="/about" data-expect="target:certain" style="display: block; width: 60px; height: 14px">About</a></footer>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      for (const top of [0, 20, 600, 2400, 0]) {
+        window.scrollTo({ behavior: "instant", top });
+        await engine.flushNow();
+
+        expect.soft(mismatches(engine, "aa")).toStrictEqual([]);
+      }
+    }
+  );
+
   it("fails a row of unnamed slider dots that all go to #, and asks about a pair (coolutils.com)", async () => {
     const row = `display: flex; gap: 8px; margin: 0 0 60px; padding: 0; list-style: none`;
 

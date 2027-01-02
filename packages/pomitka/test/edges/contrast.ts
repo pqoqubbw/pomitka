@@ -2635,6 +2635,36 @@ const MEDIA: readonly EdgeCase[] = [
     why: "a box without width or height shows none of its picture",
   },
   {
+    expect: { "#a": "none", "#b": "certain", "#c": "review" },
+    html: `<style>.page{width:300px;padding:8px;font:16px/24px Arial;background:radial-gradient(circle at 8% 0%,rgba(0,143,104,.07) 0%,transparent 42%) 0 0/100% 100% no-repeat fixed,linear-gradient(#f6faf8,#f7fbf9) 0 0/100% 100% no-repeat fixed}.part{background-size:100% 50%}</style><div style="background:#111"><div class="page"><p id="a" style="color:#4c5a57">Refunds</p><p id="b" style="color:#9aa5a2">Refunds</p></div><div class="page part"><p id="c" style="color:#4c5a57">Refunds</p></div></div>`,
+    name: "tripozo.com text on fixed gradients sized 100% 100%",
+    why: "a gradient of full size leaves no gap, half the height does",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain", "#c": "review", "#d": "review" },
+    html: `<style>.lock{width:220px;margin:8px;font:700 28px/37px Arial;color:#333;background:#fff}.lock::before{content:"";display:inline-block;vertical-align:top;position:relative;top:3px;width:25px;height:25px;background:#f3bf00}.low::before{top:20px}.tight{line-height:28px}</style><p id="a" class="lock">Ribeira moves house again this year</p><p id="b" class="lock" style="color:#bbb">Ribeira moves house again this year</p><p id="c" class="lock low">Ribeira moves house again this year</p><p id="d" class="lock tight">Ribeira moves house again this year</p>`,
+    name: "hautanjou.fr headline after an inline lock that hangs from the top of its line",
+    why: "the lock moved down 3px still ends inside its own line, unless it drops further or the line is no taller than the letters",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "review" },
+    html: `<style>.slider{position:relative;width:240px;margin:8px;font:14px/16px Arial;color:#444;background:#fff}.row{display:flex;gap:8px;height:130px;overflow:auto hidden;scroll-snap-type:x mandatory}.slide{flex:0 0 200px;height:160px;padding-top:100px;box-sizing:border-box;scroll-snap-align:start}.slide p{margin:0}.arrow{position:absolute;left:0;top:10px;width:50px;height:80px;background:rgba(255,255,255,.8)}.low .arrow{top:50px}</style><div class="slider"><div class="row"><div class="slide"><p id="a">News</p></div><div class="slide"><p id="b">News</p></div></div><div class="arrow"></div></div><div class="slider low"><div class="row"><div class="slide"><p id="c">News</p></div><div class="slide"></div></div><div class="arrow"></div></div>`,
+    name: "hautanjou.fr slider labels below the arrow, in a row that scrolls only sideways",
+    why: "overflow-y hidden beside a sideways scroll keeps a label at its height, an arrow at that height covers it",
+  },
+  ...(
+    [
+      ["", "brightness(.42)", REPLAYS ? "none" : "review"],
+      ["a brighter ", "brightness(.9)", "review"],
+      ["a blended ", "brightness(.42);mix-blend-mode:screen", "review"],
+    ] as const
+  ).map(([kind, filter, white]): EdgeCase => ({
+    expect: { "#a": white, "#b": white, "#c": "review" },
+    html: `<style>body{background:#0a0a0a}.glow{position:fixed;inset:0;z-index:-1;overflow:hidden}.glow::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(10,10,10,0),rgba(10,10,10,.5))}.glow div{position:absolute;inset:-60px;background:url(${MEDIA_PNG}) 0 0/cover fixed;filter:blur(20px) saturate(1.3) ${filter}}.row{display:flex;width:300px;overflow:auto hidden}.row p{flex:0 0 200px}</style><div class="glow"><div></div></div><p id="a" style="font:16px/24px Arial;color:#fff">Trending now</p><div class="row"><p id="b" style="font:16px/24px Arial;color:#fff">Trending now</p><p></p></div><p id="c" style="font:16px/24px Arial;color:#aaa">Trending now</p>`,
+    name: `yenime.net text over ${kind}picture fixed behind the page, darkened by a filter`,
+    why: "a filter that leaves 42% of the light bounds the picture at gray, white text clears that and gray text may not",
+  })),
+  {
     expect: { "#t": "certain" },
     html: '<div data-disabled="false" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
     name: "data-disabled false",

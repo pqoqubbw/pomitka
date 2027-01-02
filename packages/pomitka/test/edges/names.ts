@@ -15,6 +15,19 @@ const SR_ONLY =
 
 const LABEL_IN_NAME: EdgeCase[] = [
   edge(
+    "trade signs in the visible words (kimboaustralia.com)",
+    '<a id="a" href="#s" aria-label="Shop Kimbo Espresso Machines">Kimbo™ Espresso Machines</a><a id="b" href="#t" aria-label="Kimbo® pods">Kimbo pods</a><a id="c" href="#u" aria-label="Kimbo pods">Kimbo℠ pods ©</a><a id="d" href="#v" aria-label="Kimbo™ pods">Kimbo™ capsules</a><a id="e" href="#w" aria-label="Open atm list">Kimbo™ list</a><h3><a id="f" href="#x" aria-labelledby="f g" style="text-transform:uppercase">Kimbo™ Rolling Sharpener</a></h3><span id="g">Sale</span>',
+    {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "certain",
+      "#e": "certain",
+      "#f": "none",
+    },
+    "nobody says the trade sign, so it may be missing on either side, other words may not"
+  ),
+  edge(
     "name joins the visible words",
     '<button id="a" aria-label="Login">Log in</button>',
     { "#a": "none" },

@@ -3693,19 +3693,32 @@ const travel = (at: number, room: number, back: boolean): [number, number] =>
 
 type Room = { box: DOMRect; x: [number, number]; y: [number, number] };
 
-const roomOf = (scroller: Element): Room => ({
-  box: scroller.getBoundingClientRect(),
-  x: travel(
-    scroller.scrollLeft,
-    Math.max(0, scroller.scrollWidth - scroller.clientWidth),
-    getComputedStyle(scroller).direction === "rtl"
-  ),
-  y: travel(
-    scroller.scrollTop,
-    Math.max(0, scroller.scrollHeight - scroller.clientHeight),
-    false
-  ),
-});
+const roomOf = (scroller: Element): Room => {
+  const { direction, overflowX, overflowY } = getComputedStyle(scroller);
+  const wide = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+  const tall = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  const { scrollLeft, scrollTop } = scroller;
+  const across =
+    overflowX === "hidden" &&
+    scrollLeft === 0 &&
+    tall > 0 &&
+    SCROLLING.has(overflowY)
+      ? 0
+      : wide;
+  const down =
+    overflowY === "hidden" &&
+    scrollTop === 0 &&
+    wide > 0 &&
+    SCROLLING.has(overflowX)
+      ? 0
+      : tall;
+
+  return {
+    box: scroller.getBoundingClientRect(),
+    x: travel(scrollLeft, across, direction === "rtl"),
+    y: travel(scrollTop, down, false),
+  };
+};
 
 const sweep = (text: DOMRect, scroller: Element, ctx: RuleContext): DOMRect => {
   const {
@@ -7468,7 +7481,7 @@ const layersAt = (
     const region = pinned ? now : passed;
 
     if (meets(box, boxOf(region))) {
-      if (pinned) {
+      if (pinned && getComputedStyle(island).visibility === "visible") {
         layers.push({
           box: shift(box, -region.left, -region.top),
           el: island,
@@ -8760,11 +8773,13 @@ const restingHit = (
   );
 };
 
-const holdsStill = (scroller: Element): boolean =>
+const asTallAsPage = (scroller: Element): boolean =>
   (scroller === DOC.body(document) ||
     scroller.clientHeight > WIN.innerHeight) &&
-  scroller.scrollHeight <= scroller.clientHeight &&
-  scroller.scrollWidth <= scroller.clientWidth;
+  scroller.scrollHeight <= scroller.clientHeight;
+
+const holdsStill = (scroller: Element): boolean =>
+  asTallAsPage(scroller) && scroller.scrollWidth <= scroller.clientWidth;
 
 const ridesIn = (el: Element, port: Element): boolean => {
   let free = freeOf("", getComputedStyle(el));
@@ -8794,11 +8809,18 @@ const carriedBy = (
     ? reach
     : sweep(reach, scroller, ctx);
 
+const neverTravels = (pin: Pinned, ctx: RuleContext): boolean => {
+  const range = pageTravel(pin, ctx);
+
+  return range !== null && range.down === 0 && range.up === 0;
+};
+
 const reachRect = (
   el: Element,
   rect: DOMRect,
   chain: readonly Element[],
-  index: Index
+  index: Index,
+  ctx: RuleContext
 ): DOMRect | null => {
   const outer = chain.find((scroller) => !holdsStill(scroller));
 
@@ -8806,7 +8828,11 @@ const reachRect = (
     return rect;
   }
 
-  if (chain.some((island) => index.pinned.some((pin) => pin.el === island))) {
+  if (
+    chain.some((island) =>
+      index.pinned.some((pin) => pin.el === island && !neverTravels(pin, ctx))
+    )
+  ) {
     return null;
   }
 
@@ -8818,8 +8844,12 @@ const reachRect = (
   const across = acrossOf(el, rect);
   const left = Math.max(port.left, across.left);
   const right = Math.min(port.right, across.right);
+  const { height, top } =
+    chain
+      .find((scroller) => !asTallAsPage(scroller))
+      ?.getBoundingClientRect() ?? rect;
 
-  return new DOMRect(left, port.top, Math.max(0, right - left), port.height);
+  return new DOMRect(left, top, Math.max(0, right - left), height);
 };
 
 const barAt = (
@@ -9578,7 +9608,7 @@ const overlappedOn = (
       el,
       self,
       root,
-      reachRect(el, rect, chain, index),
+      reachRect(el, rect, chain, index, ctx),
       seen,
       ctx,
       harmless,
@@ -9650,6 +9680,12 @@ const overlappedOn = (
       });
       const rest = restRect(index, scroller, reach, outer);
       const range = reach;
+      const overRoot = (spare: Harmless | null): Harmless | null =>
+        onTop
+          ? (node, ...facts) =>
+              !overPinned(node, scroller, el, ctx) ||
+              spare?.(node, ...facts) === true
+          : spare;
       const swept = (spare: Harmless, path: boolean): boolean =>
         path
           ? !clearPath(
@@ -9659,7 +9695,7 @@ const overlappedOn = (
                 after: -1,
                 ctx,
                 glyphs,
-                harmless: spare,
+                harmless: overRoot(spare),
                 kin,
                 near: inIsland(rect, outer, ctx),
                 seen,
@@ -9698,7 +9734,7 @@ const overlappedOn = (
           ctx,
           glyphs,
           harmless: rooted
-            ? harmless
+            ? overRoot(harmless)
             : (node, style, shadow, away, spill, at) =>
                 hairline(node) || held(node, style, shadow, away, spill, at),
           kin,

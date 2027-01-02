@@ -929,7 +929,13 @@ const spanOf = ([dx, dy]: Direction, box: DOMRect, text: DOMRect): Span => {
   return { end: Math.max(...ts), length, start: Math.min(...ts) };
 };
 
-const FULL: ReadonlySet<string> = new Set(["auto", "auto auto", "cover"]);
+const FULL: ReadonlySet<string> = new Set([
+  "100%",
+  "100% 100%",
+  "auto",
+  "auto auto",
+  "cover",
+]);
 
 const REPEATS: Readonly<Record<string, readonly [string, string]>> = {
   "no-repeat": ["no-repeat", "no-repeat"],
@@ -1737,11 +1743,8 @@ type Stripe = {
   way?: readonly [number, number];
 };
 
-const FILLS_BOX: ReadonlySet<string> = new Set(["100%", "100% 100%"]);
-
 const FITS_BOX: ReadonlySet<string> = new Set([
   ...FULL,
-  ...FILLS_BOX,
   "100% auto",
   "contain",
 ]);
@@ -1792,7 +1795,7 @@ const stripeIn = (
   box: DOMRect
 ): Stripe | null => {
   const size = cycled(argsOfList(style.backgroundSize), index, "auto");
-  const full = sizedFull(style, index) || FILLS_BOX.has(size);
+  const full = sizedFull(style, index);
 
   if (!hasPrefix(layer, "url(")) {
     return full && unmoved(style, index) ? gradientStripe(layer, box) : null;

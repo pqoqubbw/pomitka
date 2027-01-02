@@ -733,6 +733,30 @@ const PALE = drawn(90, 30, (pen) => {
 
 const FILL = "position:absolute;inset:0;width:100%;height:100%;";
 
+const LEAKY = drawn(440, 200, (pen) => {
+  pen.fillStyle = "#1c1c1c";
+  pen.fillRect(0, 0, 440, 200);
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 112, 440, 40);
+});
+
+const soaked = (media: string, lines: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:#000">${media}<div style="position:absolute;inset:0;background:rgba(0,0,0,0.3)"></div>${lines}</div>`;
+
+const SOAKED_LINES = [
+  ["review", 48, "#a5a5a5"],
+  ["pass", 8, "#a5a5a5"],
+  ["certain", 48, "#6a6a6a"],
+  ["certain", 8, "#4a4a4a"],
+] as const;
+
+const soakedLines = (from: number): string =>
+  SOAKED_LINES.slice(from, from + 2)
+    .map(([want, top, color]) =>
+      placed(want, [20, top], "Featured track today", color)
+    )
+    .join("");
+
 const placed = (
   want: string,
   [left, top]: readonly [number, number],
@@ -2181,6 +2205,37 @@ const BUILT: readonly {
   {
     html: `<p style="${TEXT}width:170px;padding:12px;background:#111"><span data-want="certain" style="color:#fff;background:linear-gradient(90deg,#aaa,#fff)">White words on a pale box over two lines</span></p>`,
     name: "white words over a pale sideways gradient that breaks over two lines",
+  },
+  ...[0, 2].flatMap((from) => [
+    {
+      html: soaked(
+        `<div style="position:absolute;inset:-40px;background:url(${LEAKY}) 0 0/cover;filter:blur(12px)"></div>`,
+        soakedLines(from)
+      ),
+      name: `a blurred cover with a light band just below the text ${from}`,
+    },
+    {
+      html: soaked(
+        `<div style="position:absolute;inset:-40px;filter:blur(8px) saturate(1.3)"><img alt="" src="${LEAKY}" style="display:block;width:100%;height:100%"></div>`,
+        soakedLines(from)
+      ),
+      name: `a picture in a blurred wrapper with a light band below the text ${from}`,
+    },
+  ]),
+  {
+    html: soaked(
+      `<div style="position:absolute;inset:-40px;background:url(${PHOTO}) 0 0/cover;opacity:0.5;filter:blur(20px) saturate(1.25)"></div><div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.9),rgba(0,0,0,0.9) 50%,rgba(0,0,0,0) 50%)"></div>`,
+      `${placed("pass", [20, 48], "Featured", "#d4ff1f")}${placed("review", [200, 48], "Featured", "#9a9a9a")}`
+    ),
+    name: "an unreadable blurred cover under a dark half (beatstorapon.com)",
+  },
+  {
+    html: `<div style="position:relative;height:100%;background:#fff"><style>.taped::before{content:"";position:absolute;left:50%;top:20px;width:150px;height:44px;background:rgba(40,40,40,0.55);transform:translateX(-50%) rotate(-4deg)}</style><div class="taped" style="position:absolute;inset:0;background:#f4efe2"></div>${placed("pass", [10, 72], "Beside the tape", "#333")}${placed("certain", [10, 94], "Beside the tape", "#aaa")}${placed("certain", [180, 30], "On tape", "#333")}${placed("certain", [180, 94], "Far below", "#aaa")}</div>`,
+    name: "a strip of tape that is centered and turned on a card (beatstorapon.com)",
+  },
+  {
+    html: `<div style="position:relative;height:100%;background:#fff"><style>.stuck::before{content:"";position:absolute;left:0;top:0;width:160px;height:50px;background:rgba(20,20,20,0.9);translate:40px 50%;transform:rotate(6deg)}</style><div class="stuck" style="position:absolute;inset:0;background:#f4efe2"></div>${placed("pass", [60, 40], "On tape", "#fff")}${placed("certain", [300, 40], "Off tape", "#fff")}</div>`,
+    name: "a turned strip moved by translate",
   },
 ];
 
