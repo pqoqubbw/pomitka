@@ -135,11 +135,11 @@ const serveFrames = async (
 
 describe.concurrent("pomitka cli and a cookie banner", () => {
   it(
-    "says that a dimmed page was only partly checked",
+    "says that a page behind an opaque layer was only partly checked",
     async () => {
       const { port, server } = await serveFrames({
         "/": page(
-          '<p style="color: #aaa">Faint words</p><div style="position: fixed; inset: 0; background: rgb(0 0 0 / 50%)"></div>'
+          '<p style="color: #aaa">Faint words</p><div style="position: fixed; inset: 0; background: #123"></div>'
         ),
       });
 
