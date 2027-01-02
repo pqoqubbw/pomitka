@@ -7,6 +7,7 @@ import {
   coverHolds,
   coverNow,
   mightBeHidden,
+  outOfReach,
   prepareCover,
   tapsShut,
   viewportFlow,
@@ -789,7 +790,14 @@ const unreachable = (
 ): boolean => {
   const reach = reachedAt(el, rect, reading);
 
-  return reach === null || outside(el, reach, frame, reading) || cutAway(el);
+  return (
+    reach === null ||
+    outside(el, reach, frame, reading) ||
+    cutAway(el) ||
+    (frame !== null &&
+      getComputedStyle(frame).position === "sticky" &&
+      outOfReach(el, rect))
+  );
 };
 
 const holdsBlock = (el: Element): boolean => {
@@ -999,6 +1007,24 @@ const usable = (t: Entry, ctx: RuleContext): boolean => {
   t.usable ??= clearOf(t, ctx) || openCenter(t, ctx);
 
   return t.usable;
+};
+
+const middleShows = (t: Entry, ctx: RuleContext): boolean => {
+  if (clearOf(t, ctx)) {
+    return true;
+  }
+
+  if (t.lines !== undefined) {
+    return false;
+  }
+
+  const { height, left, top, width } = t.el.getBoundingClientRect();
+
+  return !hiddenBy(
+    t.el,
+    new DOMRect(left + width / 4, top + height / 4, width / 2, height / 2),
+    ctx
+  );
 };
 
 const clearBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
@@ -1837,7 +1863,9 @@ const clearPair = (
   { other, taps }: Pick<Hit, "other" | "taps">,
   ctx: RuleContext
 ): boolean =>
-  taps === "free" && clearBeside(t, other, ctx) && openBeside(t, other, ctx);
+  taps === "free" &&
+  (clearBeside(t, other, ctx) || middleShows(t, ctx)) &&
+  openBeside(t, other, ctx);
 
 type Meeting = { taps: Taps; together: number };
 
@@ -3578,7 +3606,7 @@ const reviewReason = (
     return STEPPER_REASON;
   }
 
-  if (!clearOf(t, ctx) && (!aaa || under(t, AA_SIZE))) {
+  if (!middleShows(t, ctx) && (!aaa || under(t, AA_SIZE))) {
     return COVER_REASON;
   }
 

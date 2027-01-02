@@ -176,6 +176,12 @@ const STACKED =
 
 const SEE_THROUGH: readonly EdgeCase[] = [
   {
+    expect: { "#a": "none", "#b": "review", "#c": "review" },
+    html: '<style>.pick{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}.pick+label{display:flex;width:32px;height:32px;margin:8px}.wrap{display:flex;padding:4px}.dot{display:block;width:24px;height:24px;border-radius:50%;background:conic-gradient(#f9eed6 0deg,#f9eed6 100%)}.ring{box-shadow:inset 0 0 0 1px rgb(0 0 0/.58)}.pale{box-shadow:inset 0 0 0 1px rgb(0 0 0/.1)}.dim{opacity:.3}</style><input class="pick" type="checkbox" id="a" aria-label="Beige"><label for="a"><span class="wrap"><span class="dot ring"></span></span></label><input class="pick" type="checkbox" id="b" aria-label="Sand"><label for="b"><span class="wrap"><span class="dot pale"></span></span></label><input class="pick" type="checkbox" id="c" aria-label="Cream"><label for="c"><span class="wrap dim"><span class="dot ring"></span></span></label>',
+    name: "color swatch inside a wrapper of a hidden checkbox (vistaprint.se)",
+    why: "a dark ring two levels down shows the box, a pale or a faded one does not",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton("background:#0a0a09;color:rgba(245,245,240,0.3)", COPY),
     name: "copy icon drawn in 30% white on near black",

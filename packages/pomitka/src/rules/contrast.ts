@@ -15371,7 +15371,7 @@ const paintsNoText = (
   sample: Sample,
   chain: readonly Element[],
   ctx: RuleContext
-): boolean => inkless(sample) || outOfClip(el, chain, ctx);
+): boolean => inkless(sample) || cutAway(el) || outOfClip(el, chain, ctx);
 
 const checkSample = (
   el: Element,

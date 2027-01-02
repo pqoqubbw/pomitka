@@ -1398,6 +1398,12 @@ const blendsIn = (
   );
 };
 
+const wrapsPlainly = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+
+  return unfiltered(style) && drawnWhole(style);
+};
+
 const childrenLook = (
   el: Element,
   look: Look,
@@ -1426,6 +1432,17 @@ const childrenLook = (
 
     if (!paintsSomething(child)) {
       parts.sure &&= !hidesParts(child, ctx);
+
+      if (track === null && !nested && wrapsPlainly(child)) {
+        const inner = childrenLook(child, look, scene, opacity, ctx, {
+          nested,
+          surface,
+          track,
+        });
+
+        parts.best = Math.max(parts.best, inner.best);
+      }
+
       continue;
     }
 
