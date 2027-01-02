@@ -8021,7 +8021,10 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   }
 
   const now: Veils = {
-    dim: veilsOver(ctx).flatMap(({ by, el }) => [by, el]),
+    dim: [...veilsOver(ctx), ...passesFor(ctx)].flatMap(({ by, el }) => [
+      by,
+      el,
+    ]),
     full: veilsOf(index),
     looks: index.pinned
       .flatMap(({ look, veil }) => (veil || look === "none" ? [] : look))
@@ -8156,18 +8159,36 @@ const speaks = (layer: Element): boolean =>
   flatClosestOf(layer, DIALOGS) !== null ||
   [...layer.querySelectorAll(DIALOGS)].some(opens);
 
-const taken = (el: Element): boolean =>
-  flatClosestOf(el, TAPPED) !== null &&
-  getComputedStyle(el).pointerEvents !== "none";
+const risesInside = (veil: Glaze, control: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const s = getComputedStyle(control, pseudo);
+
+    return !NO_CONTENT.has(s.content) && s.position !== "static";
+  }) ||
+  [...control.querySelectorAll("*")]
+    .slice(0, MAX_INSIDE)
+    .some((part) => !glazed(veil, part));
+
+const stuckUnder = (veil: Glaze, el: Element): boolean => {
+  const control = flatClosestOf(el, TAPPED);
+
+  return (
+    control !== null &&
+    glazed(veil, el) &&
+    glazed(veil, control) &&
+    getComputedStyle(control).pointerEvents !== "none" &&
+    onView(el) &&
+    !risesInside(veil, control)
+  );
+};
 
 const blocksTaps = (veil: Glaze, ctx: RuleContext): boolean => {
-  const index = indexOf(ctx);
-  const stuck = ({ el }: { el: Element }): boolean =>
-    taken(el) && glazed(veil, el);
+  const { paints: seen, pinned } = indexOf(ctx);
+  const stuck = ({ el }: { el: Element }): boolean => stuckUnder(veil, el);
 
   return (
     (catches(veil) || closedBy(veil.el, ctx)) &&
-    (index.paints.some(stuck) || index.pinned.some(stuck))
+    (seen.some(stuck) || pinned.some(stuck))
   );
 };
 

@@ -50,6 +50,9 @@ const PAGE = `
     <p id="far" style="${TEXT} color: #999">Archive</p>
   </main>`;
 
+const HERO =
+  '<section style="position: relative; height: 100vh; background: #707070"><div style="position: absolute; inset: 0; background: rgb(0 0 0 / 50%)"></div><h1 style="margin: 0; font: 16px/24px Arial; color: #fff">Coming soon</h1></section>';
+
 const lock = (css: string): (() => void) => {
   document.body.style.cssText += css;
 
@@ -222,11 +225,39 @@ describe("the page behind a dialog", () => {
     );
   });
 
+  it("judges the page again when a link arrives or leaves behind an open dimmer", async () => {
+    document.body.innerHTML = `<main style="background: #fff"><p id="pale" style="${TEXT} color: #999">Weekend trips</p><div id="links"></div></main><div id="dim" style="${DIM}"></div>`;
+
+    const pomitka = createPomitka({ rules: [contrast] });
+
+    engines.push(pomitka);
+
+    const seen: string[][] = [];
+
+    for (const html of [
+      "",
+      '<a href="/rooms" style="color: #222">Rooms</a>',
+      "",
+    ]) {
+      const links = document.querySelector("#links");
+
+      if (links) {
+        links.innerHTML = html;
+      }
+
+      await pomitka.settled(SETTLE_MS);
+      seen.push(pomitka.issues().map(({ el, tier }) => `${el.id}:${tier}`));
+    }
+
+    expect(seen).toStrictEqual([
+      ["dim:review"],
+      ["pale:certain"],
+      ["dim:review"],
+    ]);
+  });
+
   it.each([
-    [
-      "an overlay in a one-screen hero",
-      '<section style="position: relative; height: 100vh; background: #707070"><div style="position: absolute; inset: 0; background: rgb(0 0 0 / 50%)"></div><h1 style="margin: 0; font: 16px/24px Arial; color: #fff">Coming soon</h1></section>',
-    ],
+    ["an overlay in a one-screen hero", HERO],
     [
       "a fixed tint over static words",
       '<main style="height: 3000px; background: #707070"><h1 style="margin: 0; font: 16px/24px Arial; color: #fff">Coming soon</h1></main><div style="position: fixed; inset: 0; background: rgb(0 0 0 / 50%)"></div>',
@@ -234,6 +265,25 @@ describe("the page behind a dialog", () => {
     [
       "a tint drawn by body::before",
       '<style>body::before { content: ""; position: fixed; inset: 0; background: rgb(0 0 0 / 50%) }</style><main style="height: 3000px; background: #707070"><h1 style="margin: 0; font: 16px/24px Arial; color: #fff">Coming soon</h1><a href="/tickets" style="position: relative; color: #fff; background: #000">Tickets</a></main>',
+    ],
+    [
+      "an overlay beside a skip link parked off the page",
+      `<a href="#c" style="position: absolute; left: -9999px; top: 0">Skip to content</a>${HERO}`,
+    ],
+    [
+      "an overlay beside a skip link only screen readers see",
+      `<a href="#c" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Skip to content</a>${HERO}`,
+    ],
+    [
+      "an overlay beside a menu that is still closed",
+      `<nav style="position: fixed; top: 0; left: 0; width: 200px; transform: translateX(-100%)"><a href="/rooms">Rooms</a></nav>${HERO}`,
+    ],
+    [
+      "an overlay under the raised label of a button",
+      HERO.replace(
+        "</section>",
+        '<button style="border: 0; background: #fff; color: #000"><span style="position: relative">Notify me</span></button></section>'
+      ),
     ],
   ])("asks about %s that blocks no control", async (_name, html) => {
     document.body.innerHTML = html;
